@@ -1,5 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "GROUNDWORK_STATUSLINE_THEME": "m3l-design"
+  },
   "permissions": {
     "deny": [
       "Read(./.env)",
@@ -60,8 +63,8 @@
           },
           {
             "type": "command",
-            "if": "Bash(git *)",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-shared-checkout.mjs\"",
+            "if": "Bash(git *)",
             "timeout": 30,
             "onFailure": "block"
           }
@@ -252,9 +255,6 @@
     "padding": 1,
     "refreshInterval": 30
   },
-  "env": {
-    "GROUNDWORK_STATUSLINE_THEME": "m3l-design"
-  },
   "enabledPlugins": {
     "skill-creator@claude-plugins-official": true,
     "github@claude-plugins-official": true,
@@ -263,6 +263,8 @@
     "claude-md-management@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true,
-    "plugin-dev@claude-plugins-official": true
+    "m3l-prompt-optimizer@monte3l": true,
+    "plugin-dev@claude-plugins-official": true,
+    "m3l-mentor@monte3l": true
   }
 }
