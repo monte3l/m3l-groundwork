@@ -22,6 +22,7 @@ import {
   readProjectFile,
   sha256Hex,
 } from "./pack-installation.js";
+import type { ReportNote } from "./report-notes.js";
 import { errnoCode } from "./survey/internal/read-guard.js";
 import type { TemplateHistory } from "./template-history.js";
 import type { FileSource } from "./theirs-tree.js";
@@ -536,7 +537,7 @@ export interface ClassifyProjectInput {
 export interface ClassifyProjectResult {
   readonly entries: readonly UpdateFileEntry[];
   readonly summary: Readonly<Record<UpdateAction, number>>;
-  readonly notes: readonly string[];
+  readonly notes: readonly ReportNote[];
 }
 
 /** The actions that change a file, so an adopted project's owner must see them. */
@@ -702,7 +703,7 @@ function fetchedContent(
   path: string,
   source: FileSource,
   known: { readonly sha256: string; readonly from: BaseFrom },
-  notes: string[],
+  notes: ReportNote[],
 ): UpdateBaseContent | undefined {
   const fetched = input.fetchedBase;
   if (fetched === undefined || fetched.version !== releaseOf(input, source)) {
@@ -724,6 +725,11 @@ function fetchedContent(
   return { kind: "content", bytes, from: known.from };
 }
 
+/** A note that `path`'s base falls back to a hash, grouped with its kind. */
+function hashOnly(path: string, text: string): ReportNote {
+  return { kind: "base-hash-only", subject: path, text };
+}
+
 /**
  * The base of `path`: the snapshot when the lock's hash verifies it, else
  * the history's blob (tokens applied), else -- when only a hash is known --
@@ -735,7 +741,7 @@ function resolveBase(
   source: FileSource,
   lockFile: LockFile | undefined,
   history: ReadonlyMap<string, { readonly sha256: string }>,
-  notes: string[],
+  notes: ReportNote[],
 ): UpdateBaseContent {
   const recorded = lockFile?.baseSha256 ?? null;
   if (recorded !== null) {
@@ -745,14 +751,21 @@ function resolveBase(
       if (hashOf(snapshot.bytes) === recorded) {
         return { kind: "content", bytes: snapshot.bytes, from: "snapshot" };
       }
-      notes.push(
-        `${rel} does not match the lock's hash for ${path} -- only the hash is used`,
-      );
+      notes.push({
+        kind: "base-snapshot-mismatch",
+        subject: path,
+        text: `${rel} does not match the lock's hash for ${path} -- only the hash is used`,
+      });
     } else if (snapshot.kind === "unreadable") {
-      notes.push(`${snapshot.reason} -- only the lock's hash is used`);
+      notes.push(
+        hashOnly(path, `${snapshot.reason} -- only the lock's hash is used`),
+      );
     } else {
       notes.push(
-        `${rel} is missing, though the lock records a base for ${path} -- only the lock's hash is used`,
+        hashOnly(
+          path,
+          `${rel} is missing, though the lock records a base for ${path} -- only the lock's hash is used`,
+        ),
       );
     }
     const known = { sha256: recorded, from: "lock" } as const;
@@ -924,7 +937,7 @@ export function classifyProject(
   input: ClassifyProjectInput,
 ): ClassifyProjectResult {
   const { lock, targetDir, theirsDir } = input;
-  const notes: string[] = [];
+  const notes: ReportNote[] = [];
   const lockFiles = new Map((lock?.files ?? []).map((f) => [f.path, f]));
   const skip = new Set(lock?.skip ?? []);
   const theirsFiles = treeFiles(theirsDir);
@@ -968,7 +981,11 @@ export function classifyProject(
       renamedTo: renames.get(path),
     });
     if (ours.kind === "unreadable") {
-      notes.push(`${ours.reason} -- left for review`);
+      notes.push({
+        kind: "unreadable-file",
+        subject: path,
+        text: `${ours.reason} -- left for review`,
+      });
       return entry.action === "skip"
         ? entry
         : asReview(entry, `${ours.reason}; it was not read`);

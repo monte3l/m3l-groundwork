@@ -71,6 +71,11 @@ function output(): string {
   return log.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
 }
 
+/** The output with wrapped note continuation lines (four-space indent) rejoined. */
+function flatOutput(): string {
+  return output().replaceAll(/\n {4}(?=\S)/g, " ");
+}
+
 /** The raw-bytes hashes of the running CLI's `templates/core`, by project path. */
 function currentCoreHashes(): Record<string, string> {
   const base = templatesCoreDir();
@@ -234,8 +239,10 @@ describe("runCheckUpdate", () => {
     expect(code).toBe(0);
     const notes = output()
       .split("\n")
-      .filter((line) => line.startsWith("note:"));
+      .filter((line) => line.startsWith("  ! "));
+    expect(output()).toContain("\nNotes\n");
     expect(notes.some((line) => line.includes("quality"))).toBe(true);
+    expect(output()).not.toContain("note: ");
     expect(output()).not.toContain("outdated: quality");
     // A skipped comparison is never reported as a bare "up to date".
     expect(output()).toMatch(
@@ -461,7 +468,7 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output()).toMatch(/note: .*quality/);
+    expect(flatOutput()).toMatch(/ {2}! .*quality/);
     expect(output()).toMatch(
       /up to date \(\d+ comparison\(s\) skipped -- see notes\)/,
     );
@@ -493,8 +500,49 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       { targetDir: project, baseVersion: "1.0.0" },
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
-    expect(output()).toMatch(
-      /note: pack "quality" looks \w+, but .*installed-packs\.json does not list it -- not compared/,
+    expect(flatOutput()).toMatch(
+      / {2}! pack "quality" looks \w+, but .*installed-packs\.json does not list it -- not compared/,
+    );
+  });
+
+  it("groups repeated notes into one counted line each and keeps the skipped count", () => {
+    bootstrapInto(project, ["quality", "github"]);
+    const missing = Array.from(
+      { length: 6 },
+      (_, i) => `src/file${String(i + 1)}.ts`,
+    );
+    const code = runCheckUpdate(
+      { targetDir: project, baseVersion: "1.0.0" },
+      {
+        history: historyWith(currentCoreHashes()),
+        runningVersion: "1.1.0",
+        classify: (input) => ({
+          ...classifyProject(input),
+          notes: missing.map((path) => ({
+            kind: "base-hash-only" as const,
+            subject: path,
+            text: `${path} is missing, though the lock records a base for ${path} -- only the lock's hash is used`,
+          })),
+        }),
+      },
+    );
+    expect(code).toBe(0);
+    const flat = flatOutput();
+    const entries = flat.split("\n").filter((line) => line.startsWith("  ! "));
+    const sixFiles =
+      "  ! 6 files have no usable saved copy of their base, so they are compared by hash only: src/file1.ts, src/file2.ts, src/file3.ts, src/file4.ts, src/file5.ts (+1 more). Add --fetch-base to download release 1.0.0 and merge the files it covers properly.";
+    const packsRe =
+      /^ {2}! 2 packs have files in the project but no entry in \.groundwork\/installed-packs\.json, so they were not compared: [\w-]+ \(\w+\), [\w-]+ \(\w+\)\.$/;
+    expect(entries).toContain(sixFiles);
+    const packsIndex = entries.findIndex((line) => packsRe.test(line));
+    expect(packsIndex).toBeGreaterThanOrEqual(0);
+    expect(packsIndex).toBeLessThan(entries.indexOf(sixFiles));
+    const notesAt = flat.indexOf("\nNotes\n");
+    expect(notesAt).toBeGreaterThanOrEqual(0);
+    expect(flat.indexOf(sixFiles)).toBeGreaterThan(notesAt);
+    expect(flat).not.toContain("note: ");
+    expect(output().split("\n").at(-1)).toBe(
+      "up to date (8 comparison(s) skipped -- see notes)",
     );
   });
 
@@ -510,13 +558,11 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       { targetDir: project, baseVersion: "1.0.0" },
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
-    const lines = output().split("\n");
+    const lines = flatOutput().split("\n");
     for (const note of expected.undetermined) {
-      expect(lines.filter((line) => line === `note: ${note}`)).toHaveLength(1);
+      expect(lines.filter((line) => line === `  ! ${note}`)).toHaveLength(1);
     }
-    expect(output()).toMatch(
-      /pack "[\w-]+" could not be classified -- not compared/,
-    );
+    expect(flatOutput()).toMatch(/could not be classified/);
   });
 
   it("notes the tie and takes the oldest release when inference is ambiguous", () => {
@@ -535,7 +581,7 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       { history: { history }, runningVersion: "1.1.0" },
     );
     expect(output().split("\n")[0]).toBe("base 1.0.0 (inferred), CLI 1.1.0");
-    expect(output()).toMatch(/note: .*tie/i);
+    expect(flatOutput()).toMatch(/ {2}! .*tie/i);
   });
 });
 
@@ -742,7 +788,7 @@ describe.skipIf(process.platform === "win32")(
         },
       );
       expect(code).toBe(0);
-      expect(output()).toContain("note: update preview skipped");
+      expect(flatOutput()).toContain("  ! update preview skipped");
       expect(lastLine()).toMatch(SKIPPED);
       expect(theirsLeftovers()).toEqual([]);
     });
@@ -757,7 +803,7 @@ describe.skipIf(process.platform === "win32")(
         { history, runningVersion: "99.0.0", migrationsPath },
       );
       expect(code).toBe(0);
-      expect(output()).toMatch(/note: migrations .*ignored/);
+      expect(flatOutput()).toMatch(/ {2}! migrations .*ignored/);
       expect(lastLine()).toMatch(SKIPPED);
     });
 
@@ -769,7 +815,7 @@ describe.skipIf(process.platform === "win32")(
         { targetDir: project },
         { history, runningVersion: "99.0.0", migrationsPath },
       );
-      expect(output()).toContain("note:");
+      expect(output()).toContain("\nNotes\n");
       expect(lastLine()).not.toMatch(/^up to date \(base /);
     });
 
@@ -802,10 +848,10 @@ describe.skipIf(process.platform === "win32")(
           runningVersion: "99.0.0",
         },
       );
-      const notes = output()
+      const notes = flatOutput()
         .split("\n")
         .filter(
-          (line) => line.startsWith("note:") && line.includes("retired-pack"),
+          (line) => line.startsWith("  ! ") && line.includes("retired-pack"),
         );
       expect(notes.some((line) => line.includes("no longer ships"))).toBe(true);
       expect(output()).not.toContain("not in the preview");
@@ -828,7 +874,7 @@ describe.skipIf(process.platform === "win32")(
         );
         expect(code).toBe(3);
         expect(output()).toContain(
-          "note: update preview skipped: classifier exploded",
+          "  ! update preview skipped: classifier exploded",
         );
         expect(output()).toContain("update available");
         expect(output()).not.toContain("if you update:");
@@ -859,10 +905,10 @@ describe.skipIf(process.platform === "win32")(
         expect(code).toBe(3);
         expect(output()).toContain("if you update:");
         expect(output()).toContain("update available");
-        const notes = output()
-          .split("\n")
-          .filter((line) => line.startsWith("note:"));
-        expect(notes.some((line) => line.includes(leftover))).toBe(true);
+        // The path may be hard-split by wrapping, so compare without whitespace.
+        const squash = (text: string): string => text.replaceAll(/\s+/g, "");
+        const notesBlock = output().slice(output().indexOf("\nNotes\n"));
+        expect(squash(notesBlock)).toContain(squash(leftover));
       });
 
       it("never lets a throwing cleanup replace the original preview failure", () => {
@@ -889,7 +935,7 @@ describe.skipIf(process.platform === "win32")(
         );
         expect(code).toBe(3);
         expect(output()).toContain(
-          "note: update preview skipped: classifier exploded",
+          "  ! update preview skipped: classifier exploded",
         );
       });
     });

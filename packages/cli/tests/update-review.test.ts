@@ -105,6 +105,9 @@ afterEach(() => {
 const output = (): string =>
   log.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
 
+/** The output with wrapped note continuation lines (four-space indent) rejoined. */
+const flatOutput = (): string => output().replaceAll(/\n {4}(?=\S)/g, " ");
+
 const lockNext = () => parseLock(readStaged(project, "lock-next.json"));
 const lockEntry = (
   files: readonly LockFile[],
@@ -364,9 +367,9 @@ describe("a guarded read of the project file at staging time", () => {
       true,
     );
     expect(
-      output()
+      flatOutput()
         .split("\n")
-        .some((line) => line.startsWith("note:") && line.includes(TEXT_MERGE)),
+        .some((line) => line.startsWith("  ! ") && line.includes(TEXT_MERGE)),
     ).toBe(true);
     expect(snapshotTree(outside)).toEqual(outsideBefore);
   });
@@ -453,11 +456,11 @@ describe("a leftover theirs directory is never lost", () => {
     const dir = leftover();
     rmSync(dir, { recursive: true, force: true });
     expect(
-      output()
+      flatOutput()
         .split("\n")
         .some(
           (line) =>
-            line.startsWith("note: could not remove the temporary directory") &&
+            line.startsWith("  ! could not remove the temporary directory") &&
             line.includes(dir),
         ),
     ).toBe(true);
@@ -569,11 +572,11 @@ describe("packaging defects and notes", () => {
       expect(planEntry(plan, path).action).toBe("review");
     }
     expect(
-      output()
+      flatOutput()
         .split("\n")
         .some(
           (line) =>
-            line.startsWith("note:") &&
+            line.startsWith("  ! ") &&
             line.includes(TEXT_MERGE) &&
             line.includes("manual merge"),
         ),
@@ -676,18 +679,18 @@ describe("packaging defects and notes", () => {
       const [entry] = readPlan(project).packs;
       expect(entry).toMatchObject({ name: "quality", outdated: true });
       expect(entry?.wiring).toEqual({ added: [], removed: [], changed: [] });
-      return output();
+      return flatOutput();
     }
 
     it("notes that the history has no manifest for the recorded version, planning no wiring change", () => {
       expect(stageAndNotes(undefined)).toMatch(
-        /note: pack "quality": .*no manifest for 1\.0\.0/,
+        / {2}! pack "quality": .*no manifest for 1\.0\.0/,
       );
     });
 
     it("notes an unparsable recorded manifest as not readable", () => {
       expect(stageAndNotes("{ not json")).toMatch(
-        /note: pack "quality": .*not readable/,
+        / {2}! pack "quality": .*not readable/,
       );
     });
 
@@ -722,7 +725,7 @@ describe("packaging defects and notes", () => {
       (_name, wiring) => {
         const manifest = { ...loadPack("quality").manifest, wiring };
         expect(stageAndNotes(JSON.stringify(manifest))).toMatch(
-          /note: pack "quality": .*not readable/,
+          / {2}! pack "quality": .*not readable/,
         );
       },
     );

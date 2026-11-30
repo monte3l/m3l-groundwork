@@ -202,9 +202,13 @@ by key (a dependency bump no longer conflicts with the rest of
 `devDependencies`) and only conflicts on a key both sides changed, and files you
 changed but groundwork did not are left alone. Files that `/customize` tailored
 for you, such as a `pnpm` command rewritten to `npm`, stay yours unless groundwork
-also changed them. It prints a `note:` line whenever a comparison could not run
-(including the preview of what an update would do), and says how many were
-skipped in the final line, so a bare "up to date" never hides a skipped check. In
+also changed them. It lists every comparison that could not run (including the
+preview of what an update would do) under a `Notes` heading. Repeated notes of
+the same kind (files with no usable base copy, saved base copies that do not
+match the lock, files that could not be read, packs that are not in the ledger,
+packs that could not be classified) merge into one counted entry that names the
+first five and says how many more; every other note is its own entry. It also
+says how many comparisons were skipped in the final line, so a bare "up to date" never hides a skipped check. In
 the rare case where the templates are unchanged but your own files would still
 change, the last line says so and the exit code stays `0`. Exit `0` means up to
 date and exit `3` means an update is available, so a CI job or a hook can act on

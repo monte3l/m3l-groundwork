@@ -40,6 +40,8 @@ import type { PackWiringDiff } from "./pack-wiring-diff.js";
 import { loadPack, serializePackManifest } from "./packs.js";
 import type { PackManifest, PackWiring } from "./packs.js";
 import { inspectCustomizeSkill } from "./plugin.js";
+import { noteText } from "./report-notes.js";
+import type { ReportNote } from "./report-notes.js";
 import {
   findStagedPathCollision,
   isIncompleteStagingError,
@@ -75,6 +77,7 @@ import {
   isUpdateAvailable,
   ledgerPackVersions,
   messageOf,
+  notesBlock,
   requireTemplateHistory,
   updateOrigin,
 } from "./update-common.js";
@@ -141,7 +144,7 @@ interface EntryContext {
   readonly baseVersion: string;
   readonly runningVersion: string;
   readonly gitAvailable: boolean;
-  readonly notes: string[];
+  readonly notes: ReportNote[];
 }
 
 /** `path`'s bytes, or `undefined` when it is absent. */
@@ -271,7 +274,11 @@ function stageEntry(
   // The same guarded read classify used: the file may have changed since.
   const read = readGuarded(ctx.input.targetDir, entry.path);
   if (read.kind === "unreadable") {
-    ctx.notes.push(`${read.reason} -- ${entry.path} is left for review`);
+    ctx.notes.push({
+      kind: "unreadable-file",
+      subject: entry.path,
+      text: `${read.reason} -- ${entry.path} is left for review`,
+    });
     return asReview(read.reason, base);
   }
   const ours = read.kind === "bytes" ? read.bytes : undefined;
@@ -516,7 +523,7 @@ function wiringDiffOf(
   version: string,
   current: PackManifest,
   targetDir: string,
-  notes: string[],
+  notes: ReportNote[],
 ): PackWiringDiff {
   const { name } = current;
   const recorded = packHashesAt(history, version, name);
@@ -556,7 +563,7 @@ function planPacks(
     readonly baseVersion: string;
     readonly runningVersion: string;
     readonly targetDir: string;
-    readonly notes: string[];
+    readonly notes: ReportNote[];
   },
 ): { readonly packs: PlannedPack[]; readonly items: StageItem[] } {
   const packs: PlannedPack[] = [];
@@ -666,8 +673,9 @@ interface StagedUpdate {
  * conflicts becomes `conflict`; one git cannot run for becomes `review`
  * with a note. Two runs on an unchanged project stage byte-identical files
  * and a plan that differs only in `generatedAt`. Then prints
- * `staged update <base> -> <cli>: <counts>`, the `next:` step and any
- * `note:` lines. With `options.fetchBase`, the base release is fetched from
+ * `staged update <base> -> <cli>: <counts>`, the `next:` step and a
+ * `Notes` block (repeated notes of one kind grouped into one counted
+ * entry, see `formatNotes`). With `options.fetchBase`, the base release is fetched from
  * npm (the one network step) when `--base-version` was given or some base
  * is known only by its hash, and a hash-only base its files match becomes a
  * content base; `plan.base.fetched` records whether a fetch ran.
@@ -732,7 +740,7 @@ export function runUpdate(
       { cause },
     );
   }
-  const notes: string[] = [...base.notes, ...ledger.undetermined];
+  const notes: ReportNote[] = [...base.notes, ...ledger.undetermined];
   let staged: StagedUpdate;
   let failed = false;
   try {
@@ -769,9 +777,11 @@ export function runUpdate(
     }
   }
   for (const line of staged.lines) console.log(line);
-  for (const note of new Set(notes)) {
-    console.log(`note: ${escapeInline(note)}`);
-  }
+  const block = notesBlock(notes, {
+    fetchBase: options.fetchBase === true,
+    baseVersion: base.version,
+  });
+  for (const line of block) console.log(line);
   return 0;
 }
 
@@ -787,7 +797,7 @@ function stageUpdate(
     readonly ledgerNames: readonly string[];
     readonly tokens: Lock["tokens"];
     readonly theirs: TheirsTree;
-    readonly notes: string[];
+    readonly notes: ReportNote[];
     readonly classify: typeof classifyProject;
     readonly fetch: Parameters<typeof fetchedBaseFor>[1];
   },
@@ -941,7 +951,8 @@ function stageUpdate(
     ).map(({ id }) => id),
     skill: { status: skill, files: customize.map(({ staged }) => staged) },
     summary,
-    undetermined: [...new Set(notes)],
+    // The plan's contract with /customize: each note as its plain sentence.
+    undetermined: [...new Set(notes.map(noteText))],
   };
 
   const target: StagingTarget = {

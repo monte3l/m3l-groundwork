@@ -8,6 +8,7 @@
  * wording of the per-action counts.
  */
 import { readdirSync, statSync } from "node:fs";
+import process from "node:process";
 import { resolveAsset } from "./assets.js";
 import { fetchBase } from "./fetch-base.js";
 import type { FetchedBase, RunNpm } from "./fetch-base.js";
@@ -16,9 +17,13 @@ import { LOCK_FILE, readLock } from "./lock.js";
 import type { Lock } from "./lock.js";
 import { classifyProjectOrigin } from "./pack-installation.js";
 import type { LedgerEntry } from "./pack-installation.js";
+import { formatNotes } from "./report-notes.js";
+import type { ReportNote } from "./report-notes.js";
 import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
 import { loadTemplateHistory } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
+import { paint } from "./term.js";
+import { outputWidth } from "./text-layout.js";
 import { hasHashOnlyBase } from "./update-classify.js";
 import type { UpdateAction, UpdateOrigin } from "./update-classify.js";
 import { CliUsageError } from "./usage.js";
@@ -33,6 +38,51 @@ import { CliUsageError } from "./usage.js";
  */
 export function escapeInline(text: string): string {
   return escapeControls(text).replaceAll("\n", "\\n");
+}
+
+/**
+ * The notes block `--check-update` and `--update` print: every
+ * project-controlled string (a plain note, a grouped note's text and
+ * subject) run through {@link escapeInline}, then laid out by
+ * {@link formatNotes} to `options.stream`'s width (default
+ * `process.stdout`), with the `!` marker painted as a warning when that
+ * stream is a TTY. `[]` when there are no notes.
+ *
+ * @example
+ * ```ts
+ * import { notesBlock } from "./update-common.js";
+ *
+ * const lines = notesBlock(["a tie in inference"], {
+ *   fetchBase: false,
+ *   baseVersion: "1.6.1",
+ * });
+ * for (const line of lines) console.log(line);
+ * ```
+ */
+export function notesBlock(
+  notes: readonly ReportNote[],
+  options: {
+    readonly fetchBase: boolean;
+    readonly baseVersion: string;
+    readonly stream?: { readonly columns?: number; readonly isTTY?: boolean };
+  },
+): string[] {
+  const stream = options.stream ?? process.stdout;
+  const escaped = notes.map((note) =>
+    typeof note === "string"
+      ? escapeInline(note)
+      : {
+          ...note,
+          subject: escapeInline(note.subject),
+          text: escapeInline(note.text),
+        },
+  );
+  return formatNotes(escaped, {
+    width: outputWidth(stream),
+    fetchBase: options.fetchBase,
+    baseVersion: escapeInline(options.baseVersion),
+    warn: (text) => paint(stream, "warning", text),
+  });
 }
 
 /**

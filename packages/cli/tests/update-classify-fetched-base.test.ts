@@ -150,9 +150,10 @@ describe("classifyProject with fetchedBase: a hash-only lock base", () => {
     });
     expect(entryOf(result, PATH)?.action).toBe("review");
     expect(
-      result.notes.some(
-        (note) => note.includes(PATH) && note.toLowerCase().includes("fetch"),
-      ),
+      result.notes.some((note) => {
+        const text = typeof note === "string" ? note : note.text;
+        return text.includes(PATH) && text.toLowerCase().includes("fetch");
+      }),
     ).toBe(true);
   });
 
@@ -193,7 +194,11 @@ describe("classifyProject with fetchedBase: a hash-only history base", () => {
       fetchedBase: fetched({ [PATH]: "something: else\n" }),
     });
     expect(entryOf(result, PATH)?.action).toBe("review");
-    expect(result.notes.some((note) => note.includes(PATH))).toBe(true);
+    expect(
+      result.notes.some((note) =>
+        (typeof note === "string" ? note : note.text).includes(PATH),
+      ),
+    ).toBe(true);
   });
 });
 
