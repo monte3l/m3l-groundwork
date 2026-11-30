@@ -25,10 +25,10 @@ workflows.
   move it here.
 - **`gitleaks.yml` needs a `GITLEAKS_LICENSE` secret for an org-owned repo,**
   and `scorecard.yml` assumes a public repository. Both are in `adoptNotes`.
-- **`osv-scanner.yml`'s full scan sets `fail-on-vuln: false` on purpose:** a
-  freshly bootstrapped project already locks a vulnerable minimatch 10.x, and
-  a scan that is red from day one gets ignored. The pull-request job is the
-  gate. Do not flip it without clearing the baseline's findings.
+- **`osv-scanner.yml`'s full scan sets `fail-on-vuln: false` on purpose:** an
+  adopted, established project already has findings, and a scan that is red
+  from day one gets ignored. The pull-request job is the
+  gate. Do not flip it without clearing the project's existing findings.
 - **`osv-scanner.yml` ships vulnerabilities only, with no license check and
   no `osv-scanner.toml`:** an adopted project's license policy is unknown.
   Its comment says how to add both. This repo's own `supply-chain.yml` adds
