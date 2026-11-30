@@ -430,33 +430,27 @@ validation. The project's questionnaire shows the Silver badge achieved
 Gold-level criteria still open are the three single-maintainer ones listed in
 [`GOVERNANCE.md`](GOVERNANCE.md#gold-level-criteria-this-project-does-not-meet).
 
-## Reading the Socket score
+## Supply-chain checks
 
-Background, not core policy: same as the Scorecard section above -- this
-explains a third-party badge, not this project's vulnerability response.
+Background, not core policy: this explains where this repository's
+dependency checks run and where to read their results, not the vulnerability
+response above.
 
-The README's [Socket](https://socket.dev) badge scores five categories
-(Supply Chain Risk, Quality, Maintenance, Vulnerability, License).
-Two of those are structurally suppressed for a package this new and this
-small, independent of any actual defect, and should not be chased with a
-design change:
+| Check                                                                     | Looks at                                                                                                                                                     | When                                                     | Where to read it                                                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [OSV-Scanner](https://google.github.io/osv-scanner/) (`supply-chain.yml`) | Every lockfile in the repository, for known vulnerabilities and for packages reported as malware (the OpenSSF malicious-packages dataset is part of OSV.dev) | Pull request (new findings only), push to `main`, weekly | Security tab, code scanning, category OSV-Scanner                                                                         |
+| OSV-Scanner license check                                                 | Every package's license against the allowed list, across the whole tree                                                                                      | Push to `main`, weekly                                   | The `OSV-Scanner (full scan)` run                                                                                         |
+| Dependency Review (`dependency-review.yml`)                               | Vulnerabilities (every scope, runtime and development) and licenses a pull request introduces                                                                | Pull request                                             | The `Dependency Review` check                                                                                             |
+| `pnpm audit` (`security-audit.yml`)                                       | The pnpm lockfile, against the npm audit database; registry signatures; deprecated packages; engines                                                         | Daily                                                    | The run, and an issue labelled `security` on failure                                                                      |
+| `trustPolicy: no-downgrade` (`pnpm-workspace.yaml`)                       | A package that lost provenance or trusted publishing since an earlier release                                                                                | Every install                                            | The install                                                                                                               |
+| OpenSSF Scorecard (`scorecard.yml`)                                       | This repository's own practices                                                                                                                              | Weekly                                                   | The README badge and the [Scorecard viewer](https://securityscorecards.dev/viewer/?uri=github.com/monte3l/m3l-groundwork) |
 
-- **Supply Chain Risk and Maintenance** scale with download count,
-  account age, and publish history -- a package with only a small number of
-  releases so far can't score as high as an established one on these axes
-  yet, the same way OpenSSF Scorecard's `Maintained` check flags any
-  repository under 90 days old. This self-corrects with adoption and time;
-  there is no action to take against it. (Check
-  [`packages/cli/CHANGELOG.md`](packages/cli/CHANGELOG.md) for the current
-  release count rather than hardcoding a number here, which would only go
-  stale again.)
-- **Quality** partly reflects generic npm-package hygiene heuristics
-  (a `types` field, an importable `main`/`exports["."]` entry) that are
-  written with a **library** in mind. `@monte3l/groundwork` deliberately
-  has none of those -- it's a CLI, not a library, and removing them was
-  a considered breaking change (see the CLI's `CHANGELOG.md`), not an
-  oversight. Re-adding a fake type export to satisfy a generic heuristic
-  would reintroduce exactly what that change removed. The genuine
-  quality signals this project controls -- a real README, a license
-  field, a repository link, keywords, zero runtime dependencies -- are
-  already all present.
+Every exemption names a package, and the ones in `osv-scanner.toml` give a
+reason and an expiry date, after which the finding comes back. The matching
+list for Dependency Review, `.github/dependency-review-config.yml`, has no
+expiry date, so review both together. They are kept in step. A license is never allowed repository-wide to make one package pass.
+
+A package page on [deps.dev](https://deps.dev/npm/%40monte3l%2Fgroundwork)
+shows the published package's dependency graph, advisories and licenses. Its
+terms say the data is not legal advice and give no service guarantee, so it is
+a reference to read, not a check this repository relies on.

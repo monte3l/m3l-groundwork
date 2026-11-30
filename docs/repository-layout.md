@@ -60,10 +60,13 @@ packages/plugin/        Phase B: the /customize skill
                          cleanup of stale GitHub Deployments/Environments --
                          see .claude/rules/environments.md),
                          dependency-review.yml, scorecard.yml, gitleaks.yml,
+                         supply-chain.yml (OSV-Scanner: vulnerabilities, malware,
+                         licenses),
                          reuse.yml (`reuse lint`), workflow-lint.yml
                          (actionlint + zizmor),
-                         security-audit.yml (daily `pnpm audit`, opens one
-                         issue on a high-severity advisory),
+                         security-audit.yml (daily `pnpm audit`, signatures,
+                         engines and deprecations; opens one issue on a
+                         failure),
                          soak.yml (manual only: runs bin/soak.sh against the
                          published package on Linux x64/arm64 and macOS -- see
                          .claude/rules/ci.md),

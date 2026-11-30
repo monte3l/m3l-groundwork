@@ -10,7 +10,7 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/monte3l/m3l-groundwork/badge)](https://securityscorecards.dev/viewer/?uri=github.com/monte3l/m3l-groundwork)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14937/badge)](https://www.bestpractices.dev/projects/14937)
 [![OpenSSF Baseline](https://www.bestpractices.dev/projects/14937/baseline)](https://www.bestpractices.dev/projects/14937)
-[![Socket](https://badge.socket.dev/npm/package/@monte3l/groundwork)](https://socket.dev/npm/package/@monte3l/groundwork/overview)
+[![Supply chain](https://github.com/monte3l/m3l-groundwork/actions/workflows/supply-chain.yml/badge.svg?branch=main)](https://github.com/monte3l/m3l-groundwork/actions/workflows/supply-chain.yml)
 [![REUSE status](https://api.reuse.software/badge/github.com/monte3l/m3l-groundwork)](https://api.reuse.software/info/github.com/monte3l/m3l-groundwork)
 
 m3l-groundwork is a command-line tool that sets up (or reports on) a
@@ -157,7 +157,7 @@ the wiring contract.
 | `github`         | Three `gh`-CLI skills (Dependabot PR triage, scan-alert triage, PR-check watching) -- no hooks, no gate, no workflows.                                                                                                                                                                                                                                                                                                                                                 |
 | `publishing`     | A release pipeline (changesets version-PR / staged, provenance-attested npm publish via trusted publishing). Fresh mode only.                                                                                                                                                                                                                                                                                                                                          |
 | `licensing`      | An SPDX/REUSE license-header gate (`check-license-headers.mjs`, a `lint`-group verify step) and a `REUSE.toml` template. Fresh mode only, because the one-time backfill fails an established project's `pnpm verify`.                                                                                                                                                                                                                                                  |
-| `supply-chain`   | Secret scanning (`gitleaks.yml`) and an OpenSSF Scorecard run (`scorecard.yml`) for any GitHub project, published or not. Two workflows (read-only apart from the Scorecard job's `security-events` and `id-token` write), adopt-capable, recommended for every project kind.                                                                                                                                                                                          |
+| `supply-chain`   | Secret scanning (`gitleaks.yml`), an OpenSSF Scorecard run (`scorecard.yml`) and a vulnerability and malicious-package scan (`osv-scanner.yml`) for any GitHub project, published or not. Three workflows (read-only apart from the Scorecard job's `security-events` and `id-token` write and the OSV jobs' `security-events` write), adopt-capable, recommended for every project kind.                                                                              |
 | `worktrees`      | Enforces that all src/tests development happens inside an isolated git worktree, on any branch, for any caller: a `working-in-worktrees` skill (start/status/sync/finish/fan-out), a dependency-install backstop hook, a guard stricter than the baseline's own branch/hub guards, and a `.worktreeinclude` copying `.env`/`.env.local`/`.env.*.local` into every worktree Claude Code creates. Changes the day-to-day workflow -- opt-in, not recommended by default. |
 
 In fresh mode `--pack` installs a pack directly and records it in the ledger. In adopt mode the CLI only
@@ -275,7 +275,7 @@ to any non-empty value to also print its stack trace.
 
 - **Node 24+**. `.node-version` is the authority.
 - **pnpm**. Fresh mode ends with a `pnpm install` in the new project (skip it
-  with `--skip-install`), and this repo pins 12.8.1 through `packageManager`.
+  with `--skip-install`), and this repo pins 12.24.0 through `packageManager`.
 - **git**.
 - **npm**, only for `--fetch-base`, which fetches a published release with
   `npm pack`: the only network step of `--check-update` and `--update`.

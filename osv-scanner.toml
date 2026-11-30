@@ -1,0 +1,42 @@
+# OSV-Scanner configuration, read by .github/workflows/supply-chain.yml (the
+# scan runs from the repository root, where this file sits).
+#
+# An exemption names a package, says why, and expires. An expired entry stops
+# applying, so the finding comes back and someone has to decide again. Never
+# add a blanket license or an open-ended ignore here.
+#
+# The matching exemption for Dependency Review's license check is in
+# .github/dependency-review-config.yml. Keep the two in step.
+
+# lightningcss (MPL-2.0) is a build-time dependency of vite, which vitest uses
+# for tests. This repository never ships it: it is not in the published CLI's
+# tarball, and the CLI has no runtime dependencies. MPL-2.0 is file-level
+# copyleft that applies to distributing the covered files, so using it as a
+# dev tool does not trigger it. The license is not added to the allowed list,
+# because that would accept MPL-2.0 for every package, repo-wide. The platform
+# binaries (lightningcss-darwin-x64 and the rest) carry the same license.
+[[PackageOverrides]]
+name = "^lightningcss(-[a-z0-9-]+)?$"
+nameIsRegex = true
+ecosystem = "npm"
+effectiveUntil = 2027-12-01
+reason = "MPL-2.0 dev-only build tool of vite/vitest; never distributed (see comment above)."
+
+[PackageOverrides.license]
+ignore = true
+
+# The prebuilt libvips and platform binaries under @img (LGPL-3.0-or-later,
+# some combined with Apache-2.0 or MIT) arrive through wrangler's dependency
+# tree in tools/deploy/package-lock.json. This repository never ships them: a
+# CI job installs them with --ignore-scripts to upload static files to
+# Cloudflare. Same reasoning, and the same 14 packages, as
+# .github/dependency-review-config.yml.
+[[PackageOverrides]]
+name = "^@img/sharp-(libvips-[a-z0-9-]+|wasm32|win32-[a-z0-9]+)$"
+nameIsRegex = true
+ecosystem = "npm"
+effectiveUntil = 2027-12-01
+reason = "LGPL-3.0-or-later wrangler/sharp binaries, CI-only and never distributed (see comment above)."
+
+[PackageOverrides.license]
+ignore = true

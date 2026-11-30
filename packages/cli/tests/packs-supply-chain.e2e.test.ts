@@ -36,7 +36,7 @@ const packSourceRoot = join(
 );
 
 describe("supply-chain pack end-to-end", () => {
-  it("installs both workflows and .gitleaks.toml byte-identical, carrying no __PROJECT_NAME__ token, leaves settings/verify-steps untouched, and passes the emitted project's own pnpm verify", () => {
+  it("installs all three workflows and .gitleaks.toml byte-identical, carrying no __PROJECT_NAME__ token, leaves settings/verify-steps untouched, and passes the emitted project's own pnpm verify", () => {
     const targetDir = mkdtempSync(
       join(tmpdir(), "m3l-groundwork-supply-chain-e2e-"),
     );
@@ -58,6 +58,7 @@ describe("supply-chain pack end-to-end", () => {
       const relPaths = [
         join(".github", "workflows", "gitleaks.yml"),
         join(".github", "workflows", "scorecard.yml"),
+        join(".github", "workflows", "osv-scanner.yml"),
         ".gitleaks.toml",
       ];
       for (const relPath of relPaths) {

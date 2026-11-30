@@ -68,11 +68,18 @@ describe("publishing + supply-chain packs co-installed end-to-end", () => {
         "workflows",
         "scorecard.yml",
       );
+      const osvScannerWorkflowPath = join(
+        targetDir,
+        ".github",
+        "workflows",
+        "osv-scanner.yml",
+      );
       const gitleaksTomlPath = join(targetDir, ".gitleaks.toml");
       for (const path of [
         releaseWorkflowPath,
         gitleaksWorkflowPath,
         scorecardWorkflowPath,
+        osvScannerWorkflowPath,
         gitleaksTomlPath,
       ]) {
         expect(existsSync(path)).toBe(true);

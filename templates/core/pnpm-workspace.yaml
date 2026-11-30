@@ -11,3 +11,20 @@ allowBuilds:
   # the build with a notice instead of erroring when no compiler toolchain
   # is available.
   unrs-resolver: false
+
+# Trust-evidence gate: fail an install when a package's trust level drops
+# against an earlier release (for example, it lost provenance or trusted
+# publishing). Off by default, so it is pinned explicitly. A false positive
+# gets a narrow trustPolicyExclude entry with a reason, never a weaker policy.
+trustPolicy: no-downgrade
+
+# minimatch < 11.0.1 has a denial-of-service advisory (GHSA-g3hv-75wg-m249),
+# fixed only in 11.0.1 (there is no patched 10.x). eslint-plugin-tsdoc pins
+# @typescript-eslint/utils to ~8.56, whose typescript-estree still asks for
+# minimatch ^10, so a fresh install locks a vulnerable 10.x without this.
+# eslint-plugin-import-x >= 4.18 is the first release that loads under
+# minimatch 11 (4.17 imports `makeRe`, which 11 removed); package.json keeps
+# that floor. Drop this override once eslint-plugin-tsdoc moves off ~8.56 and
+# `pnpm why minimatch` shows no 10.x.
+overrides:
+  minimatch: ^11.0.1

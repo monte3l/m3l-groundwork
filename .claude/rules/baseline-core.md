@@ -59,3 +59,15 @@ paths:
   declares its own `budget` delta in `pack.json`, checked by a structural
   test against its own `files/` tree's actual contents -- see
   `templates/packs/README.md`.
+- **`templates/core/pnpm-workspace.yaml` carries two supply-chain settings
+  that a fresh install depends on.** `trustPolicy: no-downgrade` fails an
+  install when a package loses trust evidence (provenance, trusted
+  publishing); a false positive gets a narrow `trustPolicyExclude` entry with a
+  reason, never a weaker policy. `overrides: minimatch: ^11.0.1` closes
+  GHSA-g3hv-75wg-m249, which has no patched 10.x; today `eslint-plugin-tsdoc`
+  (pinning `@typescript-eslint/utils ~8.56`) is the only package that would
+  still lock a 10.x. It needs `eslint-plugin-import-x` >= 4.18 (4.17 imports
+  `makeRe`, which minimatch 11 removed), so `package.json` keeps that floor:
+  raise the override and the floor together, never one alone. Drop the
+  override when `pnpm why minimatch` shows no 10.x in a fresh emit. The root
+  repo has its own copy of the same override (`docs/security-review.md`).

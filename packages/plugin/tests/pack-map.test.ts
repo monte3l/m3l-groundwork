@@ -282,6 +282,8 @@ describe("recommendPacks", () => {
       expect(supplyChain?.because).toMatch(/gitleaks|secret/i);
       // A substring distinguishing OpenSSF Scorecard.
       expect(supplyChain?.because).toMatch(/scorecard/i);
+      // Vulnerability / malicious-package scanning (OSV-Scanner).
+      expect(supplyChain?.because).toMatch(/vulnerab/i);
     }
   });
 

@@ -278,15 +278,18 @@ Both now resolve cacache 21.0.2, glob 14.0.3 and minimatch 11.0.9, a clean
 directories. The next advisory against this tree arrives as an ordinary
 Dependabot fix PR.
 
-**Open: root lockfile (#41).** minimatch 11 removes `makeRe`, and
-`eslint-plugin-import-x` 4.17.1 (the latest) imports it at module load, so an
-override to 11 stops the plugin from loading and breaks `pnpm lint`. Upstream
-fixes exist but are unreleased on 2026-11-05: un-ts/eslint-plugin-import-x#570
-(requires minimatch 11) and eslint/eslint#21463; a 10.x backport is discussed
-in isaacs/minimatch#333. Nothing is dismissed. Act when either an
-`eslint-plugin-import-x` release accepts minimatch 11 or a minimatch 10.x fix
-ships: refresh the lockfile, or add a `pnpm` override if the parent ranges
-still block it.
+**Fixed: root lockfile (#41), 2026-11-14.** `pnpm-workspace.yaml` carries an
+override to `minimatch ^11.0.1`. On 2026-11-05 it could not be used:
+minimatch 11 removes `makeRe`, and `eslint-plugin-import-x` 4.17.1 imports it
+at module load, so the plugin stopped loading and `pnpm lint` broke. 4.18
+accepts minimatch 11, and `package.json` now requires it. Checked on
+2026-11-30: no patched 10.x exists (10.2.6 is the last 10.x), and the only
+package still asking for 10.x is `eslint-plugin-tsdoc` 0.5.4, the latest, which
+pins `@typescript-eslint/utils ~8.56` and so `typescript-estree` 8.56.1. ESLint
+and `typescript-estree` 8.74.0 or later already use `^11`. The override comes
+out once `eslint-plugin-tsdoc` moves off `~8.56`. The baseline `templates/core`
+carries the same override (see `.claude/rules/baseline-core.md`), so a new
+project does not lock the vulnerable version.
 
 ## Next review
 

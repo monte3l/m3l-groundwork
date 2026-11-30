@@ -13,7 +13,7 @@
     "scaffold",
     "cli"
   ],
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.24.0",
   "engines": {
     "node": ">=24"
   },

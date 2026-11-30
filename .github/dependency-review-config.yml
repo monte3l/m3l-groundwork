@@ -14,6 +14,13 @@
 # reasoning as npm above: this repo never ships these binaries to
 # anyone, it only installs them (--ignore-scripts) in a CI job that
 # uploads static HTML/CSS to Cloudflare.
+#
+# The same goes for `lightningcss` and its platform binaries (MPL-2.0), a
+# build-time dependency of vite, which vitest uses for tests. MPL-2.0 is
+# file-level copyleft that applies to distributing the covered files, and this
+# repository never ships them (the CLI has no runtime dependencies). They are
+# named here, not added to allow-licenses. osv-scanner.toml holds the matching
+# exemption for the full-tree scan, with an expiry date. Keep the two in step.
 allow-dependencies-licenses:
   - pkg:npm/%40img/sharp-libvips-darwin-arm64
   - pkg:npm/%40img/sharp-libvips-darwin-x64
@@ -29,3 +36,15 @@ allow-dependencies-licenses:
   - pkg:npm/%40img/sharp-win32-arm64
   - pkg:npm/%40img/sharp-win32-ia32
   - pkg:npm/%40img/sharp-win32-x64
+  - pkg:npm/lightningcss
+  - pkg:npm/lightningcss-android-arm64
+  - pkg:npm/lightningcss-darwin-arm64
+  - pkg:npm/lightningcss-darwin-x64
+  - pkg:npm/lightningcss-freebsd-x64
+  - pkg:npm/lightningcss-linux-arm-gnueabihf
+  - pkg:npm/lightningcss-linux-arm64-gnu
+  - pkg:npm/lightningcss-linux-arm64-musl
+  - pkg:npm/lightningcss-linux-x64-gnu
+  - pkg:npm/lightningcss-linux-x64-musl
+  - pkg:npm/lightningcss-win32-arm64-msvc
+  - pkg:npm/lightningcss-win32-x64-msvc

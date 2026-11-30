@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -1670,7 +1671,7 @@ describe("the real github pack", () => {
 });
 
 describe("the real claude-github pack", () => {
-  it("loads cleanly, is fresh+adopt capable, declares an empty wiring surface and a 0/0/0/2/0 budget", () => {
+  it("loads cleanly, is fresh+adopt capable, declares an empty wiring surface and a 0/0/0/3/0 budget", () => {
     expect(listPackNames()).toContain("claude-github");
     const pack = loadPack("claude-github");
     expect(pack.manifest.name).toBe("claude-github");
@@ -1849,7 +1850,7 @@ describe("the real licensing pack", () => {
 });
 
 describe("the real supply-chain pack", () => {
-  it("loads cleanly, is fresh+adopt capable, declares an empty wiring surface and a 0/0/0/2/0 budget matching its own files/ tree", () => {
+  it("loads cleanly, is fresh+adopt capable, declares an empty wiring surface and a 0/0/0/3/0 budget matching its own files/ tree", () => {
     expect(listPackNames()).toContain("supply-chain");
     const pack = loadPack("supply-chain");
     expect(pack.manifest.modes).toEqual(["fresh", "adopt"]);
@@ -1862,7 +1863,7 @@ describe("the real supply-chain pack", () => {
       agents: 0,
       skills: 0,
       hooks: 0,
-      workflows: 2,
+      workflows: 3,
       scripts: 0,
     });
     expect(existsSync(pack.filesDir)).toBe(true);
@@ -1879,7 +1880,7 @@ describe("the real supply-chain pack", () => {
     expect(pack.manifest.budget).toEqual(actual);
   });
 
-  it("ships both workflows plus .gitleaks.toml, and neither workflow carries a __PROJECT_NAME__ token or an SPDX header (moved verbatim from publishing except the leading header lines, which would stay literal in adopt mode)", () => {
+  it("ships exactly the three workflows plus .gitleaks.toml, and no workflow carries a __PROJECT_NAME__ token or an SPDX header (moved verbatim from publishing except the leading header lines, which would stay literal in adopt mode)", () => {
     const pack = loadPack("supply-chain");
     const gitleaksPath = join(
       pack.filesDir,
@@ -1893,13 +1894,31 @@ describe("the real supply-chain pack", () => {
       "workflows",
       "scorecard.yml",
     );
+    const osvScannerPath = join(
+      pack.filesDir,
+      ".github",
+      "workflows",
+      "osv-scanner.yml",
+    );
     const gitleaksTomlPath = join(pack.filesDir, ".gitleaks.toml");
 
-    for (const path of [gitleaksPath, scorecardPath, gitleaksTomlPath]) {
+    for (const path of [
+      gitleaksPath,
+      scorecardPath,
+      osvScannerPath,
+      gitleaksTomlPath,
+    ]) {
       expect(existsSync(path)).toBe(true);
     }
+    expect(
+      readdirSync(join(pack.filesDir, ".github", "workflows")).sort(),
+    ).toEqual(["gitleaks.yml", "osv-scanner.yml", "scorecard.yml"]);
+    expect(readdirSync(pack.filesDir).sort()).toEqual([
+      ".github",
+      ".gitleaks.toml",
+    ]);
 
-    for (const path of [gitleaksPath, scorecardPath]) {
+    for (const path of [gitleaksPath, scorecardPath, osvScannerPath]) {
       const content = readFileSync(path, "utf8");
       expect(content).not.toContain("__PROJECT_NAME__");
       expect(content).not.toMatch(/^# SPDX-FileCopyrightText:/mu);
@@ -1907,7 +1926,7 @@ describe("the real supply-chain pack", () => {
     }
   });
 
-  it("installs alone: both workflows and .gitleaks.toml land on disk byte-identical to their pack source, and settings.json/verify-steps.packs.json stay untouched -- a pure file drop", () => {
+  it("installs alone: all three workflows and .gitleaks.toml land on disk byte-identical to their pack source, and settings.json/verify-steps.packs.json stay untouched -- a pure file drop", () => {
     const targetDir = mkdtempSync(join(tmpdir(), "packs-supply-chain-alone-"));
     try {
       mkdirSync(join(targetDir, ".claude"), { recursive: true });
@@ -1922,6 +1941,7 @@ describe("the real supply-chain pack", () => {
       const relPaths = [
         join(".github", "workflows", "gitleaks.yml"),
         join(".github", "workflows", "scorecard.yml"),
+        join(".github", "workflows", "osv-scanner.yml"),
         ".gitleaks.toml",
       ];
       for (const relPath of relPaths) {
@@ -1972,6 +1992,19 @@ describe("the real supply-chain pack", () => {
             ".github",
             "workflows",
             "gitleaks.yml.staged",
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        existsSync(
+          join(
+            groundworkDir,
+            "packs",
+            "supply-chain",
+            "files",
+            ".github",
+            "workflows",
+            "osv-scanner.yml.staged",
           ),
         ),
       ).toBe(true);
