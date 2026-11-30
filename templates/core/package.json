@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "TODO: describe __PROJECT_NAME__ (bootstrapped by m3l-groundwork).",
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.24.0",
   "engines": {
     "node": ">=24"
   },

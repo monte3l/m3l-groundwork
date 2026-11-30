@@ -210,19 +210,22 @@ function recommendWorktrees(): PackRecommendation {
 
 /**
  * `supply-chain` is the half carved out of `publishing`: gitleaks secret
- * scanning and an OpenSSF Scorecard run. Neither depends on shipping to a
- * registry -- a deployed frontend or service leaks a secret or drifts on
- * Scorecard's checks just as easily as a published library -- so it is
- * recommended for every project kind. Both are CI workflows only, so it
- * installs into an already-established project without touching its code.
+ * scanning, vulnerability and malicious-package scanning with OSV-Scanner,
+ * and an OpenSSF Scorecard run. None depends on shipping to a registry -- a
+ * deployed frontend or service leaks a secret, pulls in a vulnerable or
+ * malicious dependency, or drifts on Scorecard's checks just as easily as a
+ * published library -- so it is recommended for every project kind. All
+ * three are CI workflows only, so it installs into an already-established
+ * project without touching its code.
  */
 function recommendSupplyChain(): PackRecommendation {
   return {
     name: "supply-chain",
     recommended: true,
     because:
-      "secret scanning (gitleaks) and an OpenSSF Scorecard run are useful " +
-      "to any project on GitHub, published or not, and install into an " +
+      "secret scanning (gitleaks), vulnerability and malicious-package " +
+      "scanning (OSV-Scanner) and an OpenSSF Scorecard run are useful to " +
+      "any project on GitHub, published or not, and install into an " +
       "already-established project without touching its code.",
   };
 }

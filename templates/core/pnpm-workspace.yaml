@@ -11,3 +11,9 @@ allowBuilds:
   # the build with a notice instead of erroring when no compiler toolchain
   # is available.
   unrs-resolver: false
+
+# Trust-evidence gate: fail an install when a package's trust level drops
+# against an earlier release (for example, it lost provenance or trusted
+# publishing). Off by default, so it is pinned explicitly. A false positive
+# gets a narrow trustPolicyExclude entry with a reason, never a weaker policy.
+trustPolicy: no-downgrade

@@ -38,6 +38,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: pnpm audit
         run: pnpm audit --audit-level=high
+      - name: pnpm audit signatures
+        # Verifies the registry's signature on every installed package.
+        run: pnpm audit signatures
+      - name: pnpm audit engines
+        # Fails when an installed package does not support this Node.js
+        # version or platform. Reads the lockfile, so it needs no registry.
+        run: pnpm audit engines
+      - name: pnpm audit deprecations
+        # A warning, not a failure: a deprecated transitive dependency can
+        # take a while to be replaced upstream, and a red daily run for that
+        # whole time would be ignored.
+        run: |
+          if ! pnpm audit deprecations; then
+            echo "::warning::Installed packages are marked deprecated by their registry. See this step's log."
+          fi
       - name: Open an issue on failure
         if: failure()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -56,5 +71,5 @@ jobs:
               repo: context.repo.repo,
               title,
               labels: ["security"],
-              body: `\`pnpm audit --audit-level=high\` failed on the scheduled run. See the [workflow run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}) for details.`,
+              body: `A step of the scheduled audit (\`pnpm audit\`, \`pnpm audit signatures\` or \`pnpm audit engines\`) failed. See the [workflow run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}) for details.`,
             });

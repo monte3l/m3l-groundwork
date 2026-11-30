@@ -174,7 +174,11 @@ describe("licensing pack end-to-end", () => {
 
       const workflows = join(targetDir, ".github", "workflows");
       expect(readdirSync(workflows)).toEqual(
-        expect.arrayContaining(["gitleaks.yml", "scorecard.yml"]),
+        expect.arrayContaining([
+          "gitleaks.yml",
+          "scorecard.yml",
+          "osv-scanner.yml",
+        ]),
       );
 
       git(targetDir, ["add", "-A"]);
@@ -184,7 +188,7 @@ describe("licensing pack end-to-end", () => {
       });
       git(targetDir, ["add", "-A"]);
 
-      for (const file of ["gitleaks.yml", "scorecard.yml"]) {
+      for (const file of ["gitleaks.yml", "scorecard.yml", "osv-scanner.yml"]) {
         expect(readFileSync(join(workflows, file), "utf8")).toMatch(
           /^# SPDX-FileCopyrightText:/mu,
         );

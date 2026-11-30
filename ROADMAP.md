@@ -112,5 +112,7 @@ The detail behind each of these, and the other accepted gaps, is in
   example, stages only under `.groundwork/add-pack/` and leaves the install
   to `/customize add-pack`.
 - **Chase a generic npm-package-quality heuristic that doesn't fit a CLI**
-  (a fake `types`/`exports["."]` entry, for example) -- see `SECURITY.md`'s
-  note on the Socket score for the reasoning already applied once.
+  (a fake `types`/`exports["."]` entry, for example). `@monte3l/groundwork`
+  is a CLI, not a library, and removing those fields was a considered breaking
+  change (see the CLI's `CHANGELOG.md`). Adding them back to satisfy a
+  heuristic written with libraries in mind would undo it.

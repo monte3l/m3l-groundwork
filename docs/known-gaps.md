@@ -31,7 +31,7 @@
   repo used before release-please (see "Releases"); **fresh mode only**, since it encodes registry and GitHub
   App decisions too project-specific to automate in adopt mode, and it cannot
   wire `@changesets/cli` because a pack never edits dependencies. `supply-chain`:
-  `gitleaks.yml` and `scorecard.yml`, adopt-capable for every project kind (the
+  `gitleaks.yml`, `scorecard.yml` and `osv-scanner.yml`, adopt-capable for every project kind (the
   SPDX header gate is the separate fresh-only `licensing` pack, because it
   fails an established project's `pnpm verify` until a one-time backfill). `worktrees`: enforces
   worktree-only src/tests development (`guard-worktree-only.mjs`, a

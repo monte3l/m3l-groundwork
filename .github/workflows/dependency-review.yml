@@ -31,6 +31,10 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5
         with:
           fail-on-severity: high
+          # The default is `runtime` only, and this repository has no runtime
+          # dependencies, so a vulnerable dev dependency would never have
+          # failed a pull request.
+          fail-on-scopes: runtime, development, unknown
           # BlueOak-1.0.0, Artistic-2.0 and CC-BY-3.0 cover npm's own CLI
           # dependency tree (tools/release/package-lock.json,
           # "Releases" in CLAUDE.md) -- npm itself is Artistic-2.0, and most

@@ -85,6 +85,7 @@ path = [
   "REUSE.toml",
   "LICENSES/**",
   ".gitleaks.toml",
+  "osv-scanner.toml",
   ".github/CODEOWNERS",
 ]
 SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"

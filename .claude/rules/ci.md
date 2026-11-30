@@ -106,16 +106,27 @@ paths:
   `ossf/scorecard-action` weekly (plus on push to `main` and
   `workflow_dispatch`) and publishes results for the README badge; it is
   never writes repo contents (only the SARIF upload and OIDC) and is not a
-  required check. The README's Socket badge
-  (`badge.socket.dev`) is a deliberate complement, not a duplicate: it
-  scores the **published package's** behavior (install scripts, obfuscation,
-  requested permissions), where Scorecard scores the **repo's** practices.
-  Bundlephobia and Snyk were considered and rejected: Bundlephobia measures
-  browser-bundle size, which doesn't apply to a bin-only CLI with no
-  importable entry point (see `packages/cli/package.json`'s `exports`), and
-  Snyk overlaps with both Socket and `dependency-review.yml`/Dependabot for
-  a package that has zero runtime dependencies to begin with -- one
-  vulnerability-scanning badge is enough. `reuse.yml` runs `reuse lint`
+  required check. `supply-chain.yml` runs OSV-Scanner through Google's
+  reusable workflows (pinned by SHA like every action): on a pull request it
+  fails only on a vulnerability the PR introduces, and on push, weekly and on
+  demand it scans every lockfile in the tree (the npm lockfiles under `tools/`
+  too, which the daily `pnpm audit` never reads) and checks each package's
+  license against the allowed list. OSV.dev includes the OpenSSF
+  malicious-packages reports, so a known-malicious package fails the same
+  scan. `osv-scanner.toml` holds the exemptions, each with a `reason` and an
+  `effectiveUntil`; the full scan passes `--config` explicitly because the file
+  is auto-loaded only for lockfiles in its own directory, and the PR scan does
+  not pass it, because the base-branch scan would fail in the PR that first
+  adds the file. Keep `--licenses` in step with `allow-licenses` in
+  `dependency-review.yml`, and `osv-scanner.toml`'s license exemptions in step
+  with `.github/dependency-review-config.yml`. It is not a required check until
+  it has a clean run on `main`. Scorecard scores the **repo's** practices; the
+  README's badge for the supply-chain workflow replaces a per-package score
+  badge, because no free badge gives one. Bundlephobia was considered and
+  rejected: it measures browser-bundle size, which doesn't apply to a bin-only
+  CLI with no importable entry point (see `packages/cli/package.json`'s
+  `exports`). Snyk overlaps with OSV-Scanner and `dependency-review.yml` for a
+  package that has zero runtime dependencies to begin with. `reuse.yml` runs `reuse lint`
   against `REUSE.toml` (the `license-headers` verify step checks only the
   header extensions, never that REUSE itself is satisfied), and
   `workflow-lint.yml` runs actionlint and zizmor on any change to a workflow;
