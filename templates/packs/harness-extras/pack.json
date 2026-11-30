@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "harness-extras",
   "description": "Adds Claude Code session ergonomics on top of the baseline: a pair of hooks that carry a work summary across a context-window compaction, and a hook that blocks non-read-only Bash commands from read-only review spokes, and the org's shell portability guard, which blocks a Bash command that is certain to fail in zsh or on macOS. The status line is the separate `statusline` pack.",
+  "summary": "Compaction carry-over hooks and Bash safety guards",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,

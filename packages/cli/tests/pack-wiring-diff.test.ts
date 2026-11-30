@@ -30,6 +30,7 @@ function manifest(wiring: Partial<PackWiring>): PackManifest {
     schemaVersion: 1,
     name: "demo",
     description: "demo pack",
+    summary: "a test pack",
     modes: ["fresh", "adopt"],
     budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
     requires: undefined,

@@ -372,15 +372,20 @@ describe("--add-pack end-to-end", () => {
       expect(plan.installation.status).toBe("installed");
     });
 
-    it("lists the installed pack as [installed] with --list-packs <dir> and writes nothing", () => {
+    it("lists the installed pack as installed with --list-packs <dir> and writes nothing", () => {
       const dir = copyOf(bootstrappedWithQuality);
       const before = snapshotTree(dir);
 
       const result = run(["--list-packs", dir]);
 
       expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout).toMatch(/^quality \(modes: .*\) \[installed\]/m);
-      expect(result.stdout).toMatch(/^github \(modes: .*\) \[not installed\]/m);
+      expect(result.stdout).toMatch(/^PACK +STATUS +SUMMARY$/m);
+      expect(result.stdout).toMatch(/^quality +installed +\S/m);
+      expect(result.stdout).toMatch(/^github +not installed +\S/m);
+      expect(result.stdout).toContain(
+        `Add one:  npx @monte3l/groundwork ${dir} --add-pack <name>`,
+      );
+      expect(result.stdout).not.toMatch(/\[installed\]|\(modes:/);
       expect(snapshotTree(dir)).toEqual(before);
     });
   });

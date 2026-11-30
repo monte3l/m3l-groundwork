@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "quality",
   "description": "Two language-level review aids for a TypeScript project: a per-file size ratchet gate over src/ and tests/ (check-file-budget.mjs plus its committed baseline, wired as a build-group verify step) and a type-design-analyzer review agent that rates the type design of changed exports on four dimensions. No hooks, no settings, no scripts.",
+  "summary": "File-size ratchet gate and a type-design review agent",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 1,

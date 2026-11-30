@@ -397,8 +397,9 @@ export function writeStagedPack(
 
 /**
  * Stages every pack in `packs` into `<groundworkDir>/packs/`: for each, its
- * manifest as `<name>/pack.json.staged` (`JSON.stringify(manifest, null, 2)`
- * plus a newline) and every file of its `filesDir` tree as
+ * manifest as `<name>/pack.json.staged` ({@link serializePackManifest}: the
+ * canonical text `canonicalManifestText` in `packs.ts` builds, without the
+ * display-only `summary`) and every file of its `filesDir` tree as
  * `<name>/files/<path>.staged`, copied byte-for-byte -- no token
  * substitution into content, which is `/customize`'s job at install time.
  * `tokens` only substitutes into install paths (and dotfile names are

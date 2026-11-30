@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "statusline",
   "description": "A five-row Claude Code statusLine (session, model, context, quota, work) plus a per-subagent row renderer -- the only documented surface carrying live context-window pressure. Two scripts and one top-level settings key (`statusLine`), plus the `subagent-rows` mod, a project-local plugin under `.claude/skills/` that draws the agent panel's rows and replaces the deprecated `subagentStatusLine` key: no hook registrations, no verify step. Colors default to the terminal's own ANSI-16; an opt-in m3l-design truecolor palette is never applied unless the project sets it. Split from `harness-extras` so a project that already has its own status line can take that pack's hooks without a collision.",
+  "summary": "Five-row status line and per-subagent row renderer",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,

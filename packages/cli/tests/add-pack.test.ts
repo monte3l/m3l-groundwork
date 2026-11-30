@@ -303,9 +303,11 @@ describe("staging into a bootstrapped project", () => {
     expect(plan.staged.manifest.sha256).toBe(
       sha256(readFileSync(join(packRoot, "pack.json.staged"))),
     );
+    // the staged copy omits the display-only summary
+    const { summary: _summary, ...canonical } = loadPack("quality").manifest;
     expect(
       JSON.parse(readFileSync(join(packRoot, "pack.json.staged"), "utf8")),
-    ).toEqual(loadPack("quality").manifest);
+    ).toEqual(canonical);
   });
 
   it("survives a published tarball's escaped names: a fresh-only pack stages tools/release/package-lock.json as .staged", () => {

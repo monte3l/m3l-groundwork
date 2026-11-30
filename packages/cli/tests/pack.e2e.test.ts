@@ -129,11 +129,13 @@ describe("published tarball end-to-end", () => {
       encoding: "utf8",
     });
 
-    expect(output).toMatch(/^harness-extras \(modes:/m);
-    expect(output).toMatch(/^statusline \(modes:/m);
-    expect(output).toMatch(/^github \(modes:/m);
-    expect(output).toMatch(/^claude-github \(modes:/m);
-    expect(output).toMatch(/^licensing \(modes:/m);
+    expect(output).toMatch(/^PACK +MODES +SUMMARY$/m);
+    expect(output).toMatch(/^harness-extras +fresh, adopt +\S/m);
+    expect(output).toMatch(/^statusline +fresh, adopt +\S/m);
+    expect(output).toMatch(/^github +fresh, adopt +\S/m);
+    expect(output).toMatch(/^claude-github +fresh, adopt +\S/m);
+    expect(output).toMatch(/^licensing +fresh +\S/m);
+    expect(output).not.toContain("(modes:");
   });
 
   it("ships the template history data inside the tarball", () => {
@@ -153,7 +155,7 @@ describe("published tarball end-to-end", () => {
     expect(Object.keys(parsed.versions)).toContain("1.5.0");
   });
 
-  it("finds the shipped history from the packed CLI: --list-packs marks an outdated ledger pack [outdated]", () => {
+  it("finds the shipped history from the packed CLI: --list-packs marks an outdated ledger pack outdated", () => {
     const project = join(scratch, "outdated-project");
     emitTemplate(join(cliDir, "..", "..", "templates", "core"), project, {
       PROJECT_NAME: "pack-e2e",
@@ -180,8 +182,9 @@ describe("published tarball end-to-end", () => {
       { encoding: "utf8" },
     );
 
-    expect(output).toMatch(
-      /^statusline \(modes: [^)]*\) \[outdated\] \(ledger 0\.0\.1\) -- /m,
+    expect(output).toMatch(/^statusline +outdated +\S/m);
+    expect(output).toContain(
+      "  installed by CLI 0.0.1; this CLI ships a different copy (see --check-update)",
     );
     // The history file loaded: no note says it could not be read.
     expect(output).not.toMatch(/template-history/);

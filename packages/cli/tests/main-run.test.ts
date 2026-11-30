@@ -27,7 +27,12 @@ import { fileURLToPath } from "node:url";
 import { CUSTOMIZE_SKILL_FILE_NAMES } from "../src/customize-paths.js";
 import { chmodIneffective } from "./chmod-ineffective.js";
 import { emitTemplate } from "../src/emit.js";
-import { installPack, listPackNames, loadPack } from "../src/packs.js";
+import {
+  installPack,
+  listPackNames,
+  loadPack,
+  packManifestSha256,
+} from "../src/packs.js";
 import type { Inventory } from "../src/inventory.js";
 import type * as InventoryModule from "../src/inventory.js";
 import type * as ReportModule from "../src/report.js";
@@ -1276,33 +1281,135 @@ describe("main", () => {
   });
 
   describe("--list-packs", () => {
-    it("prints every available pack without requiring a target directory", () => {
+    function bareLines(columns?: number): string[] {
       const logSpy = vi
         .spyOn(console, "log")
         .mockImplementation(() => undefined);
-      main(["--list-packs"]);
-      expect(
-        logSpy.mock.calls.some(
-          ([line]) =>
-            typeof line === "string" && line.includes("harness-extras"),
-        ),
-      ).toBe(true);
-      logSpy.mockRestore();
+      const had = Object.getOwnPropertyDescriptor(process.stdout, "columns");
+      if (columns !== undefined) {
+        Object.defineProperty(process.stdout, "columns", {
+          value: columns,
+          configurable: true,
+          writable: true,
+        });
+      }
+      try {
+        main(["--list-packs"]);
+        return logSpy.mock.calls.flatMap(([line]) => String(line).split("\n"));
+      } finally {
+        logSpy.mockRestore();
+        if (columns !== undefined) {
+          if (had === undefined) {
+            Reflect.deleteProperty(process.stdout, "columns");
+          } else {
+            Object.defineProperty(process.stdout, "columns", had);
+          }
+        }
+      }
+    }
+
+    /** The table block: everything before the first empty line. */
+    function tableBlock(lines: string[]): string[] {
+      const end = lines.indexOf("");
+      return end === -1 ? lines : lines.slice(0, end);
+    }
+
+    /** A row's text for the column starting at `from` (to `to`), continuation lines included. */
+    function cellOf(
+      block: string[],
+      name: string,
+      from: number,
+      to?: number,
+    ): string {
+      const index = block.findIndex((l) => l.startsWith(`${name} `));
+      expect(index, `a row for ${name}`).toBeGreaterThan(0);
+      const parts = [(block[index] ?? "").slice(from, to).trim()];
+      for (const line of block.slice(index + 1)) {
+        if (!line.startsWith(" ".repeat(from))) break;
+        parts.push(line.slice(from, to).trim());
+      }
+      return parts.filter((part) => part !== "").join(" ");
+    }
+
+    it("prints every available pack without requiring a target directory", () => {
+      const lines = bareLines();
+      for (const name of listPackNames()) {
+        expect(lines.some((l) => l.startsWith(`${name} `))).toBe(true);
+      }
     });
 
-    it("keeps the bare form's per-pack line format and prints no project or status", () => {
-      const logSpy = vi
-        .spyOn(console, "log")
-        .mockImplementation(() => undefined);
-      main(["--list-packs"]);
-      const lines = logSpy.mock.calls.map(([line]) => String(line));
-      logSpy.mockRestore();
-      const manifest = loadPack("licensing").manifest;
-      expect(lines).toContain(
-        `licensing (modes: ${manifest.modes.join(", ")}) -- ${manifest.description}`,
-      );
-      expect(lines.some((l) => l.startsWith("project:"))).toBe(false);
+    it("starts with a PACK / MODES / SUMMARY header and prints no project or status", () => {
+      const lines = bareLines();
+      expect(lines[0]).toMatch(/^PACK +MODES +SUMMARY$/);
+      expect(lines.some((l) => /^project:/i.test(l))).toBe(false);
       expect(lines.some((l) => l.includes("[installed]"))).toBe(false);
+    });
+
+    it("prints one row per pack in listPackNames() order, with its modes and its summary", () => {
+      const lines = bareLines();
+      const block = tableBlock(lines);
+      const header = block[0] ?? "";
+      const modesAt = header.indexOf("MODES");
+      const summaryAt = header.indexOf("SUMMARY");
+      const names = listPackNames();
+      const rowIndexes = names.map((name) =>
+        block.findIndex((l) => l.startsWith(`${name} `)),
+      );
+      expect(rowIndexes.every((i) => i > 0)).toBe(true);
+      expect(rowIndexes).toEqual([...rowIndexes].sort((x, y) => x - y));
+      for (const name of names) {
+        const { manifest } = loadPack(name);
+        expect(cellOf(block, name, modesAt, summaryAt)).toBe(
+          manifest.modes.join(", "),
+        );
+        expect(cellOf(block, name, summaryAt)).toBe(manifest.summary);
+      }
+      expect(
+        block.filter((l) => /^\S/.test(l)).length,
+        "header plus one row per pack",
+      ).toBe(names.length + 1);
+    });
+
+    it("prints a blank line after the table, then exactly the two install and status lines", () => {
+      const lines = bareLines();
+      expect(lines.slice(-3)).toEqual([
+        "",
+        "Install:  --pack <name> when creating a project, --add-pack <name> in an existing one",
+        "Status of a project's packs:  npx @monte3l/groundwork --list-packs <dir>",
+      ]);
+      expect(lines.indexOf("")).toBe(lines.length - 3);
+    });
+
+    it("no longer prints the (modes: ...) form or any pack's long description", () => {
+      const output = bareLines().join("\n");
+      expect(output).not.toContain("(modes:");
+      for (const name of listPackNames()) {
+        expect(output).not.toContain(loadPack(name).manifest.description);
+      }
+    });
+
+    it.each([60, 120])(
+      "wraps the table so no table line exceeds %i columns",
+      (columns) => {
+        const block = tableBlock(bareLines(columns));
+        expect(block.length).toBeGreaterThan(listPackNames().length);
+        for (const line of block) {
+          expect(line.length).toBeLessThanOrEqual(columns);
+        }
+        // A pack's whole summary survives the wrap.
+        const summaryAt = (block[0] ?? "").indexOf("SUMMARY");
+        for (const name of listPackNames()) {
+          expect(cellOf(block, name, summaryAt)).toBe(
+            loadPack(name).manifest.summary,
+          );
+        }
+      },
+    );
+
+    it("wraps a narrow terminal onto more lines than a wide one", () => {
+      expect(tableBlock(bareLines(60)).length).toBeGreaterThan(
+        tableBlock(bareLines(120)).length,
+      );
     });
   });
 
@@ -1330,14 +1437,88 @@ describe("main", () => {
       }
     }
 
-    function packLine(
-      name: string,
-      bracket: string,
-      suffix: string = "",
-    ): string {
-      const { manifest } = loadPack(name);
-      return `${name} (modes: ${manifest.modes.join(", ")}) [${bracket}]${suffix} -- ${manifest.description}`;
+    const STATUS_ORDER = [
+      "installed",
+      "outdated",
+      "partial",
+      "undetermined",
+      "not installed",
+    ];
+
+    interface Row {
+      name: string;
+      status: string;
+      summary: string;
+      details: string[];
     }
+
+    /** Parses the PACK / STATUS / SUMMARY table (rows, wrapped summaries and detail lines) out of the output. */
+    function parseTable(lines: string[]): Row[] {
+      const headerAt = lines.findIndex((l) =>
+        /^PACK +STATUS +SUMMARY$/.test(l),
+      );
+      expect(
+        headerAt,
+        "a PACK / STATUS / SUMMARY header",
+      ).toBeGreaterThanOrEqual(0);
+      const header = lines[headerAt] ?? "";
+      const statusAt = header.indexOf("STATUS");
+      const summaryAt = header.indexOf("SUMMARY");
+      const rows: Row[] = [];
+      for (let i = headerAt + 1; i < lines.length; i++) {
+        const line = lines[i] ?? "";
+        if (line === "") break;
+        if (/^ {3}/.test(line)) {
+          const last = rows.at(-1);
+          if (last !== undefined) last.summary += ` ${line.trim()}`;
+        } else if (/^ {2}\S/.test(line)) {
+          rows.at(-1)?.details.push(line);
+        } else {
+          rows.push({
+            name: line.slice(0, statusAt).trim(),
+            status: line.slice(statusAt, summaryAt).trim(),
+            summary: line.slice(summaryAt).trim(),
+            details: [],
+          });
+        }
+      }
+      return rows;
+    }
+
+    function expectedSummary(name: string): string {
+      const { manifest } = loadPack(name);
+      return manifest.modes.includes("adopt")
+        ? manifest.summary
+        : `${manifest.summary} (fresh mode only)`;
+    }
+
+    function rowOf(rows: Row[], name: string): Row {
+      const row = rows.find((r) => r.name === name);
+      expect(row, `a row for ${name}`).toBeDefined();
+      return row as Row;
+    }
+
+    function expectSortedByStatusThenName(rows: Row[]): void {
+      const keys = rows.map((r) => [STATUS_ORDER.indexOf(r.status), r.name]);
+      for (const [rank] of keys) expect(rank).toBeGreaterThanOrEqual(0);
+      expect(keys).toEqual(
+        [...keys].sort(
+          (x, y) =>
+            (x[0] as number) - (y[0] as number) ||
+            String(x[1]).localeCompare(String(y[1]), "en"),
+        ),
+      );
+    }
+
+    function writeLedger(dir: string, packs: Record<string, unknown>[]): void {
+      mkdirSync(join(dir, ".groundwork"), { recursive: true });
+      writeFileSync(
+        join(dir, ".groundwork", "installed-packs.json"),
+        JSON.stringify({ schemaVersion: 1, packs }),
+      );
+    }
+
+    const STALE = { cliVersion: "0.0.1", manifestSha256: "0".repeat(64) };
 
     /** Every entry (path, kind, size, content hash) under a tree. */
     function snapshot(dir: string): string[] {
@@ -1363,87 +1544,401 @@ describe("main", () => {
       return out;
     }
 
-    it("prints a project line, then one status line per pack in the documented format", () => {
-      const dir = bootstrapProject(["licensing"]);
-      const lines = listLines(["--list-packs", dir]);
+    describe("the Project: line", () => {
+      it("says bootstrapped by groundwork and prints no evidence for a bootstrapped project", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const lines = listLines(["--list-packs", dir]);
+        expect(lines[0]).toBe("Project: bootstrapped by groundwork");
+        expect(lines[1]).toBe("");
+        expect(lines[2]).toMatch(/^PACK +STATUS +SUMMARY$/);
+      });
 
-      expect(lines[0]).toMatch(/^project: bootstrapped \(.+\)$/);
-      expect(lines).toContain(packLine("licensing", "installed"));
-      expect(lines).toContain(packLine("statusline", "not installed"));
+      it("says adopted by groundwork and prints no evidence for an adopted project", () => {
+        const dir = join(targetDir, "adopted");
+        mkdirSync(join(dir, ".groundwork"), { recursive: true });
+        writeFileSync(
+          join(dir, ".groundwork", "inventory.json"),
+          JSON.stringify({ schemaVersion: 1 }),
+        );
+        const lines = listLines(["--list-packs", dir]);
+        expect(lines[0]).toBe("Project: adopted by groundwork");
+        expect(lines[1]).toBe("");
+        expect(lines[2]).toMatch(/^PACK +STATUS +SUMMARY$/);
+      });
+
+      it("says an adopt run that did not finish, then the evidence on indented lines", () => {
+        const dir = join(targetDir, "half-adopted");
+        mkdirSync(join(dir, ".groundwork"), { recursive: true });
+        writeFileSync(join(dir, ".groundwork", "adoption-report.md"), "x");
+        const lines = listLines(["--list-packs", dir]);
+        expect(lines[0]).toBe("Project: an adopt run that did not finish");
+        expect(lines[1]).toMatch(/^ {2}\S/);
+        const blank = lines.indexOf("");
+        expect(lines.slice(1, blank).join("\n")).toContain(
+          "adoption-report.md",
+        );
+        expect(blank).toBeGreaterThanOrEqual(2);
+        for (const evidence of lines.slice(1, blank)) {
+          expect(evidence).toMatch(/^ {2}\S/);
+        }
+        expect(lines[blank + 1]).toMatch(/^PACK +STATUS +SUMMARY$/);
+      });
+
+      it("says not set up by groundwork, then the evidence on indented lines, for an unrecognized directory", () => {
+        const lines = listLines(["--list-packs", targetDir]);
+        expect(lines[0]).toBe("Project: not set up by groundwork");
+        expect(lines[1]).toMatch(/^ {2}\S/);
+        const blank = lines.indexOf("");
+        expect(blank).toBeGreaterThanOrEqual(2);
+        for (const evidence of lines.slice(1, blank)) {
+          expect(evidence).toMatch(/^ {2}\S/);
+        }
+        expect(lines[blank + 1]).toMatch(/^PACK +STATUS +SUMMARY$/);
+      });
+
+      it("never prints schemaVersion, ledger or the old project: form", () => {
+        const adopted = join(targetDir, "adopted-2");
+        mkdirSync(join(adopted, ".groundwork"), { recursive: true });
+        writeFileSync(
+          join(adopted, ".groundwork", "inventory.json"),
+          JSON.stringify({ schemaVersion: 6 }),
+        );
+        const bootstrapped = bootstrapProject(["statusline"]);
+        writeLedger(bootstrapped, [{ name: "statusline", ...STALE }]);
+        for (const dir of [adopted, bootstrapped, targetDir]) {
+          const output = listLines(["--list-packs", dir]).join("\n");
+          expect(output).not.toContain("schemaVersion");
+          expect(output).not.toContain("ledger");
+          expect(output).not.toMatch(/^project:/m);
+        }
+      });
     });
 
-    it("prints [outdated] and the ledger version for a ledger pack recorded by an older CLI with a stale manifest", () => {
-      const dir = bootstrapProject(["statusline"]);
-      mkdirSync(join(dir, ".groundwork"), { recursive: true });
-      writeFileSync(
-        join(dir, ".groundwork", "installed-packs.json"),
-        JSON.stringify({
-          schemaVersion: 1,
-          packs: [
-            {
-              name: "statusline",
-              cliVersion: "0.0.1",
-              manifestSha256: "0".repeat(64),
-            },
-          ],
-        }),
-      );
-      const lines = listLines(["--list-packs", dir]);
+    describe("the pack table", () => {
+      it("lists every pack exactly once with its status and summary", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rows.map((r) => r.name).sort()).toEqual(listPackNames());
+        for (const name of listPackNames()) {
+          expect(rowOf(rows, name).summary).toBe(expectedSummary(name));
+        }
+        expect(rowOf(rows, "licensing").status).toBe("installed");
+        expect(rowOf(rows, "statusline").status).toBe("not installed");
+      });
 
-      expect(lines).toContain(
-        packLine("statusline", "outdated", " (ledger 0.0.1)"),
-      );
-      expect(lines).toContain(packLine("licensing", "not installed"));
+      it("appends (fresh mode only) to the summary of exactly the packs whose modes lack adopt", () => {
+        const dir = bootstrapProject([]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        const freshOnly = listPackNames().filter(
+          (name) => !loadPack(name).manifest.modes.includes("adopt"),
+        );
+        expect(freshOnly.length).toBeGreaterThan(0);
+        for (const name of listPackNames()) {
+          expect(rowOf(rows, name).summary.endsWith(" (fresh mode only)")).toBe(
+            freshOnly.includes(name),
+          );
+        }
+      });
+
+      it("no longer prints the (modes: ...) form, a bracketed status or any pack's long description", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const output = listLines(["--list-packs", dir]).join("\n");
+        expect(output).not.toContain("(modes:");
+        expect(output).not.toMatch(
+          /\[(installed|partial|outdated|not installed|undetermined)\]/,
+        );
+        for (const name of listPackNames()) {
+          expect(output).not.toContain(loadPack(name).manifest.description);
+        }
+      });
+
+      it("sorts rows installed, outdated, partial, then not installed, each group by name", () => {
+        const dir = bootstrapProject(["licensing", "github", "statusline"]);
+        rmSync(
+          join(dir, ".claude", "skills", "watching-pr-checks", "SKILL.md"),
+        );
+        writeLedger(dir, [{ name: "statusline", ...STALE }]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rowOf(rows, "licensing").status).toBe("installed");
+        expect(rowOf(rows, "statusline").status).toBe("outdated");
+        expect(rowOf(rows, "github").status).toBe("partial");
+        expect(rows.slice(0, 3).map((r) => r.name)).toEqual([
+          "licensing",
+          "statusline",
+          "github",
+        ]);
+        expectSortedByStatusThenName(rows);
+        const notInstalled = rows.filter((r) => r.status === "not installed");
+        expect(notInstalled.length).toBeGreaterThan(0);
+      });
+
+      it("puts partial rows between outdated and not installed", () => {
+        const dir = bootstrapProject(["licensing", "statusline"]);
+        rmSync(join(dir, "bin", "check-license-headers.mjs"));
+        writeLedger(dir, [{ name: "statusline", ...STALE }]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rows[0]?.name).toBe("statusline");
+        expect(rows[0]?.status).toBe("outdated");
+        expect(rows[1]?.name).toBe("licensing");
+        expect(rows[1]?.status).toBe("partial");
+        expect(rows.slice(2).every((r) => r.status === "not installed")).toBe(
+          true,
+        );
+        expectSortedByStatusThenName(rows);
+      });
+
+      it("puts undetermined rows before not installed ones, still sorted", () => {
+        const dir = bootstrapProject([]);
+        writeFileSync(join(dir, ".claude", "settings.json"), "{ broken");
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rowOf(rows, "statusline").status).toBe("undetermined");
+        expect(rows.some((r) => r.status === "not installed")).toBe(false);
+        expectSortedByStatusThenName(rows);
+      });
+
+      it("accepts the directory before --list-packs too", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const rows = parseTable(listLines([dir, "--list-packs"]));
+        expect(rowOf(rows, "licensing").status).toBe("installed");
+      });
+
+      it("marks a ledger-listed pack installed", () => {
+        const dir = bootstrapProject([]);
+        writeLedger(dir, [{ name: "statusline" }]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rowOf(rows, "statusline").status).toBe("installed");
+        expect(rowOf(rows, "statusline").details).toEqual([]);
+      });
+
+      it.each([60, 120])("wraps header and rows to %i columns", (columns) => {
+        const dir = bootstrapProject(["licensing"]);
+        const had = Object.getOwnPropertyDescriptor(process.stdout, "columns");
+        Object.defineProperty(process.stdout, "columns", {
+          value: columns,
+          configurable: true,
+          writable: true,
+        });
+        let lines: string[];
+        try {
+          lines = listLines(["--list-packs", dir]);
+        } finally {
+          if (had === undefined) {
+            Reflect.deleteProperty(process.stdout, "columns");
+          } else {
+            Object.defineProperty(process.stdout, "columns", had);
+          }
+        }
+        const rows = parseTable(lines);
+        const headerAt = lines.findIndex((l) => /^PACK +STATUS/.test(l));
+        const tableLines = lines
+          .slice(headerAt)
+          .filter((l) => l !== "" && !/^ {2}\S/.test(l))
+          .filter((l) => !l.startsWith("Add one:") && !l.startsWith("note:"));
+        expect(tableLines.length).toBeGreaterThan(listPackNames().length);
+        for (const line of tableLines) {
+          expect(line.length).toBeLessThanOrEqual(columns);
+        }
+        expect(rowOf(rows, "licensing").summary).toBe(
+          expectedSummary("licensing"),
+        );
+      });
     });
 
-    it("accepts the directory before --list-packs too", () => {
-      const dir = bootstrapProject(["licensing"]);
-      const lines = listLines([dir, "--list-packs"]);
-      expect(lines).toContain(packLine("licensing", "installed"));
+    describe("detail lines", () => {
+      it("prints no detail lines for installed, not installed or undetermined packs", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        for (const row of rows) expect(row.details).toEqual([]);
+        // bootstrapProject reuses one directory, so start from a fresh one: no pack is installed
+        const broken = join(targetDir, "broken");
+        emitTemplate(templatesCoreDir(), broken, TOKENS);
+        writeFileSync(join(broken, ".claude", "settings.json"), "{ broken");
+        for (const row of parseTable(listLines(["--list-packs", broken]))) {
+          expect(row.details).toEqual([]);
+        }
+      });
+
+      it("names the missing file under a partial pack", () => {
+        const dir = bootstrapProject(["licensing"]);
+        rmSync(join(dir, "bin", "check-license-headers.mjs"));
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "licensing",
+        );
+        expect(row.status).toBe("partial");
+        expect(row.details).toEqual([
+          "  missing: bin/check-license-headers.mjs",
+        ]);
+      });
+
+      it("names a changed file, after the missing line", () => {
+        const dir = bootstrapProject(["licensing"]);
+        rmSync(join(dir, "bin", "check-license-headers.mjs"));
+        writeFileSync(join(dir, "REUSE.toml"), "# edited\n");
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "licensing",
+        );
+        expect(row.status).toBe("partial");
+        expect(row.details).toEqual([
+          "  missing: bin/check-license-headers.mjs",
+          "  changed: REUSE.toml",
+        ]);
+      });
+
+      it("lists at most five paths, then (+N more)", () => {
+        const dir = bootstrapProject(["statusline"]);
+        const removed = [
+          ".claude/hooks/statusline-layout.mjs",
+          ".claude/hooks/statusline.mjs",
+          ".claude/skills/subagent-rows/hooks/row-format.mjs",
+          ".claude/skills/subagent-rows/hooks/hooks.json",
+          ".claude/skills/subagent-rows/hooks/register.mjs",
+          ".claude/skills/subagent-rows/.claude-plugin/plugin.json",
+        ];
+        for (const rel of removed.slice(0, 5)) rmSync(join(dir, rel));
+        let row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "statusline",
+        );
+        expect(row.status).toBe("partial");
+        expect(row.details).toHaveLength(1);
+        const exactlyFive = /^ {2}missing: (.+)$/.exec(row.details[0] ?? "");
+        expect(exactlyFive?.[1]?.split(", ")).toHaveLength(5);
+        expect(row.details[0]).not.toContain("more)");
+
+        rmSync(join(dir, removed[5] as string));
+        row = rowOf(parseTable(listLines(["--list-packs", dir])), "statusline");
+        const capped = /^ {2}missing: (.+) \(\+1 more\)$/.exec(
+          row.details[0] ?? "",
+        );
+        expect(capped).not.toBeNull();
+        expect(capped?.[1]?.split(", ")).toHaveLength(5);
+        for (const path of capped?.[1]?.split(", ") ?? []) {
+          expect(removed).toContain(path);
+        }
+      });
+
+      it("explains a partial pack whose files are all there but whose wiring is not merged", () => {
+        const dir = bootstrapProject(["licensing"]);
+        writeFileSync(
+          join(dir, "bin", "lib", "verify-steps.packs.json"),
+          "[]\n",
+        );
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "licensing",
+        );
+        expect(row.status).toBe("partial");
+        expect(row.details).toEqual([
+          "  wiring: not fully merged into the project's settings",
+        ]);
+      });
+
+      it("explains an outdated pack with the CLI version that installed it", () => {
+        const dir = bootstrapProject(["statusline"]);
+        writeLedger(dir, [{ name: "statusline", ...STALE }]);
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "statusline",
+        );
+        expect(row.status).toBe("outdated");
+        expect(row.details).toEqual([
+          "  installed by CLI 0.0.1; this CLI ships a different copy (see --check-update)",
+        ]);
+      });
+
+      it("lists missing files before the installed-by line for an outdated pack", () => {
+        const dir = bootstrapProject(["statusline"]);
+        writeLedger(dir, [{ name: "statusline", ...STALE }]);
+        rmSync(join(dir, ".claude", "hooks", "statusline.mjs"));
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "statusline",
+        );
+        expect(row.status).toBe("outdated");
+        expect(row.details).toEqual([
+          "  missing: .claude/hooks/statusline.mjs",
+          "  installed by CLI 0.0.1; this CLI ships a different copy (see --check-update)",
+        ]);
+      });
+
+      it("keeps each detail line directly under its own pack's row", () => {
+        const dir = bootstrapProject(["licensing", "statusline"]);
+        rmSync(join(dir, "bin", "check-license-headers.mjs"));
+        writeLedger(dir, [{ name: "statusline", ...STALE }]);
+        const lines = listLines(["--list-packs", dir]);
+        const rows = parseTable(lines);
+        expect(rowOf(rows, "licensing").details.join("\n")).toContain(
+          "missing:",
+        );
+        expect(rowOf(rows, "statusline").details.join("\n")).toContain(
+          "installed by CLI 0.0.1",
+        );
+        const licensingAt = lines.findIndex((l) => l.startsWith("licensing "));
+        const afterRow = lines
+          .slice(licensingAt + 1)
+          .find((l) => !/^ {3}/.test(l));
+        expect(afterRow).toMatch(/^ {2}missing: /);
+      });
     });
 
-    it("lists every available pack exactly once", () => {
-      const dir = bootstrapProject([]);
-      const lines = listLines(["--list-packs", dir]);
-      for (const name of listPackNames()) {
-        const matching = lines.filter((l) => l.startsWith(`${name} (modes:`));
-        expect(matching).toHaveLength(1);
-      }
+    describe("the Add one: hint", () => {
+      it("follows a blank line, names the directory as typed, and comes after the table", () => {
+        const dir = bootstrapProject(["licensing"]);
+        const lines = listLines(["--list-packs", dir]);
+        const at = lines.findIndex((l) => l.startsWith("Add one:"));
+        expect(lines[at]).toBe(
+          `Add one:  npx @monte3l/groundwork ${dir} --add-pack <name>`,
+        );
+        expect(lines[at - 1]).toBe("");
+        expect(lines.at(-1)).toBe(lines[at]);
+      });
+
+      it("is omitted when no pack is not installed", () => {
+        const dir = bootstrapProject([]);
+        writeLedger(
+          dir,
+          listPackNames().map((name) => ({ name })),
+        );
+        const lines = listLines(["--list-packs", dir]);
+        const rows = parseTable(lines);
+        expect(rows.every((r) => r.status === "installed")).toBe(true);
+        expect(lines.some((l) => l.startsWith("Add one:"))).toBe(false);
+      });
+
+      it("is omitted when every pack is undetermined", () => {
+        const dir = bootstrapProject([]);
+        writeFileSync(join(dir, ".claude", "settings.json"), "{ broken");
+        const lines = listLines(["--list-packs", dir]);
+        expect(
+          parseTable(lines).some((r) => r.status === "not installed"),
+        ).toBe(false);
+        expect(lines.some((l) => l.startsWith("Add one:"))).toBe(false);
+      });
     });
 
-    it("marks a ledger-listed pack with (ledger) after the bracket", () => {
-      const dir = bootstrapProject([]);
-      mkdirSync(join(dir, ".groundwork"), { recursive: true });
-      writeFileSync(
-        join(dir, ".groundwork", "installed-packs.json"),
-        JSON.stringify({ schemaVersion: 1, packs: [{ name: "statusline" }] }),
-      );
-      const lines = listLines(["--list-packs", dir]);
-      expect(lines).toContain(packLine("statusline", "installed", " (ledger)"));
-    });
-
-    it("marks a partially installed pack [partial]", () => {
-      const dir = bootstrapProject(["licensing"]);
-      rmSync(join(dir, "bin", "check-license-headers.mjs"));
-      const lines = listLines(["--list-packs", dir]);
-      expect(lines).toContain(packLine("licensing", "partial"));
-    });
-
-    it("prints undetermined notes after the list as note: lines, and never claims not installed", () => {
+    it("prints undetermined notes last, as note: lines, and never claims not installed", () => {
       const dir = bootstrapProject([]);
       writeFileSync(join(dir, ".claude", "settings.json"), "{ broken");
       const lines = listLines(["--list-packs", dir]);
-      expect(lines.some((l) => l.startsWith("note: "))).toBe(true);
-      expect(lines).toContain(packLine("statusline", "undetermined"));
-      expect(lines.some((l) => l.includes("[not installed]"))).toBe(false);
-      const firstNote = lines.findIndex((l) => l.startsWith("note: "));
-      const lastPack = lines.findLastIndex((l) => / \(modes: /.test(l));
-      expect(firstNote).toBeGreaterThan(lastPack);
+      const notes = lines.filter((l) => l.startsWith("note: "));
+      expect(notes.length).toBeGreaterThan(0);
+      expect(lines.slice(-notes.length)).toEqual(notes);
+      const rows = parseTable(lines);
+      expect(rowOf(rows, "statusline").status).toBe("undetermined");
+      expect(rows.some((r) => r.status === "not installed")).toBe(false);
     });
 
-    it("reports an unrecognized directory as project: unknown", () => {
-      const lines = listLines(["--list-packs", targetDir]);
-      expect(lines[0]).toMatch(/^project: unknown \(/);
+    it("prints note: lines after the Add one: hint when both are present", () => {
+      const dir = bootstrapProject(["statusline"]);
+      writeLedger(dir, [{ name: "statusline", ...STALE }]);
+      const lines = listLines(["--list-packs", dir]);
+      const addAt = lines.findIndex((l) => l.startsWith("Add one:"));
+      const noteAt = lines.findIndex((l) => l.startsWith("note: "));
+      expect(addAt).toBeGreaterThan(0);
+      expect(noteAt).toBeGreaterThan(addAt);
+      expect(lines.at(-1)).toMatch(/^note: /);
     });
 
     it("is strictly read-only: the tree is byte- and mtime-identical afterwards", () => {
@@ -1492,7 +1987,7 @@ describe("main", () => {
         expect(output).not.toContain("\r");
         expect(output).toContain("\\x1b[31mEVIL\\x07x");
         for (const name of listPackNames()) {
-          expect(output).toContain(`${name} (modes:`);
+          expect(output).toMatch(new RegExp(`^${name} `, "m"));
         }
       });
     });
@@ -1659,9 +2154,7 @@ describe("main -- fresh mode records a lock, a base snapshot and a ledger", () =
       false,
     );
     const manifest = loadPack("quality").manifest;
-    expect(entry["manifestSha256"]).toBe(
-      sha(`${JSON.stringify(manifest, null, 2)}\n`),
-    );
+    expect(entry["manifestSha256"]).toBe(packManifestSha256(manifest));
     const files = entry["files"] as { path: string; sha256: string }[];
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {

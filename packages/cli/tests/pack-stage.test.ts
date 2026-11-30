@@ -79,6 +79,7 @@ function makeManifest(
     schemaVersion: 1,
     name,
     description: `the ${name} test pack`,
+    summary: "a test pack",
     modes: ["fresh", "adopt"],
     budget: EMPTY_BUDGET,
     requires: undefined,
@@ -161,13 +162,19 @@ describe("stagePacks", () => {
       expect(staged?.manifest.staged).toBe("pack.json.staged");
 
       const destDir = join(groundworkDir, "packs", "stage-me");
+      // `summary` is display-only: the staged copy is the canonical manifest
+      // text, which never carries it.
+      const { summary: _summary, ...canonical } = pack.manifest;
       const manifestBytes = Buffer.from(
-        JSON.stringify(pack.manifest, null, 2) + "\n",
+        JSON.stringify(canonical, null, 2) + "\n",
       );
       expect(staged?.manifest.sha256).toBe(sha256Hex(manifestBytes));
       expect(readFileSync(join(destDir, "pack.json.staged"))).toEqual(
         manifestBytes,
       );
+      expect(
+        readFileSync(join(destDir, "pack.json.staged"), "utf8"),
+      ).not.toContain("summary");
       // No unsuffixed pack.json ever exists alongside the staged one.
       expect(existsSync(join(destDir, "pack.json"))).toBe(false);
 

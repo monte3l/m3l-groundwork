@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "worktrees",
   "description": "Enforces that all development happens inside isolated git worktrees rather than the main checkout: a skill that creates, lists, syncs, and safely tears down a worktree per unit of work; a hook that installs dependencies into a freshly created worktree automatically; a hook that resets the `core.bare = true` Claude Code's worktree tools leave in a normal repo's shared config; and a guard that blocks a src/tests write outside a worktree the same way guard-branch-isolation.mjs blocks one on main.",
+  "summary": "Isolated git worktree per task, with safety hooks",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,
