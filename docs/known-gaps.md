@@ -156,7 +156,5 @@
   `monte3l-default` is also the default for new public repositories (it was
   "GitHub recommended", which leaves Dependabot security updates `not_set`).
   Read it with `gh api orgs/monte3l/code-security/configurations/defaults`.
-  One difference remains: `monte3l-default` leaves private vulnerability
-  reporting `not_set`, where "GitHub recommended" had it on, so a new
-  repository gets it from the `monte3l/.github` baseline, not from the
-  default.
+  An owner also turned private vulnerability reporting on in
+  `monte3l-default` that day, so a new repository gets it from the default.
