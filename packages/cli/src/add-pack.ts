@@ -49,7 +49,7 @@ import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
 import { paint } from "./term.js";
 import { buildTokens, isNpmPackageName } from "./tokens.js";
 import type { TokenTable } from "./tokens.js";
-import { CliUsageError, USAGE } from "./usage.js";
+import { CliUsageError } from "./usage.js";
 import type { CliOptions } from "./main.js";
 
 /**
@@ -145,7 +145,7 @@ function statOrAbsent(path: string): Stats | undefined {
 function assertStageableTarget(targetDir: string): void {
   if (statOrAbsent(targetDir)?.isDirectory() !== true) {
     throw new CliUsageError(
-      `${targetDir} is not an existing directory -- --add-pack stages packs into an existing project\n\n${USAGE}`,
+      `${targetDir} is not an existing directory -- --add-pack stages packs into an existing project`,
     );
   }
   let entries: readonly string[];
@@ -156,7 +156,7 @@ function assertStageableTarget(targetDir: string): void {
   }
   if (entries.length === 0) {
     throw new CliUsageError(
-      `${targetDir} is empty: nothing to add a pack to -- bootstrap with --pack <name> instead\n\n${USAGE}`,
+      `${targetDir} is empty: nothing to add a pack to -- bootstrap with --pack <name> instead`,
     );
   }
 }
@@ -166,9 +166,7 @@ function resolveAddPack(name: string): Pack {
   const available = listPackNames();
   if (!available.includes(name)) {
     const list = available.length > 0 ? available.join(", ") : "none";
-    throw new CliUsageError(
-      `unknown pack "${name}" (available: ${list})\n\n${USAGE}`,
-    );
+    throw new CliUsageError(`unknown pack "${name}" (available: ${list})`);
   }
   return loadPack(name);
 }
@@ -274,7 +272,7 @@ export function runAddPack(options: CliOptions): void {
   assertStageableTarget(targetDir);
   if (options.projectName !== "" && !isNpmPackageName(options.projectName)) {
     throw new CliUsageError(
-      `--name must be a valid npm package name: ${JSON.stringify(options.projectName)}\n\n${USAGE}`,
+      `--name must be a valid npm package name: ${JSON.stringify(options.projectName)}`,
     );
   }
   const names = [...new Set(options.addPacks)].sort();
@@ -285,7 +283,7 @@ export function runAddPack(options: CliOptions): void {
   const unsafeNames = unsafeLedgerNames(targetDir);
   if (unsafeNames.length > 0) {
     throw new CliUsageError(
-      `${targetDir}'s .groundwork/installed-packs.json has an entry named ${unsafeNames.map((name) => JSON.stringify(name)).join(", ")}, which no pack can have -- remove it and re-run\n\n${USAGE}`,
+      `${targetDir}'s .groundwork/installed-packs.json has an entry named ${unsafeNames.map((name) => JSON.stringify(name)).join(", ")}, which no pack can have -- remove it and re-run`,
     );
   }
 
@@ -293,19 +291,19 @@ export function runAddPack(options: CliOptions): void {
   const { origin } = report;
   if (origin.kind === "interrupted-adopt") {
     throw new CliUsageError(
-      `${targetDir}: an adopt run did not complete (.groundwork/ has no valid inventory.json) -- re-run \`m3l-groundwork ${targetDir}\` first\n\n${USAGE}`,
+      `${targetDir}: an adopt run did not complete (.groundwork/ has no valid inventory.json) -- re-run \`m3l-groundwork ${targetDir}\` first`,
     );
   }
   if (origin.kind === "unknown") {
     throw new CliUsageError(
-      `${targetDir} is not a groundwork project (neither adopted nor bootstrapped) -- run \`m3l-groundwork ${targetDir}\` (adopt) first\n\n${USAGE}`,
+      `${targetDir} is not a groundwork project (neither adopted nor bootstrapped) -- run \`m3l-groundwork ${targetDir}\` (adopt) first`,
     );
   }
   const requiredMode = origin.kind === "adopted" ? "adopt" : "fresh";
   for (const { manifest } of packs) {
     if (!manifest.modes.includes(requiredMode)) {
       throw new CliUsageError(
-        `pack "${manifest.name}" does not support ${requiredMode} mode (modes: ${manifest.modes.join(", ")}), which this ${origin.kind} project needs -- it is not ${requiredMode}-capable; see its adoptNotes in the pack's documentation or \`m3l-groundwork --list-packs\`\n\n${USAGE}`,
+        `pack "${manifest.name}" does not support ${requiredMode} mode (modes: ${manifest.modes.join(", ")}), which this ${origin.kind} project needs -- it is not ${requiredMode}-capable; see its adoptNotes in the pack's documentation or \`m3l-groundwork --list-packs\``,
       );
     }
   }
@@ -329,12 +327,12 @@ export function runAddPack(options: CliOptions): void {
     const installation = entry.status;
     if (installation.status === "installed" && !options.reinstall) {
       throw new CliUsageError(
-        `pack "${manifest.name}" is already installed in ${targetDir} -- pass --reinstall to stage it again\n\n${USAGE}`,
+        `pack "${manifest.name}" is already installed in ${targetDir} -- pass --reinstall to stage it again`,
       );
     }
     if (installation.status === "outdated" && !options.reinstall) {
       throw new CliUsageError(
-        `pack "${manifest.name}" is already installed in ${targetDir} and outdated (an older CLI installed a different copy of it) -- re-run with --update to bring the whole project forward, or pass --reinstall to restage just this pack\n\n${USAGE}`,
+        `pack "${manifest.name}" is already installed in ${targetDir} and outdated (an older CLI installed a different copy of it) -- re-run with --update to bring the whole project forward, or pass --reinstall to restage just this pack`,
       );
     }
     const requires = (manifest.requires?.paths ?? []).map((path) => ({
@@ -344,7 +342,7 @@ export function runAddPack(options: CliOptions): void {
     const missing = requires.find(({ present }) => !present);
     if (missing !== undefined && requiredMode === "fresh") {
       throw new CliUsageError(
-        `pack "${manifest.name}" requires "${missing.path}", which is missing from ${targetDir} -- restore it, then re-run\n\n${USAGE}`,
+        `pack "${manifest.name}" requires "${missing.path}", which is missing from ${targetDir} -- restore it, then re-run`,
       );
     }
     const undetermined = [...report.undetermined, ...capsUndetermined];

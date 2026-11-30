@@ -78,7 +78,7 @@ import {
   requireTemplateHistory,
   updateOrigin,
 } from "./update-common.js";
-import { CliUsageError, USAGE } from "./usage.js";
+import { CliUsageError } from "./usage.js";
 import { assertUpdateWriteScope } from "./write-scope.js";
 
 /**
@@ -170,9 +170,7 @@ function assertStagingDirs(targetDir: string): void {
       // fs-guard's refusals (a symlink, a non-directory) are facts about the
       // project, so a usage error; a failure to inspect stays what it is.
       if (error instanceof FsGuardRefusal) {
-        throw new CliUsageError(`${error.message}\n\n${USAGE}`, {
-          cause: error,
-        });
+        throw new CliUsageError(error.message, { cause: error });
       }
       throw error;
     }

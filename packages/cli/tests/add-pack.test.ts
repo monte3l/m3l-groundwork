@@ -44,6 +44,7 @@ import {
   templatesCoreDir,
 } from "../src/main.js";
 import { stagePacks } from "../src/pack-stage.js";
+import { USAGE } from "../src/usage.js";
 import { installPack, loadPack, packsRootDir } from "../src/packs.js";
 import { installCustomizeSkill } from "../src/plugin.js";
 
@@ -190,6 +191,9 @@ function expectUsageError(argv: string[], ...patterns: RegExp[]): void {
   for (const pattern of patterns) {
     expect((thrown as Error).message).toMatch(pattern);
   }
+  // A usage error is one short report: the full usage text is `--help`'s job.
+  expect((thrown as Error).message).not.toContain(USAGE);
+  expect((thrown as Error).message).not.toContain("usage: m3l-groundwork");
 }
 
 interface PlanShape {
@@ -614,9 +618,8 @@ describe("an outdated ledger pack", () => {
     const before = snapshot(root);
     const { thrown } = run([dir, "--add-pack", "statusline"]);
     expect(thrown).toBeInstanceOf(CliUsageError);
-    // Only the refusal text: every usage error appends USAGE, which
-    // documents --update.
-    const message = (thrown as Error).message.split("\n\n")[0] ?? "";
+    const message = (thrown as Error).message;
+    expect(message).not.toContain(USAGE);
     expect(message).toMatch(/statusline/);
     expect(message).toMatch(/installed/);
     expect(message).toMatch(/outdated/);
@@ -768,7 +771,7 @@ describe("refusals (exit 2, tree byte-identical)", () => {
     [
       "--add-pack with --pack",
       () => [bootstrap(), "--add-pack", "quality", "--pack", "statusline"],
-      [/--add-pack/, /--pack/, /usage: m3l-groundwork/],
+      [/--add-pack/, /--pack/],
     ],
     [
       "--add-pack with --adopt",
@@ -798,7 +801,7 @@ describe("refusals (exit 2, tree byte-identical)", () => {
     [
       "--add-pack without a target directory",
       () => ["--add-pack", "quality"],
-      [/usage: m3l-groundwork/],
+      [/^missing <target-dir>$/],
     ],
   ];
 

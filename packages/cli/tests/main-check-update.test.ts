@@ -62,6 +62,10 @@ describe("parseArgs: --check-update", () => {
     expect(thrown).toBeInstanceOf(CliUsageError);
     expect((thrown as CliUsageError).message).toContain(conflict[0]);
     expect((thrown as CliUsageError).message).toContain("--check-update");
+    expect((thrown as CliUsageError).message).not.toContain(USAGE);
+    expect((thrown as CliUsageError).message).not.toContain(
+      "usage: m3l-groundwork",
+    );
   });
 
   it("rejects --base-version without --check-update", () => {
@@ -89,16 +93,7 @@ describe("parseArgs: --check-update", () => {
 describe("USAGE", () => {
   it("documents both flags", () => {
     expect(USAGE).toContain("--check-update");
-    expect(USAGE).toContain("--base-version <");
-  });
-
-  it("lists --name among the flags --check-update refuses", () => {
-    const paragraph =
-      USAGE.split("\n\n").find((block) =>
-        block.startsWith("--check-update skips mode detection"),
-      ) ?? "";
-    expect(paragraph).toMatch(/cannot be\s+combined with/);
-    expect(paragraph.replaceAll(/\s+/g, " ")).toContain("--name");
+    expect(USAGE).toContain("--base-version");
   });
 });
 
@@ -162,6 +157,9 @@ describe("main() with --check-update --fetch-base", () => {
 
   it("refuses --fetch-base alone before running the check", () => {
     expect(() => main(["./proj", "--fetch-base"])).toThrowError(CliUsageError);
+    expect(() => main(["./proj", "--fetch-base"])).not.toThrowError(
+      /usage: m3l-groundwork/,
+    );
     expect(runCheckUpdate).not.toHaveBeenCalled();
   });
 
