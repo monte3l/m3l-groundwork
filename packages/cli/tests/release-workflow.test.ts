@@ -192,4 +192,130 @@ describe("release.yml", () => {
       expect(text).not.toMatch(/write-all/);
     });
   });
+
+  describe("record-history job", () => {
+    // Resolved lazily so a missing job fails these tests, not the whole file.
+    const job = (): JobBlock => jobBlock("record-history");
+    const isGenerator = (s: Step): boolean =>
+      /node\s+bin\/build-template-history\.mjs/.test(s.run);
+    const isCheckout = (s: Step): boolean =>
+      /uses: actions\/checkout@/.test(s.text);
+    const isAppToken = (s: Step): boolean =>
+      /uses: actions\/create-github-app-token@/.test(s.text);
+    const allRun = (): string =>
+      job()
+        .steps.map((s) => s.run)
+        .join("\n");
+
+    it("is gated on a created release and on prepare and finalize", () => {
+      const { header } = job();
+      expect(header).toMatch(/^ {4}needs: \[\s*prepare,\s*finalize\s*\]$/m);
+      expect(header).toMatch(
+        /^ {4}if: needs\.prepare\.outputs\.releases_created == 'true'$/m,
+      );
+    });
+
+    it("grants the job exactly contents: read", () => {
+      const { header } = job();
+      const at = header.split("\n").findIndex((l) => l === "    permissions:");
+      expect(at, "no job-level permissions").toBeGreaterThanOrEqual(0);
+      const granted = header
+        .split("\n")
+        .slice(at + 1)
+        .filter((l) => /^ {6}\S/.test(l) || /^\s*$/.test(l))
+        .map((l) => l.trim())
+        .filter((l) => l !== "");
+      expect(granted).toEqual(["contents: read"]);
+    });
+
+    it("checks out with no persisted credentials, full history and tags", () => {
+      const checkout = job().steps.find(isCheckout);
+      expect(checkout, "no checkout step").toBeDefined();
+      expect(checkout?.text).toMatch(/persist-credentials: false/);
+      expect(checkout?.text).toMatch(/fetch-depth: 0\b/);
+      expect(checkout?.text).toMatch(/fetch-tags: true/);
+    });
+
+    it("runs the generator and installs no dependencies", () => {
+      const { steps } = job();
+      expect(steps.some(isGenerator), "no generator step").toBe(true);
+      expect(steps.some((s) => /pnpm\s+install/.test(s.run))).toBe(false);
+    });
+
+    it("mints the App token with the release App secrets", () => {
+      const token = job().steps.find(isAppToken);
+      expect(token, "no app-token step").toBeDefined();
+      expect(token?.text).toMatch(
+        /client-id: \$\{\{ secrets\.RELEASE_APP_CLIENT_ID \}\}/,
+      );
+      expect(token?.text).toMatch(
+        /private-key: \$\{\{ secrets\.RELEASE_APP_PRIVATE_KEY \}\}/,
+      );
+    });
+
+    it("orders checkout, generator, then the App token, before any write", () => {
+      const { steps } = job();
+      const checkout = steps.findIndex(isCheckout);
+      const generate = steps.findIndex(isGenerator);
+      const token = steps.findIndex(isAppToken);
+      expect(checkout, "no checkout").toBeGreaterThanOrEqual(0);
+      expect(generate, "no generator").toBeGreaterThan(checkout);
+      expect(token, "no app token").toBeGreaterThan(generate);
+      const firstWrite = steps.findIndex((s) =>
+        /gh api|gh pr create|git commit|git push/.test(s.run),
+      );
+      expect(firstWrite, "no writing step").toBeGreaterThan(token);
+    });
+
+    it("skips when the generated file has no diff", () => {
+      expect(allRun()).toMatch(/git diff --quiet|git status --porcelain/);
+    });
+
+    it("tolerates an already-existing branch or pull request", () => {
+      const run = allRun();
+      expect(run).toMatch(
+        /gh pr (list|view)|pulls\?head=|already exists|\|\| true/,
+      );
+    });
+
+    it("commits through the contents API so GitHub signs it, never git push", () => {
+      const run = allRun();
+      expect(run).toMatch(/gh api[^\n]*contents\//);
+      expect(run).not.toMatch(/git push/);
+    });
+
+    it("sends the ~525 KB body on stdin, not as a -f content= argument", () => {
+      const run = allRun();
+      expect(run).toMatch(/--input -/);
+      expect(run).not.toMatch(/content=/);
+    });
+
+    it("words the commit `chore: record ... template history` with a sign-off", () => {
+      const run = allRun();
+      expect(run).toMatch(/chore: record [^\n]*template history/);
+      expect(run).toMatch(/Signed-off-by:/);
+    });
+
+    it("opens the PR against the default branch, titled from an env VERSION", () => {
+      const opener = job().steps.find((s) =>
+        /gh pr create|gh api[^\n]*\/pulls\b/.test(s.run),
+      );
+      expect(opener, "no PR-opening step").toBeDefined();
+      expect(opener?.env).toContain(
+        "VERSION: ${{ needs.prepare.outputs.version }}",
+      );
+      expect(opener?.run).toMatch(
+        /chore: record [^\n]*\$\{?VERSION\b[^\n]*template history/,
+      );
+      expect(opener?.run).toMatch(/\bmain\b/);
+    });
+
+    it("keeps `${{ }}` expressions out of every shell body", () => {
+      const { steps } = job();
+      expect(steps.length).toBeGreaterThan(0);
+      for (const step of steps) {
+        expect(step.run).not.toContain("${{");
+      }
+    });
+  });
 });

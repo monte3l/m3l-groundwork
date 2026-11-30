@@ -149,14 +149,19 @@ separately asserts `packages/plugin/package.json` stays `private` -- a
 structural guard against this design quietly regrowing the npm-publish shape it
 deliberately dropped.
 
-**Record each release's template history before the next release PR.**
+**Each release's template history is recorded by the `record-history` job.**
 `packages/cli/data/template-history.json` holds the hashes of every released
 version's templates, and the `template-history` gate fails when a released
 version in `CHANGELOG.md` is missing from it, except the version in
-`packages/cli/package.json`. So after a release X is published, fetch the tags,
-run `node bin/build-template-history.mjs` and land a `chore: record X template
-history` commit. Until it lands, release-please's PR for X+1 fails `verify`.
-Never edit the file by hand.
+`packages/cli/package.json`. After `finalize`, `release.yml`'s `record-history`
+job runs `node bin/build-template-history.mjs` and opens a `chore: record X
+template history` pull request through the contents API with the release App's
+token (so the commit is GitHub-signed and its checks run). It holds
+`contents: read` only, mints the token after the generator has run, and skips
+when nothing changed or the branch already has a pull request. Merge that pull
+request before the next release PR, which fails `verify` until then. If the job
+failed, run the generator by hand after fetching the tags and land the same
+commit. Never edit the file by hand.
 
 **The `npm-publish` environment gates the staged publish.**
 `release.yml`'s `publish` job has `environment: npm-publish`, a GitHub
