@@ -17,8 +17,9 @@ than you need for a first PR.
 
 ## Prerequisites
 
-- **Node 24+**. `.node-version` is the authority; `check:node-version`
-  gates any drift from it in CI.
+- **Node 22.13+**. `.node-version` (26, the Active LTS) is the authority;
+  `check:node-version` gates any drift from it in CI, and CI also runs Node 24
+  and 22.
 - **pnpm**, pinned via the `packageManager` field in `package.json` --
   install a matching version with [Corepack](https://nodejs.org/api/corepack.html)
   or your own package manager.
@@ -94,7 +95,8 @@ touches `packages/cli/src/`, `templates/core/` or
 | GitHub-hosted `ubuntu-latest`, Node from `.node-version`                       | All five `pnpm verify` groups, one job each, the end-to-end tests, and the `dco` check                                                 | Every push to `main` and every pull request against it                       |
 | GitHub-hosted `macos-latest`, Node from `.node-version`                        | The end-to-end tests, with the same command as the Linux job                                                                           | The same                                                                     |
 | GitHub-hosted `ubuntu-latest`, Node's newest stable release (`>=26`)           | A full `pnpm verify` and the end-to-end tests, to catch a break before that line becomes the next LTS                                  | The same                                                                     |
-| GitHub-hosted `ubuntu-latest`, Node's previous LTS line (`lts/-1`)             | A full `pnpm verify` and the end-to-end tests, to prove the published `engines` floor (`>=24`) still works                             | The same                                                                     |
+| GitHub-hosted `ubuntu-latest`, Node's previous LTS line (`lts/-1`)             | A full `pnpm verify` and the end-to-end tests, to prove the published `engines` floor (`>=22.13`) still works                          | The same                                                                     |
+| GitHub-hosted `ubuntu-latest`, the LTS line before that (`lts/-2`, Node 22)    | The same, until Node 22 reaches end of life on 2027-04-30                                                                              | The same                                                                     |
 | The published package on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest` | `bin/soak.sh` against the registry artifact, not the checkout. This is the only run on Linux arm64                                     | Manual: the `soak.yml` workflow, started with a dist-tag or an exact version |
 | Windows                                                                        | Nothing. Fresh mode refuses to run there (Linux and macOS only), and no test run covers Windows                                        | None                                                                         |
 

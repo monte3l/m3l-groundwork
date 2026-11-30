@@ -6,7 +6,7 @@
   "description": "TODO: describe __PROJECT_NAME__ (bootstrapped by m3l-groundwork).",
   "packageManager": "pnpm@12.24.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=22.13"
   },
   "exports": {
     ".": {

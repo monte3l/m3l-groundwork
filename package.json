@@ -15,7 +15,7 @@
   ],
   "packageManager": "pnpm@12.24.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=22.13"
   },
   "scripts": {
     "build": "tsc -b packages/cli/tsconfig.build.json packages/plugin/tsconfig.build.json",
