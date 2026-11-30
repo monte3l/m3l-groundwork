@@ -23,10 +23,16 @@ packs independent: neither may name the other as a requirement.
   `contents: write`. Do not loosen it.
 - **`claude.yml` caps each run with `--max-turns 20`** in `claude_args`
   (Anthropic's cost guidance recommends one; the job's `timeout-minutes: 30`
-  stays the hard stop). `claude-pr-review.yml` sets no turn cap: its `gate`
-  step fails the job when no structured review comes back, so a cap there
-  would surface as a red check, not a quiet pass. Add one only if review cost
-  becomes a problem. If a cap trips, raise it rather than removing it.
+  stays the hard stop). `claude-pr-review.yml` caps each run too, with
+  `--max-turns 30 --max-budget-usd 5` (monte3l/m3l-groundwork#407, reversing an
+  earlier "add one only if cost becomes a problem"): its `gate` step fails the
+  job when no structured review comes back, so a tripped cap surfaces as a red
+  check, never a quiet pass. If a cap trips, raise it rather than removing it.
+- **`claude-pr-review.yml`'s `post` job reads its comments back** in the
+  `Verify the review landed` step before printing the fixed line
+  `claude-pr-review: review posted and verified`. Keep that line out of every
+  other step, and keep the step summary to counts only: the run page of a public
+  repository is public, so no finding text goes in it.
 - **`claude-pr-review.yml` is a separate implementation,** not a copy of the
   root workflow removed over a silent no-post bug (see `ci.md`): two jobs, a
   read-only `review` with `--json-schema` and a `gh`/`jq` `post`, written to
