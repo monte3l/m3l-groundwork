@@ -38,6 +38,15 @@ const packFile = "packages/cli/tests/pack.e2e.test.ts";
 // runner or laptop gets as many workers as it has cores.
 export default defineConfig({
   test: {
+    // The summary reporter of vitest.config.ts (see the note there). Every
+    // `pnpm verify` these tests run inside an emitted project is a nested
+    // Vitest run, so it lands in this block's "Nested runs" table instead of
+    // adding a block of its own to the job summary.
+    reporters: [
+      "default",
+      ["github-actions", { jobSummary: { enabled: false } }],
+      ["./tools/ci/vitest-summary.mjs", { label: "e2e" }],
+    ],
     projects: [
       {
         test: {

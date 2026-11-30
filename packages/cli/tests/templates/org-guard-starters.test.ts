@@ -60,6 +60,22 @@ describe("org guard starters: root and emitted copies", () => {
   });
 });
 
+describe("org starters: the Vitest summary reporter", () => {
+  it("vitest-summary.mjs is the same file in tools/ci and templates/core", () => {
+    expect(body(join(root, "tools", "ci", "vitest-summary.mjs"))).toBe(
+      body(join(core, "tools", "ci", "vitest-summary.mjs")),
+    );
+  });
+
+  it("the emitted vitest.config.ts lists the reporter that templates/core ships", () => {
+    const config = readFileSync(join(core, "vitest.config.ts"), "utf8");
+    expect(config).toContain('"./tools/ci/vitest-summary.mjs"');
+    expect(config).toContain(
+      '"github-actions", { jobSummary: { enabled: false } }',
+    );
+  });
+});
+
 describe("org guard starters: the harness-extras pack's copy", () => {
   it(`${PACK_HOOK} is the same file in .claude/hooks and the pack`, () => {
     expect(body(join(root, ".claude", "hooks", PACK_HOOK))).toBe(

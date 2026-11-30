@@ -78,6 +78,10 @@ describe("classifyPath", () => {
     expect(classifyPath(".gitleaks.toml")).toBe("typescript");
   });
 
+  it("classifies the org's verbatim CI starter, the Vitest summary reporter, as typescript-domain", () => {
+    expect(classifyPath("tools/ci/vitest-summary.mjs")).toBe("typescript");
+  });
+
   it("classifies explicitly neutral files as neutral, not uncovered", () => {
     expect(classifyPath("README.md")).toBe("neutral");
   });

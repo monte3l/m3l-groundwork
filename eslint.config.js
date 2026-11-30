@@ -152,10 +152,14 @@ export default defineConfig(
     // the projectService parser don't apply here. .claude/hooks/**/*.mjs
     // (this repo's own self-hosted harness) is the same shape, same reason:
     // Claude Code runs it directly, outside any tsconfig project.
+    // tools/ci/**/*.mjs holds the org's verbatim starters (the Vitest summary
+    // reporter): Node scripts that must not be edited here to satisfy a
+    // lint rule, so the config gives them Node globals instead.
     files: [
       "**/bin/**/*.mjs",
       "packages/cli/scripts/**/*.mjs",
       ".claude/hooks/**/*.mjs",
+      "tools/ci/**/*.mjs",
     ],
     languageOptions: {
       globals: { ...globals.node },
