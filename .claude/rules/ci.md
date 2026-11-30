@@ -23,7 +23,9 @@ paths:
   resolve to a pre-release, so drift surfaces before that line becomes the next LTS --
   a separate job, never a matrix, for the same `gate-lane-parity` reason as
   below), a `node-previous-lts` job (the same on `lts/-1`, the previous LTS, so the
-  published `engines` floor `>=24` stays tested), and a `verify` aggregator (which `needs` all of them) -- the check the `main` ruleset gates on
+  published `engines` floor `>=22.13` stays tested), a `node-lts-2` job (the same
+  on `lts/-2`, Node 22, until it ends on 2027-04-30: then delete the job, drop it
+  from `needs` and raise the floor), and a `verify` aggregator (which `needs` all of them) -- the check the `main` ruleset gates on
   (see CLAUDE.md's "Git Workflow"). The aggregator demands an explicit
   `success` from every lane, since testing only for `failure` reports green
   over a cancelled or skipped one.
@@ -42,7 +44,7 @@ paths:
   default reads as the end of the message. Pass the range through `env:`, as
   the step does, never inline in the script.
 - **A documentation-only pull request skips the work of `e2e`, `e2e-macos`,
-  `node-current` and `node-previous-lts`, and nothing else.** Docs-only means every changed path
+  `node-current`, `node-previous-lts` and `node-lts-2`, and nothing else.** Docs-only means every changed path
   is under `docs/` or is a root-level `*.md`. Each of the three jobs runs
   `bin/ci-docs-only.mjs` as a `scope` step straight after checkout, with
   `continue-on-error: true`, and gates everything after it (pnpm and Node
@@ -89,7 +91,7 @@ paths:
 - `bin/check-node-version.mjs` is live here now: every lane that runs the
   pinned toolchain takes Node from `node-version-file: .node-version`, and a
   `runtime: node@N` literal fails it too;
-  `node-current` and `node-previous-lts` are the two deliberate, documented exceptions,
+  `node-current`, `node-previous-lts` and `node-lts-2` are the deliberate, documented exceptions,
   and the gate's own regex (which only rejects a hardcoded **digit**) allows them. `release.yml` follows the same two rules and adds a third: **it never
   writes the text `verify.mjs`**. The grader reads a workflow as text, so a
   bare or dynamic invocation there switches `gate-lane-parity` off for
