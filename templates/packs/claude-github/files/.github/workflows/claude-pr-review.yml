@@ -28,6 +28,15 @@ name: Claude PR Review
 # on any API error other than an inline comment GitHub can't anchor
 # (HTTP 422), which is folded into the summary instead.
 #
+# A successful API call is still not proof that the comments exist, so the
+# `post` job ends by reading them back: every inline comment it expects
+# (posted now, or already on the PR from an earlier push) must be listed by
+# the API, and the summary comment must carry the marker and this head's
+# short SHA. Only then does it write a counts-only table to the job summary
+# (never finding text: the run page of a public repository is public) and
+# print the fixed line `claude-pr-review: review posted and verified`. A job
+# that never printed that line did not verify its own post.
+#
 # One run is deliberately skipped: claude-code-action will not run on a PR
 # that edits this very file (its copy must match the default branch's, a
 # guard against a PR rewriting its own reviewer). It logs a warning and exits
@@ -117,9 +126,18 @@ jobs:
           # default). `--disallowedTools` removes subagents and every write.
           # `--json-schema` makes the result machine-readable: the action
           # fails the step when Claude returns no `structured_output`.
+          #
+          # `--max-turns` and `--max-budget-usd` cap one run's turns and
+          # spend (the job's `timeout-minutes` stays the hard stop). A cap
+          # that trips ends the session with no `structured_output`, so the
+          # `gate` step fails the job red: a cap can never produce a quiet
+          # pass. If one trips on a real pull request, raise it rather than
+          # remove it. The budget is a per-run ceiling, not an estimate.
           claude_args: |
             --model claude-opus-5-5
             --fallback-model claude-sonnet-5-5
+            --max-turns 30
+            --max-budget-usd 5
             --allowedTools "Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
             --disallowedTools "Agent,Task,Write,Edit,NotebookEdit"
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"inline":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["path","line","body"],"additionalProperties":false}}},"required":["summary","inline"],"additionalProperties":false}'
@@ -222,26 +240,43 @@ jobs:
 
           # Inline comments first, so any that can't be anchored land in the
           # summary. Skip a finding already on the PR from an earlier push.
+          # Both this fetch and the read-back below, and the keys built in the
+          # loop, are rendered by the same `jq`, so an escaping difference
+          # between engines can't make a comment look missing.
+          total=$(jq '.inline | length' <<<"$REVIEW")
           existing=$(mktemp)
           gh api --paginate "repos/$REPO/pulls/$PR/comments" \
-            --jq ".[] | select(.user.login == \"$me\") | [.path, (.line // .original_line), .body] | @json" \
+            | jq -c --arg me "$me" '.[] | select(.user.login == $me) | [.path, (.line // .original_line), .body]' \
             >"$existing"
           unanchored=$(mktemp)
           err=$(mktemp)
+          # What the next step must find on the PR: every inline comment
+          # posted now or already there, plus the counts it reports.
+          expected="$RUNNER_TEMP/expected-inline.txt"
+          : >"$expected"
+          posted=0
+          present=0
+          folded=0
           while IFS= read -r finding; do
             path=$(jq -r '.path' <<<"$finding")
             line=$(jq -r '.line' <<<"$finding")
             body=$(jq -r '.body' <<<"$finding")
             key=$(jq -cn --arg p "$path" --argjson l "$line" --arg b "$body" '[$p, $l, $b]')
             if grep -Fxq -- "$key" "$existing"; then
+              printf '%s\n' "$key" >>"$expected"
+              present=$((present + 1))
               continue
             fi
-            if ! gh api -X POST "repos/$REPO/pulls/$PR/comments" \
+            if gh api -X POST "repos/$REPO/pulls/$PR/comments" \
               -f body="$body" -f commit_id="$HEAD_SHA" -f path="$path" \
               -F line="$line" -f side=RIGHT >/dev/null 2>"$err"; then
+              printf '%s\n' "$key" >>"$expected"
+              posted=$((posted + 1))
+            else
               # 422: the line isn't part of the diff. Anything else is real.
               grep -q 'HTTP 422' "$err" || { cat "$err" >&2; exit 1; }
               printf -- '- `%s:%s` -- %s\n' "$path" "$line" "$body" >>"$unanchored"
+              folded=$((folded + 1))
             fi
           done < <(jq -c '.inline[]' <<<"$REVIEW")
 
@@ -260,7 +295,92 @@ jobs:
             --jq ".[] | select(.user.login == \"$me\" and (.body | startswith(\"$marker\"))) | .id" \
             | tail -n 1)
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$summary" >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$summary" --jq .id \
+              >"$RUNNER_TEMP/summary-id"
+            summary_action=updated
           else
-            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@"$summary" >/dev/null
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@"$summary" --jq .id \
+              >"$RUNNER_TEMP/summary-id"
+            summary_action=created
           fi
+          printf '%s %s %s %s %s\n' "$total" "$posted" "$present" "$folded" "$summary_action" \
+            >"$RUNNER_TEMP/review-counts"
+
+      # A successful API call is not proof the comments exist. Read them back
+      # and fail the job unless they do, and only then say so. The fixed line
+      # below is printed nowhere else.
+      - name: Verify the review landed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          marker='<!-- claude-pr-review -->'
+          me='github-actions[bot]'
+          expected="$RUNNER_TEMP/expected-inline.txt"
+          read -r total posted present folded summary_action <"$RUNNER_TEMP/review-counts"
+          summary_id=$(<"$RUNNER_TEMP/summary-id")
+          [ -n "$summary_id" ] || { echo "::error::No summary comment id was recorded."; exit 1; }
+
+          # Every finding must be accounted for, so a loop that stopped early
+          # can't pass.
+          expected_count=$(wc -l <"$expected" | tr -d ' ')
+          if [ $((posted + present + folded)) -ne "$total" ] \
+            || [ "$expected_count" -ne $((posted + present)) ]; then
+            echo "::error::Finding counts disagree: $total in the review, $posted posted, $present already there, $folded folded, $expected_count expected on the PR."
+            exit 1
+          fi
+
+          # Every inline comment the previous step posted or found must be
+          # listed by the API now. Up to three reads, two seconds apart, in
+          # case the list lags a write it just accepted; running out of
+          # attempts fails the job.
+          actual=$(mktemp)
+          missing=0
+          for attempt in 1 2 3; do
+            gh api --paginate "repos/$REPO/pulls/$PR/comments" \
+              | jq -c --arg me "$me" '.[] | select(.user.login == $me) | [.path, (.line // .original_line), .body]' \
+              >"$actual"
+            missing=0
+            while IFS= read -r key; do
+              grep -Fxq -- "$key" "$actual" || missing=$((missing + 1))
+            done <"$expected"
+            [ "$missing" -eq 0 ] && break
+            [ "$attempt" -lt 3 ] && sleep 2
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::$missing of $expected_count inline comments are not on the pull request."
+            exit 1
+          fi
+
+          # The summary must carry the marker and this head's short SHA, and
+          # the unanchored section when anything was folded into it.
+          body=$(gh api "repos/$REPO/issues/comments/$summary_id" --jq .body)
+          reviewed="Reviewed commit \`${HEAD_SHA:0:7}\`"
+          case "$body" in "$marker"*) ;; *)
+            echo "::error::The summary comment lost its marker."; exit 1 ;;
+          esac
+          case "$body" in *"$reviewed"*) ;; *)
+            echo "::error::The summary comment is not for commit ${HEAD_SHA:0:7}."; exit 1 ;;
+          esac
+          if [ "$folded" -gt 0 ]; then
+            case "$body" in *'### Findings that could not be anchored to a diff line'*) ;; *)
+              echo "::error::$folded findings were folded into the summary but it does not list them."; exit 1 ;;
+            esac
+          fi
+
+          # Counts only: the run page of a public repository is public.
+          {
+            echo '### Claude PR review'
+            echo
+            echo '| | |'
+            echo '| --- | --- |'
+            echo "| Reviewed commit | \`${HEAD_SHA:0:7}\` |"
+            echo "| Inline comments posted | $posted |"
+            echo "| Inline comments already on the PR | $present |"
+            echo "| Findings folded into the summary | $folded |"
+            echo "| Summary comment | $summary_action |"
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo 'claude-pr-review: review posted and verified'
