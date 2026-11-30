@@ -26,8 +26,8 @@ root `eslint.config.js` affects only this repo; one to
 
 ## Tech Stack
 
-TypeScript, `strict: true`, ESM only, `tsc` (no bundler), `pnpm`. Node 24+
-(`.node-version` is the authority; `check:node-version` gates drift). Two
+TypeScript, `strict: true`, ESM only, `tsc` (no bundler), `pnpm`. Node 22.13+
+(`.node-version`, 26, is the authority; `check:node-version` gates drift). Two
 workspace packages (`packages/cli`, `packages/plugin`), each with a tooling
 `tsconfig.json` (src + tests, no emit) and a build-only `tsconfig.build.json`
 (src only, emits `dist/`, CLI declarations only).

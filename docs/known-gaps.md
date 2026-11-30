@@ -70,8 +70,8 @@
     Scorecard Packaging check either.
   - `soak.yml` stands in for an adopter, runs `npx` (pnpm/setup#66) and runs
     on arm (pnpm/setup#29).
-  - `node-current` and `node-previous-lts` pin Node release lines (`>=26`,
-    `lts/-1`) that `node-version-file` cannot express.
+  - `node-current`, `node-previous-lts` and `node-lts-2` pin Node release lines
+    (`>=26`, `lts/-1`, `lts/-2`) that `node-version-file` cannot express.
   - `templates/core` keeps `pnpm/action-setup`: an adopter's org may restrict
     actions as well, and the baseline should not require `pnpm/setup`.
 

@@ -99,10 +99,49 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node bin/verify.mjs --group test
 
+  # The Node Maintenance lines, one job each and never a matrix. `lts/-1` is
+  # the previous LTS (Node 24) and `lts/-2` the one before it (Node 22, end of
+  # life 2027-04-30). They run the whole gate (`pnpm verify`) so the `engines`
+  # floor in package.json is tested, not only declared. They say `lts/-K`
+  # because the repository's Node pin gate rejects a version number after
+  # `node-version:`. Delete `node-lts-2` and drop it from `needs` after its end
+  # of life, and renumber both when Node 28 becomes LTS.
+  node-lts-1:
+    name: Verify (Node 24, previous LTS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: lts/-1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
+  node-lts-2:
+    name: Verify (Node 22, Maintenance LTS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: lts/-2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+
   verify:
     name: verify
     runs-on: ubuntu-latest
-    needs: [format, lint, typecheck, build, test]
+    needs: [format, lint, typecheck, build, test, node-lts-1, node-lts-2]
     if: always()
     timeout-minutes: 5
     steps:

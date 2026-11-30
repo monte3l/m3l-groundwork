@@ -12,7 +12,7 @@ domain. Run `/customize` to tailor it to what you're actually building.
 ## Tech Stack
 
 TypeScript, `strict: true`, ESM only (`"type": "module"`), compiled with
-`tsc` — no bundler by default. Package manager: `pnpm`. Node 24+ only
+`tsc` — no bundler by default. Package manager: `pnpm`. Node 22.13+ only
 (`.node-version` is the authority; `check:node-version` gates drift).
 
 ## Commands
