@@ -266,9 +266,13 @@ export function collect(modules, unhandled, reason, info) {
 
 // -- Rendering ----------------------------------------------------------------
 
-/** A code span that is safe inside a table cell. */
+/**
+ * A code span that is safe inside a table cell. A pipe becomes U+2223 instead
+ * of being escaped with a backslash: escaping needs the backslashes in the
+ * text escaped first, and a name such as `a\|b` would otherwise end its cell.
+ */
 function code(text) {
-  return `\`${String(text).replace(/\r?\n/g, " ").replace(/`/g, "'").replace(/\|/g, "\\|")}\``;
+  return `\`${String(text).replace(/\r?\n/g, " ").replace(/`/g, "'").replace(/\|/g, "∣")}\``;
 }
 
 /** @param {number} ms */
