@@ -64,7 +64,7 @@ jobs:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
       contents: read
-    uses: monte3l/.github/.github/workflows/release-prepare.yml@8d0aae31248de42005dadf78f1285487ba08880d # release-baseline
+    uses: monte3l/.github/.github/workflows/release-prepare.yml@093a05335fb357b3b40dc3845057183f5f340a3a # release-baseline
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -343,7 +343,7 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     permissions:
       contents: write
-    uses: monte3l/.github/.github/workflows/release-publish.yml@8d0aae31248de42005dadf78f1285487ba08880d # release-baseline
+    uses: monte3l/.github/.github/workflows/release-publish.yml@093a05335fb357b3b40dc3845057183f5f340a3a # release-baseline
     with:
       tag: ${{ needs.prepare.outputs.tag_name }}
       notify: '["m3l-plugins"]'
