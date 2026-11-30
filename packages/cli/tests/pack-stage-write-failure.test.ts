@@ -35,6 +35,7 @@ function makePack(name: string, filesDir: string): Pack {
       schemaVersion: 1,
       name,
       description: "a test pack",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       requires: undefined,

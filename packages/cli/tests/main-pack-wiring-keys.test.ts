@@ -53,6 +53,7 @@ writeFileSync(
     schemaVersion: 1,
     name: "proto-bad",
     description: 'a pack whose wiring.settings carries an own "__proto__" key',
+    summary: "a test pack",
     modes: ["fresh", "adopt"],
     budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
     wiring: {

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "frontend",
   "description": "Two aids for a project that builds UI, on top of the baseline: a read-only ui-reviewer agent that does a static accessibility review of changed components, markup and styles against WCAG 2.2 (level AA, plus the animation criterion at AAA) and reports anything that needs a browser as NOT CHECKED, and a new-component skill that scaffolds a component by mirroring an existing sibling component's conventions and routing the work through the baseline's test-author, code-implementer and ui-reviewer loop. No hooks, no settings, no gate, no framework templates.",
+  "summary": "UI accessibility reviewer and a new-component skill",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 1,

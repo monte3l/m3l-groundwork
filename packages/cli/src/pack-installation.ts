@@ -32,7 +32,12 @@ import {
   mergeVerifySteps,
 } from "./merge-json.js";
 import type { SettingsHooksFragment } from "./merge-json.js";
-import { listPackNames, loadPack, packManifestSha256 } from "./packs.js";
+import {
+  canonicalManifestText,
+  listPackNames,
+  loadPack,
+  packManifestSha256,
+} from "./packs.js";
 import type { Pack } from "./packs.js";
 import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
 import { loadTemplateHistory, packHashesAt } from "./template-history.js";
@@ -673,8 +678,9 @@ function scanInstalledPacksLedger(targetDir: string): {
 
 /**
  * The hashes of a pack as the running CLI ships it: `manifestSha256` of the
- * `pack.json` bytes staging writes (`JSON.stringify(manifest, null, 2)` plus
- * a newline), and each template file's raw bytes by project path.
+ * `pack.json` bytes staging writes ({@link canonicalManifestText}: the
+ * manifest without its display-only `summary`), and each template file's raw
+ * bytes by project path.
  *
  * @example
  * ```ts
@@ -726,10 +732,14 @@ export function sha256Hex(data: string | Buffer): string {
  * `pack.json` blob, while staging (and so the ledger and
  * {@link CurrentPackHashes}) hashes the re-serialized manifest; the
  * shipped `pack.json` files are not byte-identical to that form. So when the
- * history holds the blob's text, its canonical form is hashed instead. A
- * missing blob gives no verdict (`missing`): the raw-blob hash never equals
- * the canonical one, so comparing it would call every pack outdated. An
- * unparseable blob gives no verdict either, with a `reason` for the caller.
+ * history holds the blob's text, it is parsed and re-serialized through the
+ * same {@link canonicalManifestText} staging uses (which drops the
+ * display-only `summary`), and that text is hashed, so a blob's summary never
+ * changes the hash. A missing blob gives no verdict (`missing`): the raw-blob
+ * hash never equals the canonical one, so comparing it would call every pack
+ * outdated. A blob that is not valid JSON, or is valid JSON but not a JSON
+ * object (null, an array, a string, a number, a boolean), gives no verdict
+ * either (`unparsable`, with a `reason` for the caller): it is never hashed.
  *
  * @example
  * ```ts
@@ -748,12 +758,9 @@ export function comparableManifestHash(
     ? history.blobs[recorded]
     : undefined;
   if (blob === undefined) return { kind: "missing" };
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(blob);
-    return {
-      kind: "hash",
-      hash: sha256Hex(`${JSON.stringify(parsed, null, 2)}\n`),
-    };
+    parsed = JSON.parse(blob);
   } catch (error) {
     // A damaged blob is missing data: it must never make a pack outdated.
     const detail = error instanceof Error ? error.message : String(error);
@@ -762,6 +769,23 @@ export function comparableManifestHash(
       reason: `its recorded pack.json is not valid JSON (${detail})`,
     };
   }
+  // A blob that parses to null, an array or a scalar is no manifest either:
+  // never hash it, or a damaged blob could make a pack outdated.
+  if (!isRecord(parsed)) {
+    return {
+      kind: "unparsable",
+      reason: "its recorded pack.json is not a JSON object",
+    };
+  }
+  const text = canonicalManifestText(parsed);
+  // Unreachable for parsed JSON text, which always re-serializes.
+  if (text === undefined) {
+    return {
+      kind: "unparsable",
+      reason: "its recorded pack.json does not re-serialize to JSON text",
+    };
+  }
+  return { kind: "hash", hash: sha256Hex(text) };
 }
 
 function sameHashes(
@@ -1312,13 +1336,15 @@ export const PACK_STATUS_LABELS: Readonly<
  *
  * @example
  * ```ts
- * const line = `${entry.name} (modes: ${entry.modes.join(", ")}) [${entry.status.status}]`;
+ * if (entry.status.status === "outdated") console.log(entry.name, entry.summary);
  * ```
  */
 interface PackInstallationEntry {
   readonly name: string;
   readonly modes: readonly string[];
   readonly description: string;
+  /** The manifest's one-line `summary`, for `--list-packs <dir>`. */
+  readonly summary: string;
   readonly status: PackInstallStatus;
   /** The ledger's `cliVersion` for the pack, set only when `status` is `outdated`. */
   readonly ledgerVersion?: string;
@@ -1538,6 +1564,7 @@ export function inspectPackInstallations(
         name,
         modes: pack.manifest.modes,
         description: pack.manifest.description,
+        summary: pack.manifest.summary,
         status: classifyPackInstallation(
           facts,
           ledger.names,

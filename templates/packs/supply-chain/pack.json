@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "supply-chain",
   "description": "Secret scanning, an OpenSSF Scorecard run and a vulnerability and malicious-package scan for any project hosted on GitHub, published or not: gitleaks.yml (gitleaks/gitleaks-action on push, pull request, weekly and manual dispatch) with a .gitleaks.toml, scorecard.yml (ossf/scorecard-action, weekly, results published as code-scanning alerts), and osv-scanner.yml (Google's OSV-Scanner reusable workflows: on a pull request it fails only on a vulnerability the PR introduces, and on push, weekly and manual dispatch it scans every lockfile; OSV.dev includes the OpenSSF malicious-packages reports). Pure file drop: no hooks, no settings, no scripts, no verify step. gitleaks.yml is read-only; scorecard.yml's analysis job holds security-events: write and id-token: write (the scorecard action's documented minimum), and each osv-scanner.yml job holds security-events: write to upload SARIF. None is a required check by default.",
+  "summary": "Gitleaks, OpenSSF Scorecard and OSV scanning workflows",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,

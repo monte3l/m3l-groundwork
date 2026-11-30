@@ -60,6 +60,8 @@ export interface PackManifest {
   schemaVersion: number;
   name: string;
   description: string;
+  /** One display line for `--list-packs` (non-blank, no line break, at most {@link SUMMARY_MAX_LENGTH} characters). Display-only: {@link canonicalManifestText} leaves it out, so it never changes a manifest hash. */
+  summary: string;
   modes: string[];
   budget: CapCounts;
   requires: { paths: string[] } | undefined;
@@ -69,10 +71,62 @@ export interface PackManifest {
   setupSteps?: string[] | undefined;
 }
 
+/** The longest `summary` a pack.json may carry, so a `--list-packs` row stays short. */
+const SUMMARY_MAX_LENGTH = 60;
+
 /**
- * `manifest` as staging writes it (`JSON.stringify(manifest, null, 2)` plus
- * a trailing newline), or `undefined` when `JSON.stringify` yields no text
- * (a `toJSON` returning `undefined`).
+ * Whether `text` holds a character that breaks or corrupts a one-line table
+ * row: any C0 control (below U+0020, so tab, CR, LF, BEL and ESC), DEL
+ * (U+007F), or the Unicode line and paragraph separators (U+2028, U+2029).
+ */
+function hasLineBreakingCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The manifest keys {@link canonicalManifestText} leaves out: display-only text that must never change a recorded hash. */
+const DISPLAY_ONLY_KEYS: readonly string[] = ["summary"];
+
+/**
+ * The canonical text of a pack manifest -- the one form staging writes and
+ * every manifest hash (ledger, template history) is taken over:
+ * `JSON.stringify(value, null, 2)` plus a trailing newline, with the
+ * display-only top-level `summary` key removed. Dropping it keeps every hash
+ * recorded before `summary` existed valid, and lets a summary be reworded
+ * without making an installed pack look outdated. Every other key keeps its
+ * order and value. `undefined` when `JSON.stringify` yields no text (a
+ * `toJSON` returning `undefined`).
+ *
+ * @example
+ * ```ts
+ * import { canonicalManifestText } from "./packs.js";
+ *
+ * canonicalManifestText({ name: "demo", summary: "x", modes: ["fresh"] });
+ * // the text of { "name": "demo", "modes": ["fresh"] }, two-space indented
+ * ```
+ */
+export function canonicalManifestText(value: unknown): string | undefined {
+  const projected = isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          ([key]) => !DISPLAY_ONLY_KEYS.includes(key),
+        ),
+      )
+    : value;
+  // JSON.stringify is typed string but yields undefined for some inputs.
+  const text: unknown = JSON.stringify(projected, null, 2);
+  return typeof text === "string" ? `${text}\n` : undefined;
+}
+
+/**
+ * `manifest` as staging writes it: its {@link canonicalManifestText}, so
+ * without the display-only `summary`; `undefined` when `JSON.stringify`
+ * yields no text (a `toJSON` returning `undefined`).
  *
  * @example
  * ```ts
@@ -84,9 +138,7 @@ export interface PackManifest {
 export function serializePackManifest(
   manifest: PackManifest,
 ): string | undefined {
-  // JSON.stringify is typed string but yields undefined for some inputs.
-  const text: unknown = JSON.stringify(manifest, null, 2);
-  return typeof text === "string" ? `${text}\n` : undefined;
+  return canonicalManifestText(manifest);
 }
 
 /**
@@ -315,6 +367,21 @@ export function loadPack(name: string, root: string = packsRootDir()): Pack {
   ) {
     throw new Error(
       `pack "${name}": pack.json's pack name ${JSON.stringify(manifestName)} must match ${String(PACK_NAME_PATTERN)} (a bare lowercase identifier, no path separators)`,
+    );
+  }
+  const summary: unknown = Object.hasOwn(raw, "summary")
+    ? raw["summary"]
+    : undefined;
+  const summaryRule = `pack "${name}": pack.json's summary must be a non-blank, single-line string of at most ${String(SUMMARY_MAX_LENGTH)} characters`;
+  if (typeof summary !== "string" || summary.trim() === "") {
+    throw new Error(summaryRule);
+  }
+  if (summary.length > SUMMARY_MAX_LENGTH) {
+    throw new Error(`${summaryRule}, got ${String(summary.length)} characters`);
+  }
+  if (hasLineBreakingCharacter(summary)) {
+    throw new Error(
+      `${summaryRule}, got ${JSON.stringify(summary)} (a control or line-separator character)`,
     );
   }
   const modes: unknown = manifest.modes;

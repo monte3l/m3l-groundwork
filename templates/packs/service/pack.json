@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "service",
   "description": "Two aids for a project that serves an API, on top of the baseline: a read-only performance-analyzer agent that does a static review of changed server code for blocking calls, per-request cost and unbounded work and reports anything that needs profiling or a load test as NOT CHECKED, and an api-doc skill that writes an OpenAPI description from the routes the code actually defines, using a template inside the skill. No hooks, no settings, no gate, no framework templates.",
+  "summary": "API performance reviewer and an OpenAPI doc skill",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 1,

@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "claude-github",
   "description": "Anthropic's official Claude Code GitHub Action (anthropics/claude-code-action) on top of the baseline, as two workflows: claude.yml, wired for @claude mention-mode, and claude-pr-review.yml, which posts an automated Claude review comment on every pull request. Pure file drop: no hooks, no settings, no scripts, no verify step. Both need an auth secret this pack cannot create, and the review workflow spends API credits on every PR, so it is a separate pack from `github` rather than a default.",
+  "summary": "Claude Code GitHub Action: @claude mentions and PR review",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,

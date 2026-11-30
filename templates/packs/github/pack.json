@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "github",
   "description": "GitHub-hosted collaboration skills on top of the baseline, all driven by the gh CLI: reviewing-dependabot-prs (classify and batch-merge open Dependabot PRs), triaging-scan-alerts (triage open code-scanning alerts to file:line, report only), and watching-pr-checks (check a PR's CI status and hand off to a project's own /triaging-ci on a real failure). No hooks, no gate, no workflows: the Claude Code GitHub Action workflows are the separate `claude-github` pack.",
+  "summary": "gh-driven skills: Dependabot, scan alerts, PR checks",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,
