@@ -7,10 +7,12 @@
 ignored_patterns:
   # The license texts themselves.
   - "LICENSES/*"
-  # License ids as data: REUSE.toml records them, dependency-review.yml lists
+  # License ids as data: REUSE.toml records them, osv-scanner.toml names the
+  # MPL and LGPL packages it exempts and why, dependency-review.yml lists
   # the allowed ones, and the test that keeps the template's list inside this
   # repository's own names the two it must not copy.
   - "REUSE.toml"
+  - "osv-scanner.toml"
   - ".github/workflows/dependency-review.yml"
   - "workflow-templates/dependency-review.yml"
   - "packages/cli/tests/dependency-review-template.test.ts"

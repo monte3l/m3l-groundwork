@@ -17,7 +17,7 @@ name: OSV-Scanner
 # Code Security.
 #
 # Both jobs call Google's reusable workflows, pinned by commit SHA. To check
-# licenses too, add `--licenses=MIT,Apache-2.0,...` (an SPDX allowlist) to the
+# licenses too, add `--licenses=<comma-separated SPDX ids>` (an allowlist) to the
 # full scan's `scan-args`. To exempt a package, add an `osv-scanner.toml` next
 # to the lockfile with a `[[PackageOverrides]]` entry that gives a `reason` and
 # an `effectiveUntil` date, and pass `--config=osv-scanner.toml` so lockfiles in

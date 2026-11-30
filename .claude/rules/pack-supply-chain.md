@@ -29,6 +29,10 @@ workflows.
   adopted, established project already has findings, and a scan that is red
   from day one gets ignored. The pull-request job is the
   gate. Do not flip it without clearing the project's existing findings.
+- **`osv-scanner.yml` needs `google/osv-scanner-action@*` and
+  `google/osv-scanner-action/*` on the Actions allow-list** of any repository
+  or org that restricts actions, or it fails at startup with no job log (this
+  repo's org allowed them on 2026-11-30). It is in `adoptNotes`.
 - **`osv-scanner.yml` ships vulnerabilities only, with no license check and
   no `osv-scanner.toml`:** an adopted project's license policy is unknown.
   Its comment says how to add both. This repo's own `supply-chain.yml` adds
