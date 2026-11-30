@@ -24,3 +24,11 @@ minimumReleaseAge: 1440
 # eslint-plugin-import-x >= 4.18 is the first release that supports it.
 overrides:
   minimatch: ^11.0.1
+  # Socket registry overrides: slimmer drop-in replacements for tiny
+  # polyfill-style transitive deps (function-bind, hasown, is-core-module,
+  # object-assign, path-parse). Review any bump of these like a new dependency.
+  function-bind: npm:@socketregistry/function-bind@^1
+  hasown: npm:@socketregistry/hasown@^1
+  is-core-module: npm:@socketregistry/is-core-module@^1
+  object-assign: npm:@socketregistry/object-assign@^1
+  path-parse: npm:@socketregistry/path-parse@^1
