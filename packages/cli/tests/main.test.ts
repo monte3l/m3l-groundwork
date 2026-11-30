@@ -15,10 +15,11 @@ import {
   templatesCoreDir,
 } from "../src/main.js";
 import { listPackNames } from "../src/packs.js";
+import { USAGE } from "../src/usage.js";
 
 describe("parseArgs", () => {
-  it("throws with usage text when no target directory is given", () => {
-    expect(() => parseArgs([])).toThrow(/usage: m3l-groundwork/);
+  it("throws a one-line 'missing <target-dir>' when no target directory is given", () => {
+    expect(() => parseArgs([])).toThrow(/^missing <target-dir>$/);
   });
 
   it("derives the project name from the target directory basename by default", () => {
@@ -138,11 +139,10 @@ describe("parseArgs (CliUsageError)", () => {
     expect(() => parseArgs(argv)).toThrow(/unexpected argument\(s\): extra/);
   });
 
-  it("throws CliUsageError (not a plain Error) with usage text and the short-alias hints when no target directory is given", () => {
+  it("throws CliUsageError (not a plain Error) with exactly 'missing <target-dir>' and no usage text when no target directory is given", () => {
     expect(() => parseArgs([])).toThrow(CliUsageError);
-    expect(() => parseArgs([])).toThrow(/usage: m3l-groundwork/i);
-    expect(() => parseArgs([])).toThrow(/--help, -h/);
-    expect(() => parseArgs([])).toThrow(/--version, -v/);
+    expect(() => parseArgs([])).toThrow(/^missing <target-dir>$/);
+    expect(() => parseArgs([])).not.toThrow(/usage: m3l-groundwork/i);
   });
 
   it("throws CliUsageError naming the flag for an unrecognized option", () => {
@@ -444,14 +444,8 @@ describe("parseArgs --add-pack / --reinstall", () => {
   });
 
   it("the usage text documents both flags", () => {
-    let thrown: unknown;
-    try {
-      parseArgs([]);
-    } catch (error) {
-      thrown = error;
-    }
-    expect((thrown as Error).message).toMatch(/--add-pack <name>/);
-    expect((thrown as Error).message).toMatch(/--reinstall/);
+    expect(USAGE).toMatch(/--add-pack <name>/);
+    expect(USAGE).toMatch(/--reinstall/);
   });
 
   it("still lets --help and --list-packs win over --add-pack", () => {

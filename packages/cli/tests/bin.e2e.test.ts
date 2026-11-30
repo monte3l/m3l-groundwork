@@ -50,6 +50,21 @@ function run(args: string[]): RunResult {
 }
 
 describe("bin/m3l-groundwork.mjs error reporting", () => {
+  it("exits 2 with a short report and a help hint for an unrecognized option", () => {
+    const { status, stderr } = run(["--bogus"]);
+    expect(status).toBe(2);
+    expect(stderr).toContain("unrecognized option: --bogus");
+    expect(stderr).toContain("Run 'm3l-groundwork --help' for usage.");
+    expect(stderr.trimEnd().split("\n").length).toBeLessThanOrEqual(4);
+  });
+
+  it("exits 2 with 'missing <target-dir>' and the help hint when given no arguments", () => {
+    const { status, stderr } = run([]);
+    expect(status).toBe(2);
+    expect(stderr).toContain("missing <target-dir>");
+    expect(stderr).toContain("Run 'm3l-groundwork --help' for usage.");
+  });
+
   it("exits 2 and names the unknown pack for an invalid --pack in fresh mode", () => {
     const targetDir = mkdtempSync(join(tmpdir(), "bin-pack-"));
     try {

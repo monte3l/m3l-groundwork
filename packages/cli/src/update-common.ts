@@ -21,7 +21,7 @@ import { loadTemplateHistory } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
 import { hasHashOnlyBase } from "./update-classify.js";
 import type { UpdateAction, UpdateOrigin } from "./update-classify.js";
-import { CliUsageError, USAGE } from "./usage.js";
+import { CliUsageError } from "./usage.js";
 
 /**
  * Project-controlled text on one line, with no raw control character.
@@ -71,7 +71,7 @@ export function assertUpdateTarget(
   } catch (error) {
     if (!isAbsentError(error)) {
       throw new CliUsageError(
-        `${targetDir} could not be checked (${errnoCode(error) ?? "unknown error"}) -- ${flag} needs a project directory it can inspect\n\n${USAGE}`,
+        `${targetDir} could not be checked (${errnoCode(error) ?? "unknown error"}) -- ${flag} needs a project directory it can inspect`,
         { cause: error },
       );
     }
@@ -79,7 +79,7 @@ export function assertUpdateTarget(
   }
   if (!isDirectory) {
     throw new CliUsageError(
-      `${targetDir} is not an existing directory -- ${flag} needs ${need}\n\n${USAGE}`,
+      `${targetDir} is not an existing directory -- ${flag} needs ${need}`,
     );
   }
 }
