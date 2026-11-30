@@ -187,7 +187,7 @@ function tokenizeArgv(argv: string[]): TokenizedArgv {
     if (REPEATABLE_VALUE_FLAGS.has(arg)) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("-")) {
-        throw new CliUsageError(`${arg} requires a value\n\n${USAGE}`);
+        throw new CliUsageError(`${arg} requires a value`);
       }
       const existing = repeatableValues.get(arg) ?? [];
       existing.push(value);
@@ -199,10 +199,10 @@ function tokenizeArgv(argv: string[]): TokenizedArgv {
     if (VALUE_FLAGS.has(arg)) {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("-")) {
-        throw new CliUsageError(`${arg} requires a value\n\n${USAGE}`);
+        throw new CliUsageError(`${arg} requires a value`);
       }
       if (values.has(arg)) {
-        throw new CliUsageError(`${arg} given more than once\n\n${USAGE}`);
+        throw new CliUsageError(`${arg} given more than once`);
       }
       values.set(arg, value);
       i++;
@@ -210,7 +210,7 @@ function tokenizeArgv(argv: string[]): TokenizedArgv {
     }
 
     if (!BOOLEAN_FLAGS.has(arg)) {
-      throw new CliUsageError(`unrecognized option: ${arg}\n\n${USAGE}`);
+      throw new CliUsageError(`unrecognized option: ${arg}`);
     }
     flags.add(arg);
   }
@@ -231,7 +231,7 @@ function packNamesOf(
   const bad = values.find((name) => !PACK_NAME_PATTERN.test(name));
   if (bad !== undefined) {
     throw new CliUsageError(
-      `${flag} must be a pack name matching ${PACK_NAME_PATTERN.source}: ${JSON.stringify(bad)}\n\n${USAGE}`,
+      `${flag} must be a pack name matching ${PACK_NAME_PATTERN.source}: ${JSON.stringify(bad)}`,
     );
   }
   return [...new Set(values)].sort();
@@ -251,12 +251,12 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   if (!checkUpdate && !update) {
     if (baseVersion !== undefined) {
       throw new CliUsageError(
-        `--base-version only applies to --check-update or --update -- add one of them, or drop --base-version\n\n${USAGE}`,
+        "--base-version only applies to --check-update or --update -- add one of them, or drop --base-version",
       );
     }
     if (flags.has("--fetch-base")) {
       throw new CliUsageError(
-        `--fetch-base only applies to --check-update or --update -- add one of them, or drop --fetch-base\n\n${USAGE}`,
+        "--fetch-base only applies to --check-update or --update -- add one of them, or drop --fetch-base",
       );
     }
     return;
@@ -282,17 +282,17 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
         update
           ? "--update only stages an update, under .groundwork/update/"
           : "--check-update only reads the project and reports"
-      }\n\n${USAGE}`,
+      }`,
     );
   }
   if (baseVersion !== undefined && !BASE_VERSION_PATTERN.test(baseVersion)) {
     throw new CliUsageError(
-      `--base-version must be a plain release version x.y.z: ${JSON.stringify(baseVersion)}\n\n${USAGE}`,
+      `--base-version must be a plain release version x.y.z: ${JSON.stringify(baseVersion)}`,
     );
   }
 }
 
-/** Parses argv into structured options. Throws with USAGE on a missing target dir, unless --help/--version/--list-packs is present. */
+/** Parses argv into structured options. Throws a `CliUsageError` (`missing <target-dir>`) on a missing target dir, unless --help/--version/--list-packs is present. */
 export function parseArgs(argv: string[]): CliOptions {
   const tokenized = tokenizeArgv(argv);
   const { positional, flags, values, repeatableValues } = tokenized;
@@ -311,7 +311,7 @@ export function parseArgs(argv: string[]): CliOptions {
     const listDir = listPacks && !help && !version ? positional[0] : undefined;
     if (listDir !== undefined && positional.length > 1) {
       throw new CliUsageError(
-        `unexpected argument(s): ${positional.slice(1).join(" ")}\n\n${USAGE}`,
+        `unexpected argument(s): ${positional.slice(1).join(" ")}`,
       );
     }
     return {
@@ -335,18 +335,16 @@ export function parseArgs(argv: string[]): CliOptions {
   }
 
   if (flags.has("--adopt") && flags.has("--fresh")) {
-    throw new CliUsageError(
-      `--adopt and --fresh are mutually exclusive\n\n${USAGE}`,
-    );
+    throw new CliUsageError("--adopt and --fresh are mutually exclusive");
   }
 
   const targetArg = positional[0];
   if (targetArg === undefined) {
-    throw new CliUsageError(USAGE);
+    throw new CliUsageError("missing <target-dir>");
   }
   if (positional.length > 1) {
     throw new CliUsageError(
-      `unexpected argument(s): ${positional.slice(1).join(" ")}\n\n${USAGE}`,
+      `unexpected argument(s): ${positional.slice(1).join(" ")}`,
     );
   }
 
@@ -355,7 +353,7 @@ export function parseArgs(argv: string[]): CliOptions {
   // A --name value is substituted verbatim into the emitted package.json.
   if (explicitName !== undefined && !isNpmPackageName(explicitName)) {
     throw new CliUsageError(
-      `--name must be a valid npm package name (lowercase, optional @scope/, at most ${String(NPM_NAME_MAX_LENGTH)} characters): ${JSON.stringify(explicitName)}\n\n${USAGE}`,
+      `--name must be a valid npm package name (lowercase, optional @scope/, at most ${String(NPM_NAME_MAX_LENGTH)} characters): ${JSON.stringify(explicitName)}`,
     );
   }
   const packs = packNamesOf(repeatableValues, "--pack");
@@ -642,14 +640,12 @@ function resolveFreshPack(name: string): Pack {
   const available = listPackNames();
   if (!available.includes(name)) {
     const list = available.length > 0 ? available.join(", ") : "none";
-    throw new CliUsageError(
-      `unknown pack "${name}" (available: ${list})\n\n${USAGE}`,
-    );
+    throw new CliUsageError(`unknown pack "${name}" (available: ${list})`);
   }
   const pack = loadPack(name);
   if (!pack.manifest.modes.includes("fresh")) {
     throw new CliUsageError(
-      `pack "${name}" does not support fresh mode (modes: ${pack.manifest.modes.join(", ")})\n\n${USAGE}`,
+      `pack "${name}" does not support fresh mode (modes: ${pack.manifest.modes.join(", ")})`,
     );
   }
   return pack;
@@ -658,23 +654,23 @@ function resolveFreshPack(name: string): Pack {
 /**
  * Rejects flags and targets adopt mode cannot honor, as usage errors (exit
  * 2) rather than silently ignoring them: a missing target directory (there
- * is nothing to survey), `--force` (adopt mode never writes project files),
+ * is nothing to survey), `--force` (adopt mode never overwrites project files),
  * and `--pack` (every pack is surveyed automatically).
  */
 function assertAdoptUsage(options: CliOptions): void {
   if (!existsSync(options.targetDir)) {
     throw new CliUsageError(
-      `${options.targetDir} does not exist -- --adopt needs an existing project to survey (use fresh mode, or omit --adopt, to bootstrap a new one)\n\n${USAGE}`,
+      `${options.targetDir} does not exist -- --adopt needs an existing project to survey (use fresh mode, or omit --adopt, to bootstrap a new one)`,
     );
   }
   if (options.force) {
     throw new CliUsageError(
-      `--force has no effect in adopt mode -- adopt mode never writes project files; run /customize to reconcile instead.\n\n${USAGE}`,
+      "--force has no effect in adopt mode -- adopt mode never overwrites project files; run /customize to reconcile instead.",
     );
   }
   if (options.packs.length > 0) {
     throw new CliUsageError(
-      `--pack has no effect in adopt mode -- every pack is surveyed automatically; run /customize to install one.\n\n${USAGE}`,
+      `--pack has no effect in adopt mode -- every pack is surveyed automatically; run /customize to install one.`,
     );
   }
 }
@@ -691,7 +687,7 @@ function assertAddPackUsage(options: CliOptions): void {
   if (options.addPacks.length === 0) {
     if (options.reinstall) {
       throw new CliUsageError(
-        `--reinstall only applies to --add-pack -- add --add-pack <name>, or drop --reinstall\n\n${USAGE}`,
+        `--reinstall only applies to --add-pack -- add --add-pack <name>, or drop --reinstall`,
       );
     }
     return;
@@ -705,7 +701,7 @@ function assertAddPackUsage(options: CliOptions): void {
   ].filter((flag) => flag !== undefined);
   if (conflicting.length > 0) {
     throw new CliUsageError(
-      `--add-pack cannot be combined with ${conflicting.join(", ")} -- --add-pack only stages packs into an existing project, under .groundwork/add-pack/\n\n${USAGE}`,
+      `--add-pack cannot be combined with ${conflicting.join(", ")} -- --add-pack only stages packs into an existing project, under .groundwork/add-pack/`,
     );
   }
 }
@@ -1172,7 +1168,7 @@ function listPackStatus(targetDir: string): void {
   } catch (error) {
     if (!isAbsentError(error)) {
       throw new CliUsageError(
-        `${targetDir} could not be checked (${errnoCode(error) ?? "unknown error"}) -- --list-packs <dir> needs a project directory it can inspect\n\n${USAGE}`,
+        `${targetDir} could not be checked (${errnoCode(error) ?? "unknown error"}) -- --list-packs <dir> needs a project directory it can inspect`,
         { cause: error },
       );
     }
@@ -1180,7 +1176,7 @@ function listPackStatus(targetDir: string): void {
   }
   if (!isDirectory) {
     throw new CliUsageError(
-      `${targetDir} is not an existing directory -- --list-packs <dir> needs a project directory to inspect\n\n${USAGE}`,
+      `${targetDir} is not an existing directory -- --list-packs <dir> needs a project directory to inspect`,
     );
   }
   const report = inspectPackInstallations(targetDir);

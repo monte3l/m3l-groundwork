@@ -8,6 +8,9 @@
  */
 import { escapeControls, formatFatalError } from "./format-error.js";
 
+/** The line a usage error's report ends with: the usage text itself is `--help`'s job. */
+const USAGE_HINT = "Run 'm3l-groundwork --help' for usage.";
+
 /** Printed when neither the formatted report nor the raw stack could be printed on the raw channel. */
 const LAST_RESORT = "[unprintable error]";
 
@@ -27,11 +30,26 @@ function rawText(error: unknown): string {
 }
 
 /**
+ * The formatted report: `formatFatalError`'s output, followed for a usage
+ * error by {@link USAGE_HINT} on a line of its own. Throws whatever
+ * `formatFatalError` throws -- the caller's fallbacks handle it.
+ */
+function report(
+  error: unknown,
+  options: { readonly withName: boolean; readonly withStack: boolean },
+  withHint: boolean,
+): string {
+  const text = formatFatalError(error, options);
+  return withHint ? `${text}\n${USAGE_HINT}` : text;
+}
+
+/**
  * Reports a fatal `error`: sets the exit code first -- 2 when
  * `isUsageError(error)` says it is a usage error, 1 otherwise, including
  * when `isUsageError` itself throws -- then prints the report through
  * `io.print`. For a usage error the report is exactly
- * `formatErrorChain(error)`. For any other failure it is
+ * `formatErrorChain(error)` followed by a final line,
+ * `Run 'm3l-groundwork --help' for usage.`. For any other failure it is
  * `formatFatalError(error, { withName: true, withStack: debug })` (both in
  * `./format-error.ts`): the same chain, its top line prefixed `<name>: `
  * when `error` is an `Error` with a readable, non-blank `name` other than
@@ -43,7 +61,8 @@ function rawText(error: unknown): string {
  * throws, the fallbacks never touch `io.print` again (it is the channel
  * that just failed -- in the CLI, the one that paints colour), so `print`
  * is called exactly once: `io.printRaw` prints the same report, so the
- * cause chain (and any name prefix and stack) survives a failing `print`;
+ * cause chain (and any name prefix and stack, or a usage error's `--help`
+ * line) survives a failing `print`;
  * if that throws, `io.printRaw` prints `String(error.stack ?? error)`,
  * control-escaped the same way the chain is (`escapeControls` in
  * `./format-error.ts`); if that throws, `io.printRaw` prints
@@ -114,13 +133,13 @@ export function handleFatal(
   const runtime = code === 1;
   const options = { withName: runtime, withStack: runtime && debug };
   try {
-    io.print(formatFatalError(error, options));
+    io.print(report(error, options, !runtime));
     return;
   } catch {
     // Fall through to the same report, on the raw channel.
   }
   try {
-    io.printRaw(formatFatalError(error, options));
+    io.printRaw(report(error, options, !runtime));
     return;
   } catch {
     // Fall through to the raw stack.

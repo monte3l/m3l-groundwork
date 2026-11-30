@@ -51,6 +51,8 @@ function makeIo(): {
   };
 }
 
+const USAGE_HINT = "Run 'm3l-groundwork --help' for usage.";
+
 describe("handleFatal", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -78,7 +80,7 @@ describe("handleFatal", () => {
     handleFatal(error, io, () => true);
 
     expect(getExitCode()).toBe(2);
-    expect(prints).toEqual([formatErrorChain(error)]);
+    expect(prints).toEqual([`${formatErrorChain(error)}\n${USAGE_HINT}`]);
   });
 
   it("sets exit code 1 and prints the real formatErrorChain output via print when isUsageError returns false", () => {
@@ -89,6 +91,38 @@ describe("handleFatal", () => {
 
     expect(getExitCode()).toBe(1);
     expect(prints).toEqual([formatErrorChain(error)]);
+  });
+
+  it("appends the help hint as the final line of a usage error's report, and never to a runtime error's", () => {
+    const usage = makeIo();
+    const runtime = makeIo();
+    const error = new Error("bad arguments");
+
+    handleFatal(error, usage.io, () => true);
+    handleFatal(error, runtime.io, () => false);
+
+    expect(usage.getExitCode()).toBe(2);
+    expect(usage.prints[0]?.split("\n").at(-1)).toBe(USAGE_HINT);
+    expect(runtime.getExitCode()).toBe(1);
+    expect(runtime.prints[0]).not.toContain(USAGE_HINT);
+  });
+
+  it("appends the help hint on the printRaw fallback too when a usage error's print throws", () => {
+    const rawPrints: string[] = [];
+    const error = new Error("bad arguments");
+    const io: FatalIo = {
+      setExitCode: () => undefined,
+      print: () => {
+        throw new Error("print boom");
+      },
+      printRaw: (text) => {
+        rawPrints.push(text);
+      },
+    };
+
+    handleFatal(error, io, () => true);
+
+    expect(rawPrints).toEqual([`${formatErrorChain(error)}\n${USAGE_HINT}`]);
   });
 
   it("sets exit code 1 when isUsageError itself throws, and still prints the formatted chain via print", () => {
@@ -441,7 +475,7 @@ describe("handleFatal: name-prefixed top line for a non-usage Error", () => {
     handleFatal(error, io, () => true);
 
     expect(getExitCode()).toBe(2);
-    expect(prints).toEqual([formatErrorChain(error)]);
+    expect(prints).toEqual([`${formatErrorChain(error)}\n${USAGE_HINT}`]);
   });
 
   it("control-escapes the name itself the same way a message is escaped", () => {
@@ -588,7 +622,7 @@ describe("handleFatal: debug stack trace", () => {
     handleFatal(error, io, () => true, true);
 
     expect(getExitCode()).toBe(2);
-    expect(prints).toEqual([formatErrorChain(error)]);
+    expect(prints).toEqual([`${formatErrorChain(error)}\n${USAGE_HINT}`]);
     expect(prints[0]).not.toContain("frameOne");
   });
 
