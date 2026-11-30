@@ -1,5 +1,15 @@
 # @monte3l/groundwork
 
+## [1.6.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.6.1...@monte3l/groundwork@1.6.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** Bump npm-registry-fetch ([#428](https://github.com/monte3l/m3l-groundwork/issues/428)) ([ade26bc](https://github.com/monte3l/m3l-groundwork/commit/ade26bc038bf177d8f44a80fd22a9b6aba6edc46))
+* **deps:** Bump the template-actions group across 4 directories with 5 updates ([#431](https://github.com/monte3l/m3l-groundwork/issues/431)) ([6f4296d](https://github.com/monte3l/m3l-groundwork/commit/6f4296ded22f5b8da0433247b0f3a78832bb8efc))
+* **packs:** verify the PR review landed and cap its cost ([8a3d353](https://github.com/monte3l/m3l-groundwork/commit/8a3d3531bef5a8fa5215083c9d2a4516ef1cd125))
+* **packs:** verify the PR review landed and cap its cost ([f545aa1](https://github.com/monte3l/m3l-groundwork/commit/f545aa1d59b32fdea287ead632a14450d60697be)), closes [#407](https://github.com/monte3l/m3l-groundwork/issues/407)
+
 ## [1.6.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.6.0...@monte3l/groundwork@1.6.1) (2026-11-27)
 
 
