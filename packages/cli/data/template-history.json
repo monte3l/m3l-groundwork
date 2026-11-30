@@ -2677,6 +2677,184 @@
           "manifest": "4767d02920aa609f209d1aee8398ee03b05782888a7da0e1d647215c226bfc99"
         }
       }
+    },
+    "1.6.1": {
+      "core": {
+        ".claude/agents/Explore.md": "cc09edd676ee3cae0526c38ce41d6232f86677900ef4f9ac4bf83170994afba4",
+        ".claude/agents/code-implementer.md": "c6595afe3717e6c3ff616c91746b25a0129fb3a5809774cf231420a22240ac12",
+        ".claude/agents/code-reviewer.md": "c10a11d2089548469856ff61314d12fcc4226248351454be4a9dab9449c37378",
+        ".claude/agents/silent-failure-hunter.md": "2771422a0af3a30dd4b19d2c9be8682586022e59ac6307fdc818c4be9c348cba",
+        ".claude/agents/test-author.md": "44d5cfefed93ee1ed77b20a05dff2915129af34b6b7d94ca0c3c7878f79ce83e",
+        ".claude/hooks/guard-branch-isolation.mjs": "608bf2978b4ff0745c3be31f8ccc14e5282f516cff9ee6aff8df2ddbd0eecf8a",
+        ".claude/hooks/guard-double-background.mjs": "ee832f221e6b285c6f3e8dc5ba500144568fadbdc019d75434ccc97a751c6a39",
+        ".claude/hooks/guard-git-push-signed.mjs": "c1c5b0fc78b5c3f29cc7858160765591b207796fd6534521b61e9e80021bc109",
+        ".claude/hooks/guard-hub-src-writes.mjs": "d02b2e6a8c01002568d560e3eb6afb453865783a38b1675737670c6c9c28d57f",
+        ".claude/hooks/guard-js-extension.mjs": "c795435b4df68e781f1615349397e4bf0cf6e6d87cfab78703a08f4487fa4831",
+        ".claude/hooks/guard-no-commonjs.mjs": "59a9b156e32b9b81b3a78d5ae2e219938449057871331dd08cad1987f829ca86",
+        ".claude/hooks/guard-protected-paths.mjs": "9751a18dce72f5f65e199bc13e449c29376b9f81961aa706b710c5979bc1ef69",
+        ".claude/hooks/guard-secret-writes.mjs": "8137b9cc41044165e568573dbc6e2fc66f1c535a32434e1c554cba7e78dee91a",
+        ".claude/hooks/inject-decision-gate.mjs": "6a421cbcc7b2b6bf0f8ae22bb2be62e1a0f5a4ab6099236f50be993771635cb1",
+        ".claude/hooks/post-edit-verify.mjs": "6a1272ba0f21ee812d50031e9c9e66350547760c4cdcb8b73bd77d520eec6787",
+        ".claude/rules/agent-dispatch.md": "769273c2da230cef73bec94fa33ad7192a6b31a908a7e15aeebb4d3a8dd4f100",
+        ".claude/rules/refactoring.md": "68f2e1d7f894866ffa383d0f879128e12d23f9e572e534d875092a2669b0dba5",
+        ".claude/rules/src.md": "0221d86c191615b0971ed61a49c388d64db4fcd9d74b85a55df372aea61644e7",
+        ".claude/rules/tests.md": "2539e3a92217829007abe47e968d1a2d112cc84ed975fca9859811bf36b90651",
+        ".claude/settings.json": "8b5d132dc9e0ea1a30a37d6f0b80f5de5ecadef2c32d74144285e3f460cd309b",
+        ".claude/skills/creating-prs/SKILL.md": "1046eb214c9954e325a21eb7bce4422596018505124acddcef2f2592046c22f1",
+        ".claude/skills/finishing-work/SKILL.md": "cd38b10cd51e90f710e94a631146349a7ea406ee5ec6a91a47b4de9ff31651a1",
+        ".claude/skills/harness-guidance/SKILL.md": "6f6c4116409ed5cb9daa46eb4d4b403d163fedff91ed54c25ec8d0bf5943c4d8",
+        ".claude/skills/harness-guidance/references/official-sources.md": "072692397aadada92a462cbce4ac633082af92e58b81419a0c4f4e3b675d7f81",
+        ".claude/skills/starting-work/SKILL.md": "cb043c0db6ecb69cde1f6b0b691646ecfda0da6aeab5c7c07e35f0eae52948be",
+        ".claude/skills/triaging-ci/SKILL.md": "cb39e32c8fd386a78f69b5b5bb9df0f3b8b4c0daaa80f40382b9565dcb1733de",
+        ".claude/skills/typescript-guidance/SKILL.md": "9f95e777a24d1cd65735b3a3cb50fdb0c34e4864fdf190dd3e84a18da0ed74a9",
+        ".claude/skills/typescript-guidance/references/area-catalog.md": "114ceb989201e1839d29ce7dd18a50c7caaa7799319dd865763493b5108dde98",
+        ".claude/skills/typescript-guidance/references/tooling-sources.md": "2fef17dba16b935207e2ef815e210266cef2352e4af9e22a3b8191f211d8124d",
+        ".claude/skills/typescript-guidance/references/typescript-sources.md": "e999d8f35a5b352ebffa87988cb4250096a1df5efdfe1040228e8b714533428f",
+        ".claude/skills/writing-commits/SKILL.md": "7b3c68748eab6d3937abf2c1fa09214847f40651a15c8dc21c99d9c1385cfaba",
+        ".github/dependabot.yml": "d863fbaab18bdbaa83d84134ac645465acd2d7d4fd8ea0e4a7d565064861abbc",
+        ".github/dependency-review-config.yml": "cc1921101a2d030900bdc543e35b6e76de97d2a5e416ca693b45e56738620cfe",
+        ".github/workflows/ci.yml": "2bef1ffa09a81065e15ee0962a3eb16020ae4163fa06db8386c5dfd419c79979",
+        ".github/workflows/dependency-review.yml": "7d5db4b6f7056ed45f9cb2e93c058dc9fdd9ecbedb5a11e2eb831f43c3765766",
+        ".github/workflows/security-audit.yml": "1b4b2b4cf638530f2c30ff7d0953bdb3a0a259efc285d2816146b0d4c48c0d0b",
+        ".gitignore": "54f4e895245bbfb55e66f948a0741dbd6def043c0aa033ac59198860114dcedc",
+        ".node-version": "20d2add851bf39edcc6b5e830930f962db7e19dffa2cab8610eed551eda6c302",
+        ".npmrc": "7151cf397def0c2cb0ab65643701d27d335a72c90f775675b5f826bc7005818a",
+        ".prettierignore": "d8e6e0c27c105639259e47f089cf276627fe0221def8f63978bf4bc4f8ff5f9a",
+        ".prettierrc.json": "605fe2044260c3dba7f48c63bdce3c48d572ed2be661484b36c1e5ff2dbe9922",
+        "CLAUDE.md": "76fd3068554c73f7b5a7d1f6769dd8f9f2cbf3975a90d66bd76c8c9384c08f27",
+        "README.md": "11d85b3d9ffcd2c65b99cd090548a8ef4830a38029a5fcbd330790c1fe605a2f",
+        "bin/check-exports.mjs": "e1fdc6e2819ef42b5a9cbf4cee2eee1e814b4bdf6ca26d59fa401eccf0d8218b",
+        "bin/check-harness.mjs": "9d36f1ee20ee71d9264dd5484a82269ca8e07f1f0e64bd0d43b7dd06ec5ed527",
+        "bin/check-node-version.mjs": "e3dbba0f799f6a181b0be0ff99e610f10798864b324eb28a2cc1ec858443f78e",
+        "bin/check-toolchain.mjs": "00edc7fae95872b9c081ea50b44bac6eae1968929023574709d93eba16974ab4",
+        "bin/lib/agent-roster.mjs": "ac3f49d31383164b638025f2c353dda3fece4144434d04707dced8ae71d0a3c3",
+        "bin/lib/frontmatter.mjs": "dd249f506caef5956257ea43409cda96ea32c6ac42049f1b5664d7876e8028f1",
+        "bin/lib/harness-rules.mjs": "59f828e265c120c33e15b511f58174529cd7b08d08e2a82caf0583035db4c482",
+        "bin/lib/protected-paths.mjs": "b4bf02924aa9cbd751a0d8e0c65e449bc5ff978ecf142c1132c545002b1b29cf",
+        "bin/lib/report.mjs": "eac1d571073aad9225b94b083734aa97712547c44a1edb1d5989ca57d63f3c4c",
+        "bin/lib/signed-range.mjs": "9a2ebb49c674b998f2609b0e5ef0db231de8c274c2078e02437662c1e613cc36",
+        "bin/lib/toolchain-rules.mjs": "cf0feb340debff9d5b594f89ed61eff4157342e0f1c57206ebfa5fa2d1b4586e",
+        "bin/lib/verify-steps.mjs": "f9b9c63fde4dd704c4111ff266be277807f4d898358abb60282eccdea8fc7b22",
+        "bin/lib/verify-steps.packs.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "bin/lint-commit.mjs": "213454f0a50b3e17b33d7a7c3d3152cca40e415c3fc6006c34c6d58156541523",
+        "bin/strip-claude-trailers.mjs": "5d7979d45cf4f815d3153545a154cd0227cc5c7c8958f610db7af50466861861",
+        "bin/verify.mjs": "a03e518ee8cb0604a2a5c06fd0bfd596f7399c25acfae5a14067f735dbdc5ed7",
+        "commitlint.config.js": "e88155b67259a992ff95cc32b668d55c3f01a237294d9c2ec8b0958880583506",
+        "docs/research/harness-refresh.md": "35151b4eec6708d56290b96eeef589f3b9ee5b0e14e83480a7c280b9426f67f3",
+        "docs/research/typescript-refresh.md": "cdfee44f9e6626676eac1863c81d7b8adf3047c850a9ef9bc5e4877fa647959b",
+        "eslint.config.js": "7e292910b427ef2c98a646972d7d9f798cc47b7cf6219197ce4d1417735855d1",
+        "knip.json": "0fbd5245d749e2d76a02112c53d64605403a10eee331f40b7bb498e564a764f8",
+        "lefthook.yml": "a1c0ba41d07d54251f793e01ce90bed4a20c11c889800179aa0364af1c775fcf",
+        "package.json": "81a76f140632b94cfe5741c3054b56cf397984b48bfd004801c6a89e0ae7aacb",
+        "pnpm-workspace.yaml": "63b250ec6d14fd532e789c9104bda320acae23fbab305dac9aa3e71ce3d4591d",
+        "src/index.ts": "48c4799dde9446352c119cb792ccaa24e6bf0851382728df72da9d93d49a27a4",
+        "tests/index.test.ts": "3c28f9dbd6162cd61ec886a6a006d3269a20d576054a920d352c2f6fc4bd5590",
+        "tsconfig.base.json": "1eafe22477e85d13ca61bee5a10d75f1e6edeae4b995a6835ed8628e0d40a227",
+        "tsconfig.build.json": "050e53cb5c1e9d81f938fa6dce93ed4243a794db8af36f609002da8e75df4def",
+        "tsconfig.json": "a7d13b8bb7a409d9deeefd6d85ff4f4c98091c0e3ca4d68f30390b1aa51fd57d",
+        "vitest.config.ts": "c9e1d9594a0b97676980362718bdb0f21c875111eda66da426fdd12c91a515a6"
+      },
+      "packs": {
+        "claude-github": {
+          "files": {
+            ".github/workflows/claude-pr-review.yml": "9721e8a1b66d45a9cb74c91fd4511357c1e7c2ef29c62b7b2739b2640df2c74c",
+            ".github/workflows/claude.yml": "bbd95e7bce08bf5d0e1092bd673802b9bdb1b038ebaf70fbe461026b7fb86ff1"
+          },
+          "manifest": "8360428133f3e2159fd09dae960c28727e38795be7f1e7edb602b21f76a1b52c"
+        },
+        "frontend": {
+          "files": {
+            ".claude/agents/ui-reviewer.md": "d061bff9012f34af9e5d7bd96499780c569f872918f0154061ff260531c3eeae",
+            ".claude/skills/new-component/SKILL.md": "3267f76dd3e3f3e1fd2d3d93d1442d5c88f672269a52e8a76946f9b4200de9dc"
+          },
+          "manifest": "4a286917fff0eaf21c65158d633f474ed04b8d1f5875a21d8641a54cfbfff873"
+        },
+        "github": {
+          "files": {
+            ".claude/skills/reviewing-dependabot-prs/SKILL.md": "15f1bb7922ad2db21c0bf490d0af9906029c602ce2987854b8562d9c5e82b70d",
+            ".claude/skills/triaging-scan-alerts/SKILL.md": "19253050fdb8695b130f110ee2095ba31082dd19ca7ebd414e1e9a52e268927b",
+            ".claude/skills/watching-pr-checks/SKILL.md": "3a17518b9e06b0ecfec06b4cfcaa417312b57aa90b5e35a9fd479a6fba8db44a"
+          },
+          "manifest": "1fad62f68c15e817952bc5100cb1deaeb6d5af6813e64426d6a8f89eebcb685e"
+        },
+        "harness-extras": {
+          "files": {
+            ".claude/hooks/guard-readonly-bash.mjs": "a74f2f8c8a2711b873ba362e909d0fd8d9accb13ee86b7f5bb33bbb0879a403b",
+            ".claude/hooks/guard-shell-portability.mjs": "6c4a36a1aee9dae1353de86de116e346ae265d8249c0373c75951d124668bc63",
+            ".claude/hooks/reinject-compact-handoff.mjs": "e12a23d07ecde4c51256e1b7e0727ff359b44351ec0202a274730157b11a934d",
+            ".claude/hooks/write-compact-handoff.mjs": "82dbd447d1d2bf4e98ac8ce2cee9763872127e4785a7bc6e2ce1bd25332af223"
+          },
+          "manifest": "18174ebcf62442c83cccf8655dac16f37b59b6396bc3e5588f24e024c2ffed8a"
+        },
+        "licensing": {
+          "files": {
+            "REUSE.toml": "64b3bdcadff486d6206d678a828af60909adabb7d4703b30a1eb8dc5188f65f8",
+            "bin/check-license-headers.mjs": "c961fd81bfdb5908141edca398bf675135c64c798e77eeb6c4289f44a51db996"
+          },
+          "manifest": "2026f45f28bf992cd5134bfea79bbc96c8c4a7303b6492dafe155032afc0c50d"
+        },
+        "publishing": {
+          "files": {
+            ".changeset/README.md": "db13c63b46ee95fbd3eb8e070bc6ae090c143344efe25875ff5ce70ee0571a19",
+            ".changeset/config.json": "034d5eb85be17df6bf361a5ebe5b1afc99bdcaf2958e891c9a472590ab7a5636",
+            ".github/workflows/release.yml": "1015d27a027b39a332b63c5ba5170656a3cd2cddc5fbac108bed8802648bd2f0",
+            "bin/check-dts-deps.mjs": "4d0f8cb4e8eb707d32c24f4692b77838dbb8a0de7a7e208578eba783768bf9e7",
+            "bin/check-publish-version.mjs": "04f126553ddc80145243668773d60097af598e093f6301a7ca4c366c257504b9",
+            "bin/lib/npm-publish-args.mjs": "6647c70371ec3d340133e093375e359fa0a54d44e1e2f6d4e3a989eba9344b0f",
+            "bin/lib/read-tarball-manifest.mjs": "802a1601f80a1ed32c15a5f7a7403b9f72d996528e6ff923742ff4ad86e287d3",
+            "bin/npm-stage-publish.mjs": "f340905adc776f3067fdb7f98bcd8055b07585b3a6f42a4cdacf4c9311dbb799",
+            "bin/pnpm-publish-shim.mjs": "5ff6cd1cf84aa0efaa532b440d11305e65f2a0aa9df7fe196d772228ac63ccd2",
+            "tools/release/package-lock.json": "847a062ffaf3d78f7f1233e99de0e9524313c0322382fa674834ed1326c31719",
+            "tools/release/package.json": "d41c4311283fcac5fd01959670b0ad47fae666aebee699ab4fa9b52808d73c0b"
+          },
+          "manifest": "e66dee6a45f27b889b52cb3877edc50571c7c84aca438404f2a420b3c719d676"
+        },
+        "quality": {
+          "files": {
+            ".claude/agents/type-design-analyzer.md": "663870e935b5468a44783e01ad220eed9925b53edea78674e240c1e5b43764f1",
+            "bin/check-file-budget.mjs": "ae7781b6de48825ee17e8371bd06d8df5e25e52c813565c2f828ce30cd61577d",
+            "bin/file-budget-baseline.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+          },
+          "manifest": "742b706190ad0b118347a36f7f9a52aa9ba2b370090bc7fa9e45bbdd1ee0a3d7"
+        },
+        "service": {
+          "files": {
+            ".claude/agents/performance-analyzer.md": "8f8cbd572d012fb22acb829dfb4fad167c42bff2e83adb10d425cc8eccf3326c",
+            ".claude/skills/api-doc/SKILL.md": "70925505e55d58bf29a2dbd9f2563a2d8b7fe74843d032ba4a22198dd78502c9",
+            ".claude/skills/api-doc/openapi-template.yaml": "63cce34b0de04691fd6b8ba93198ea51bc35df11ab458b4782770002e11c3170"
+          },
+          "manifest": "2a581eda06f7d6e5eec9448ef36cf67d450c8dce137d9880ac43b31189b9348c"
+        },
+        "statusline": {
+          "files": {
+            ".claude/hooks/statusline-layout.mjs": "709ca53a70fc79124f719e7eff864d700fa45543b2f1edb2b70a16fbdf2f95dc",
+            ".claude/hooks/statusline.mjs": "ea6f4af769a46aece0c3881c3ca9031246590bcae6a7e8c9764a56264eb4765b",
+            ".claude/skills/subagent-rows/.claude-plugin/plugin.json": "58afa49b36276f950d5f31525f528970de0a480b680918eb9e342a10ee8eeded",
+            ".claude/skills/subagent-rows/hooks/hooks.json": "8637ac3cd170c14cfc163513ec5a5ff6285d3dc02dad244ccc44a1eee45ca152",
+            ".claude/skills/subagent-rows/hooks/register.mjs": "361c16eb8541ed0ced5806d0f62a5381139214740f80f760198140ef2a510943",
+            ".claude/skills/subagent-rows/hooks/row-format.mjs": "b1bac6187cacd8dfd52037d51d4f3ee8352c968bf20117b952e84beb77a032c4"
+          },
+          "manifest": "d2cc006fcf31098234c3c2e3e9e5cffcbc1c400c96dda6b7a7d3b3ff783beba8"
+        },
+        "supply-chain": {
+          "files": {
+            ".github/workflows/gitleaks.yml": "ff0cd1e188407ec804173d835c75e2633f87d2ef7127a8a49c1eb8b724852110",
+            ".github/workflows/scorecard.yml": "96340e8a4153db6262b48f9a5e0ccd7ce34d068aaad9797339b85f954ef02aed",
+            ".gitleaks.toml": "27630a96d6c55755cc37620f3933d5cab94b1eb78a726a32e11212972525d76e"
+          },
+          "manifest": "41d750ee7555da2b2944645f52d7b0bba11884a0ab87b78c6a1ab83b2e8efeea"
+        },
+        "worktrees": {
+          "files": {
+            ".claude/hooks/ensure-worktree-deps.mjs": "525da654f57409e1a24ae323d7351856af03f5649c3bd4c66b87fcc109425b85",
+            ".claude/hooks/guard-worktree-only.mjs": "5fabc76fde50a9e9275e1213246889eabe682cbefa5f9fa37039c061bb04add9",
+            ".claude/hooks/repair-core-bare.mjs": "91a075325cf321949c33669c5417fa6edc786d205bbd5dbb97f6b55471c37465",
+            ".claude/skills/working-in-worktrees/SKILL.md": "b815e7b4976613e120e9c211dafae50f12e24703bb2ad0d68dbae71ac458d478",
+            ".worktreeinclude": "a0f12ae949fab0d593de92eedee9dcc64f32f6940de80023a9675ec3f7a8e243"
+          },
+          "manifest": "4767d02920aa609f209d1aee8398ee03b05782888a7da0e1d647215c226bfc99"
+        }
+      }
     }
   }
 }
