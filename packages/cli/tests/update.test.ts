@@ -505,8 +505,13 @@ describe("runUpdate: merge tool unavailable", () => {
     }
     // JSON merging needs no git.
     expect(planEntry(plan, JSON_MERGE).staged.merged).toBeDefined();
-    expect(output().split("\n")).toContain(
-      "note: git is not available -- text files changed on both sides need a manual merge",
+    expect(output()).toContain("\nNotes\n");
+    expect(
+      output()
+        .replaceAll(/\n {4}(?=\S)/g, " ")
+        .split("\n"),
+    ).toContain(
+      "  ! git is not available -- text files changed on both sides need a manual merge",
     );
   });
 });

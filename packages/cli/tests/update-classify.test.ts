@@ -577,9 +577,11 @@ describe("classifyProject", () => {
       symlinkSync(join(root, "elsewhere"), join(project, "eslint.config.js"));
       const result = classify([]);
       expect(byPath(result, "eslint.config.js")?.action).toBe("review");
-      expect(result.notes.some((n) => n.includes("eslint.config.js"))).toBe(
-        true,
-      );
+      expect(result.notes).toContainEqual({
+        kind: "unreadable-file",
+        subject: "eslint.config.js",
+        text: expect.stringContaining("eslint.config.js") as unknown,
+      });
     });
 
     it("a directory in place of a file is review with a note", () => {
@@ -588,9 +590,11 @@ describe("classifyProject", () => {
       mkdirSync(join(project, "eslint.config.js"));
       const result = classify([]);
       expect(byPath(result, "eslint.config.js")?.action).toBe("review");
-      expect(result.notes.some((n) => n.includes("eslint.config.js"))).toBe(
-        true,
-      );
+      expect(result.notes).toContainEqual({
+        kind: "unreadable-file",
+        subject: "eslint.config.js",
+        text: expect.stringContaining("eslint.config.js") as unknown,
+      });
     });
   });
 
@@ -964,17 +968,29 @@ describe("classifyProject", () => {
     });
   });
 
+  it("notes a base snapshot that does not match the lock's hash as a base-snapshot-mismatch note", () => {
+    bootstrapFresh(project);
+    writeFileSync(
+      join(project, ".groundwork", "base", "lefthook.yml.base"),
+      "tampered\n",
+    );
+    const result = classify([]);
+    expect(result.notes).toContainEqual({
+      kind: "base-snapshot-mismatch",
+      subject: "lefthook.yml",
+      text: ".groundwork/base/lefthook.yml.base does not match the lock's hash for lefthook.yml -- only the hash is used",
+    });
+  });
+
   it("notes a missing base snapshot, naming the path, and falls back to the lock's hash", () => {
     bootstrapFresh(project);
     rmSync(join(project, ".groundwork", "base", "lefthook.yml.base"));
     const result = classify([]);
-    expect(
-      result.notes.some(
-        (note) =>
-          note.includes("lefthook.yml") &&
-          note.includes("only the lock's hash"),
-      ),
-    ).toBe(true);
+    expect(result.notes).toContainEqual({
+      kind: "base-hash-only",
+      subject: "lefthook.yml",
+      text: ".groundwork/base/lefthook.yml.base is missing, though the lock records a base for lefthook.yml -- only the lock's hash is used",
+    });
     expect(byPath(result, "lefthook.yml")?.baseFrom).toBe("lock");
   });
 });

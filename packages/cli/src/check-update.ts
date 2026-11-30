@@ -21,6 +21,7 @@ import {
   readInstalledPacksLedger,
 } from "./pack-installation.js";
 import { packsRootDir } from "./packs.js";
+import type { ReportNote } from "./report-notes.js";
 import type { TemplateHistory } from "./template-history.js";
 import { buildTheirsTree } from "./theirs-tree.js";
 import { buildTokens } from "./tokens.js";
@@ -30,13 +31,13 @@ import { classifyProject } from "./update-classify.js";
 import {
   assertUpdatableOrigin,
   assertUpdateTarget,
-  escapeInline,
   fetchedBaseFor,
   formatUpdateCounts,
   installedCoreDir,
   isUpdateAvailable,
   ledgerPackVersions,
   messageOf,
+  notesBlock,
   requireTemplateHistory,
   updateOrigin,
 } from "./update-common.js";
@@ -123,7 +124,7 @@ interface PreviewDeps {
  */
 interface UpdatePreview {
   readonly line: string | undefined;
-  readonly notes: readonly string[];
+  readonly notes: readonly ReportNote[];
   readonly skipped: number;
   readonly available: boolean | undefined;
 }
@@ -153,7 +154,7 @@ function updatePreview(
   },
   deps: PreviewDeps,
 ): UpdatePreview {
-  const notes: string[] = [];
+  const notes: ReportNote[] = [];
   let skipped = 0;
   const loaded = loadMigrations(deps.migrationsPath);
   if ("note" in loaded) {
@@ -244,10 +245,11 @@ interface CheckUpdateReport {
  * update would do to this project's files: update cleanly, need a merge,
  * conflict, need review, new, removed, renamed; omitted when all are zero;
  * the temporary theirs tree it is computed from is always removed), any
- * `note:` lines (migrations or packs the preview could not use,
+ * a `Notes` block (migrations or packs the preview could not use,
  * a tie in inference, the project inspection's notes, a ledger pack that
  * could not be compared, a pack whose files show it installed -- or could
- * not be classified -- without a ledger entry), and finally
+ * not be classified -- without a ledger entry; repeated notes of one kind
+ * grouped into one counted entry, see `formatNotes`), and finally
  * `update available`, `up to date (N comparison(s) skipped -- see notes)`
  * when any comparison was skipped,
  * `up to date (base X (<source>), CLI Y): N file(s) changed upstream, but your project already matches or keeps them`
@@ -357,15 +359,27 @@ function buildReport(
       ({ name, status }) =>
         status.source === "detected" && !ledger.names.includes(name),
     )
-    .flatMap(({ name, status }) => {
+    .flatMap(({ name, status }): ReportNote[] => {
       switch (status.status) {
         case "installed":
-        case "partial":
+        case "partial": {
+          const label = PACK_STATUS_LABELS[status.status];
           return [
-            `pack "${name}" looks ${PACK_STATUS_LABELS[status.status]}, but ${LEDGER_PATH} does not list it -- not compared`,
+            {
+              kind: "pack-not-ledgered",
+              subject: `${name} (${label})`,
+              text: `pack "${name}" looks ${label}, but ${LEDGER_PATH} does not list it -- not compared`,
+            },
           ];
+        }
         case "undetermined":
-          return [`pack "${name}" could not be classified -- not compared`];
+          return [
+            {
+              kind: "pack-unclassified",
+              subject: name,
+              text: `pack "${name}" could not be classified -- not compared`,
+            },
+          ];
         case "not-installed":
         case "outdated":
           return [];
@@ -437,15 +451,19 @@ function buildReport(
         settings.preview,
       );
   if (preview.line !== undefined) lines.push(preview.line);
-  const notes = new Set([
-    ...base.notes,
-    ...inspection.undetermined,
-    ...ledger.undetermined,
-    ...diff.notes,
-    ...unledgered,
-    ...preview.notes,
-  ]);
-  for (const note of notes) lines.push(`note: ${escapeInline(note)}`);
+  lines.push(
+    ...notesBlock(
+      [
+        ...base.notes,
+        ...inspection.undetermined,
+        ...ledger.undetermined,
+        ...diff.notes,
+        ...unledgered,
+        ...preview.notes,
+      ],
+      { fetchBase: settings.fetchBase === true, baseVersion: base.version },
+    ),
+  );
 
   const skipped = diff.notes.length + unledgered.length + preview.skipped;
   // The preview, when it ran, decides as --update would; otherwise any
