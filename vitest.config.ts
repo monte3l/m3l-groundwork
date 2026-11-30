@@ -6,6 +6,19 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     pool: "forks",
+    // One readable block per run in the GitHub Actions job summary, in place
+    // of Vitest's own totals-only one. Listing `reporters` turns the automatic
+    // `github-actions` reporter off, so it is listed again with its summary
+    // off to keep the pull request annotations. tools/ci/vitest-summary.mjs is
+    // a verbatim org starter (monte3l/.github, blueprint "Test reports") that
+    // the template sync keeps current; templates/core carries a twin of it.
+    // Local runs are unaffected: it writes nothing without
+    // GITHUB_STEP_SUMMARY.
+    reporters: [
+      "default",
+      ["github-actions", { jobSummary: { enabled: false } }],
+      ["./tools/ci/vitest-summary.mjs", { label: "unit + coverage" }],
+    ],
     // Several unit tests spawn real child processes (git worktrees, a stub
     // pnpm, hook scripts), each well under a second on an idle machine. But
     // the pre-push hook runs every verify group in parallel, so the coverage

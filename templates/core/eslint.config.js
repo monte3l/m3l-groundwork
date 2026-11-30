@@ -121,7 +121,9 @@ export default defineConfig(
     ...configs.disableTypeChecked,
   },
   {
-    files: ["bin/**/*.mjs", ".claude/hooks/**/*.mjs"],
+    // tools/ci/ holds the org's verbatim starters (the Vitest summary
+    // reporter), which are Node scripts that must not be edited per project.
+    files: ["bin/**/*.mjs", ".claude/hooks/**/*.mjs", "tools/ci/**/*.mjs"],
     languageOptions: {
       globals: { ...globals.node },
     },

@@ -76,6 +76,9 @@ export const TYPESCRIPT_DOMAIN_GLOBS = [
   ".github/dependabot.yml",
   ".github/dependency-review-config.yml",
   "tools/release/**",
+  // The org's verbatim CI starters (the Vitest job-summary reporter): test
+  // tooling, the same domain as vitest.config.ts that lists it.
+  "tools/ci/**",
   ".changeset/**",
   ".gitleaks.toml",
   "REUSE.toml",

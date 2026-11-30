@@ -3,6 +3,18 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     pool: "forks",
+    // One readable block per run in the GitHub Actions job summary, in place
+    // of Vitest's own totals-only one. Listing `reporters` turns the automatic
+    // `github-actions` reporter off, so it is listed again with its summary
+    // off to keep the pull request annotations. tools/ci/vitest-summary.mjs is
+    // a verbatim org starter that the template sync keeps current: never edit
+    // it here. Local runs are unaffected: it writes nothing without
+    // GITHUB_STEP_SUMMARY.
+    reporters: [
+      "default",
+      ["github-actions", { jobSummary: { enabled: false } }],
+      ["./tools/ci/vitest-summary.mjs", { label: "tests" }],
+    ],
     include: ["**/tests/**/*.test.ts", "**/*.test.ts"],
     exclude: [
       "**/dist/**",
