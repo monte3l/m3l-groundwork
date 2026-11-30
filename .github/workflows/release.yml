@@ -17,6 +17,7 @@ name: Release
 #   3. publish   attests the tarball and its SBOM, attaches them to the draft,
 #                and stages the package on npm through trusted publishing
 #   4. finalize  shared: publishes the draft last, then tells m3l-plugins
+#   5. record-history  opens the `chore: record X template history` PR
 #
 # "Trusted publishing" is npm's passwordless publish mechanism: instead of a
 # long-lived npm token stored as a secret, `publish` proves its identity to npm
@@ -349,3 +350,116 @@ jobs:
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # Opens the `chore: record X template history` pull request that
+  # .claude/rules/releases.md used to leave to a person. Until it merges, the
+  # `template-history` gate fails the next release PR (`main` stays green: the
+  # gate exempts the version in package.json). It runs after `finalize`, so the release tag exists and the release is already public: a
+  # failure here leaves a red run, never a half-released version.
+  #
+  # The job holds `contents: read` and nothing else. The generator runs BEFORE
+  # the App token is minted, so no write credential exists while repository
+  # code runs, and there is no `pnpm install` (the generator imports only node
+  # builtins). The commit goes through the contents API, not `git push`: an
+  # installation token's API commits are signed by GitHub, which the ruleset
+  # requires, and a pushed commit would not be. The file is far larger
+  # than the ~128 KB limit on one argument, so the body travels on stdin.
+  record-history:
+    name: Record template history
+    needs: [prepare, finalize]
+    if: needs.prepare.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Full history and every tag: the generator hashes the templates at each
+      # `@monte3l/groundwork@x.y.z` tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Regenerate the template history
+        run: node bin/build-template-history.mjs
+      # The generator drops a tag it does not recognise and still exits 0, so a
+      # renamed tag would leave the file unchanged and look "already recorded".
+      # Insist the new version is in the regenerated file before trusting a
+      # clean diff.
+      - name: Skip when this release is already recorded
+        id: diff
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          : "${VERSION:?prepare.outputs.version is empty}"
+          if ! jq -e --arg v "$VERSION" '.versions | has($v)' packages/cli/data/template-history.json >/dev/null; then
+            echo "::error title=Version not recorded::the regenerated history has no ${VERSION}; is its tag present and named @monte3l/groundwork@${VERSION}?"
+            exit 1
+          fi
+          if git diff --quiet -- packages/cli/data/template-history.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Nothing to record::the template history already covers ${VERSION}"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Mint the App token
+        if: steps.diff.outputs.changed == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the record pull request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          : "${VERSION:?prepare.outputs.version is empty}"
+          file=packages/cli/data/template-history.json
+          branch="chore/record-${VERSION}-template-history"
+
+          # A re-run, or a person who got there first, is not a failure. An
+          # open or merged pull request means the recording is handled; one
+          # closed unmerged does not, so it must not be mistaken for done.
+          live="$(gh pr list --repo "$REPO" --head "$branch" --state all --json state \
+            --jq '[.[] | select(.state == "OPEN" or .state == "MERGED")] | length')"
+          if [ "$live" != "0" ]; then
+            echo "::notice title=Already recorded::an open or merged pull request for $branch already exists"
+            exit 0
+          fi
+
+          # Cut the branch from main's current head, not the release commit: the
+          # ruleset needs the branch up to date, and main may have moved during
+          # a long, approval-gated release run. The file depends only on the
+          # tags, so the base commit does not change its content.
+          if ! gh api "repos/$REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
+            base_sha="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
+            gh api -X POST "repos/$REPO/git/refs" \
+              -f ref="refs/heads/$branch" -f sha="$base_sha" >/dev/null
+          fi
+
+          # The DCO check wants a sign-off from the commit's author, which for
+          # an App token is its bot account.
+          bot_id="$(gh api "users/${APP_SLUG}[bot]" --jq .id)"
+          message="$(printf 'chore: record %s template history\n\nSigned-off-by: %s[bot] <%s+%s[bot]@users.noreply.github.com>' \
+            "$VERSION" "$APP_SLUG" "$bot_id" "$APP_SLUG")"
+          blob="$(gh api "repos/$REPO/contents/$file?ref=$branch" --jq .sha)"
+          base64 -w0 "$file" \
+            | jq -Rn --arg message "$message" --arg branch "$branch" --arg sha "$blob" \
+                '{message: $message, branch: $branch, sha: $sha, content: input}' \
+            | gh api -X PUT "repos/$REPO/contents/$file" --input - >/dev/null
+
+          gh pr create --repo "$REPO" --base main --head "$branch" \
+            --title "chore: record ${VERSION} template history" \
+            --body "Records the ${VERSION} template hashes that \`bin/build-template-history.mjs\` generates from the release tags. Opened by \`release.yml\` after the release; until it merges the \`template-history\` gate fails the next release PR."
