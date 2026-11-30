@@ -38,7 +38,7 @@ Read this project's rendered docs site at
 
 ## Quickstart
 
-Install [Node 24+](https://nodejs.org/), [pnpm](https://pnpm.io/installation)
+Install [Node 22+](https://nodejs.org/), [pnpm](https://pnpm.io/installation)
 and [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) first
 (see ["Requirements"](#requirements) below for exact versions). Nothing is
 installed globally: `npx` and `pnpm dlx` fetch the CLI, run it once and leave
@@ -267,7 +267,8 @@ to any non-empty value to also print its stack trace.
 
 ## Requirements
 
-- **Node 24+**. `.node-version` is the authority.
+- **Node 22+**. `.node-version` is the authority (26, the Active LTS); CI also
+  runs Node 24 and 22.
 - **pnpm**. Fresh mode ends with a `pnpm install` in the new project (skip it
   with `--skip-install`), and this repo pins 12.24.0 through `packageManager`.
 - **git**.

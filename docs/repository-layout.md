@@ -45,7 +45,7 @@ packages/plugin/        Phase B: the /customize skill
                          "Known gaps".
 
 .github/                THIS repo's own CI (not the baseline's): ci.yml (five
-                         verify lanes + e2e + e2e-macos + node-current + node-previous-lts
+                         verify lanes + e2e + e2e-macos + node-current + node-previous-lts + node-lts-2
                          + the `verify` aggregator; the four heavy jobs skip their work on a
                          documentation-only PR, see .claude/rules/ci.md),
                          labeler.yml (area labels from .github/labeler.yml),
