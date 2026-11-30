@@ -21,7 +21,9 @@ import {
   listPackNames,
   loadPack,
   observeWiring,
+  packManifestSha256,
   packsRootDir,
+  serializePackManifest,
 } from "../src/packs.js";
 import type { PackManifest } from "../src/packs.js";
 import { stagePacks } from "../src/pack-stage.js";
@@ -45,6 +47,7 @@ function writeManifest(
       schemaVersion: 1,
       name,
       description: "a test pack",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       requires: undefined,
@@ -145,6 +148,93 @@ describe("listPackNames / loadPack", () => {
     expect(pack.filesDir).toBe(join(packsRoot, "demo", "files"));
   });
 
+  it("loads the summary", () => {
+    writeManifest(packsRoot, "demo", { summary: "Does the demo thing" });
+    expect(loadPack("demo", packsRoot).manifest.summary).toBe(
+      "Does the demo thing",
+    );
+  });
+
+  it("accepts a summary of exactly 60 characters", () => {
+    writeManifest(packsRoot, "demo", { summary: "x".repeat(60) });
+    expect(loadPack("demo", packsRoot).manifest.summary).toHaveLength(60);
+  });
+
+  describe("summary validation", () => {
+    function writeWithSummary(summary: unknown, omit = false): void {
+      const base: Record<string, unknown> = {
+        schemaVersion: 1,
+        name: "demo",
+        description: "a test pack",
+        modes: ["fresh", "adopt"],
+        budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
+        wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
+      };
+      if (!omit) base["summary"] = summary;
+      writeRawManifest(packsRoot, "demo", base);
+    }
+
+    it("throws naming the pack and the summary rule when the summary is missing", () => {
+      writeWithSummary(undefined, true);
+      expect(() => loadPack("demo", packsRoot)).toThrow(/pack "demo"/);
+      expect(() => loadPack("demo", packsRoot)).toThrow(/summary/);
+    });
+
+    it.each([
+      ["a number", 42],
+      ["null", null],
+      ["an array", ["x"]],
+      ["an empty string", ""],
+      ["only spaces", "   "],
+      ["only a tab and a space", " \t "],
+      ["a line feed inside", "two\nlines"],
+      ["a carriage return inside", "two\rlines"],
+      ["a trailing line feed", "one line\n"],
+      ["61 characters", "x".repeat(61)],
+      ["a tab inside", "two\tcols"],
+      ["U+2028 inside", "two\u2028lines"],
+      ["U+2029 inside", "two\u2029lines"],
+      ["a bell character", "ring\u0007bell"],
+      ["an escape character", "esc\u001bseq"],
+    ])(
+      "throws naming the pack and the summary rule for %s",
+      (_label, value) => {
+        writeWithSummary(value);
+        expect(() => loadPack("demo", packsRoot)).toThrow(/pack "demo"/);
+        expect(() => loadPack("demo", packsRoot)).toThrow(/summary/);
+      },
+    );
+  });
+
+  describe("summary diagnostics", () => {
+    const write = (summary: string): void => {
+      writeRawManifest(packsRoot, "demo", {
+        schemaVersion: 1,
+        name: "demo",
+        description: "a test pack",
+        summary,
+        modes: ["fresh", "adopt"],
+        budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
+        wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
+      });
+    };
+
+    it("names the length of a too-long summary", () => {
+      write("x".repeat(61));
+      expect(() => loadPack("demo", packsRoot)).toThrow(/61/);
+    });
+
+    it.each(["two\tcols", "two\u2028lines", "ring\u0007bell", "a\nb"])(
+      "includes the JSON-quoted offending value %j",
+      (value) => {
+        write(value);
+        expect(() => loadPack("demo", packsRoot)).toThrow(
+          JSON.stringify(value),
+        );
+      },
+    );
+  });
+
   it("throws naming the available packs when the pack is unknown", () => {
     writeManifest(packsRoot, "known");
     expect(() => loadPack("nope", packsRoot)).toThrow(/unknown pack "nope"/);
@@ -209,6 +299,7 @@ describe("listPackNames / loadPack", () => {
         schemaVersion: 1,
         name: "budget-missing-key",
         description: "a test pack with an incomplete budget",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 1, skills: 0, hooks: 0, workflows: 0 },
         wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
@@ -238,6 +329,7 @@ describe("listPackNames / loadPack", () => {
           schemaVersion: 1,
           name: dirName,
           description: "a test pack with an invalid budget field",
+          summary: "a test pack",
           modes: ["fresh", "adopt"],
           budget,
           wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
@@ -259,6 +351,7 @@ describe("listPackNames / loadPack", () => {
         schemaVersion: 1,
         name: "no-modes",
         description: "a test pack with no modes key",
+        summary: "a test pack",
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
       }),
@@ -302,6 +395,7 @@ describe("loadPack setupSteps validation", () => {
       schemaVersion: 1,
       name: "bad-steps",
       description: "a test pack",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
@@ -380,6 +474,7 @@ describe("loadPack hardened validation", () => {
         schemaVersion: 1,
         name: "settings-not-object",
         description: "a test pack",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: { settings: "nope", packageScripts: {}, verifySteps: [] },
@@ -399,6 +494,7 @@ describe("loadPack hardened validation", () => {
         schemaVersion: 1,
         name: "scripts-not-object",
         description: "a test pack",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: { settings: {}, packageScripts: ["nope"], verifySteps: [] },
@@ -418,6 +514,7 @@ describe("loadPack hardened validation", () => {
         schemaVersion: 1,
         name: "steps-not-array",
         description: "a test pack",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: { settings: {}, packageScripts: {}, verifySteps: {} },
@@ -437,6 +534,7 @@ describe("loadPack hardened validation", () => {
         schemaVersion: 1,
         name: "bad-group",
         description: "a test pack",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: {
@@ -511,6 +609,7 @@ describe("loadPack hardened validation -- missing wiring keys", () => {
         schemaVersion: 1,
         name: dirName,
         description: "a test pack with an incomplete wiring block",
+        summary: "a test pack",
         modes: ["fresh", "adopt"],
         budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
         wiring: wiringOverride,
@@ -536,6 +635,7 @@ describe("loadPack hardened validation -- malformed verifySteps entries", () => 
       schemaVersion: 1,
       name,
       description: "a test pack with a malformed verifySteps entry",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       wiring: {
@@ -693,6 +793,7 @@ describe("loadPack wiring-key prototype guard (#97)", () => {
       schemaVersion: 1,
       name: dirName,
       description: "a test pack with a prototype-sensitive wiring key",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       wiring: {
@@ -750,6 +851,7 @@ describe("loadPack wiring-key prototype guard (#97)", () => {
       schemaVersion: 1,
       name: "proto-value-not-key",
       description: "a test pack with a prototype-sensitive name in a VALUE",
+      summary: "a test pack",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       wiring: {
@@ -1058,6 +1160,7 @@ describe("observeWiring", () => {
       schemaVersion: 1,
       name: "demo",
       description: "demo",
+      summary: "demo",
       modes: ["fresh", "adopt"],
       budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
       requires: undefined,
@@ -2200,4 +2303,89 @@ describe("cross-pack and pack/templates-core path collisions", () => {
       expect(packUndetermined).toEqual([]);
     }
   });
+});
+
+describe("every shipped pack's summary", () => {
+  const names = listPackNames();
+
+  it("ships the eleven documented packs", () => {
+    expect(names).toEqual([
+      "claude-github",
+      "frontend",
+      "github",
+      "harness-extras",
+      "licensing",
+      "publishing",
+      "quality",
+      "service",
+      "statusline",
+      "supply-chain",
+      "worktrees",
+    ]);
+  });
+
+  it.each(names)(
+    "%s has a non-blank, single-line summary of at most 60 characters",
+    (name) => {
+      const { summary } = loadPack(name).manifest;
+      expect(typeof summary).toBe("string");
+      expect(summary.trim()).not.toBe("");
+      expect(summary).not.toMatch(/[\r\n]/);
+      expect(summary.length).toBeLessThanOrEqual(60);
+    },
+  );
+
+  it("gives every pack a different summary", () => {
+    const summaries = names.map((name) => loadPack(name).manifest.summary);
+    expect(new Set(summaries).size).toBe(names.length);
+  });
+});
+
+describe("summary is display-only: it never reaches the canonical manifest text or its hash", () => {
+  const base = (): PackManifest => ({
+    schemaVersion: 1,
+    name: "demo",
+    description: "a test pack",
+    summary: "first summary",
+    modes: ["fresh", "adopt"],
+    budget: { agents: 0, skills: 0, hooks: 0, workflows: 0, scripts: 0 },
+    requires: undefined,
+    wiring: { settings: {}, packageScripts: {}, verifySteps: [] },
+    adoptNotes: undefined,
+  });
+
+  it("serializePackManifest has no summary key", () => {
+    const text = serializePackManifest(base());
+    expect(text).toBeDefined();
+    expect(text).not.toContain("summary");
+    expect(
+      JSON.parse(text ?? "") as Record<string, unknown>,
+    ).not.toHaveProperty("summary");
+  });
+
+  it("serializePackManifest is otherwise unchanged: the same keys in the same order, 2-space JSON and a trailing newline", () => {
+    const { summary: _summary, ...withoutSummary } = base();
+    expect(serializePackManifest(base())).toBe(
+      `${JSON.stringify(withoutSummary, null, 2)}\n`,
+    );
+  });
+
+  it("packManifestSha256 is identical for two manifests that differ only in summary", () => {
+    expect(packManifestSha256({ ...base(), summary: "another summary" })).toBe(
+      packManifestSha256(base()),
+    );
+  });
+
+  it.each(listPackNames())(
+    "the shipped %s pack's hash and text ignore its summary",
+    (name) => {
+      const { manifest } = loadPack(name);
+      const edited = { ...manifest, summary: "a different summary" };
+      expect(packManifestSha256(edited)).toBe(packManifestSha256(manifest));
+      expect(serializePackManifest(edited)).toBe(
+        serializePackManifest(manifest),
+      );
+      expect(serializePackManifest(manifest)).not.toContain('"summary"');
+    },
+  );
 });

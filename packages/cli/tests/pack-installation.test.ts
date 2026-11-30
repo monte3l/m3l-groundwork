@@ -27,11 +27,17 @@ import { join } from "node:path";
 import { chmodIneffective } from "./chmod-ineffective.js";
 import { emitTemplate } from "../src/emit.js";
 import { templatesCoreDir } from "../src/main.js";
-import { installPack, listPackNames, loadPack } from "../src/packs.js";
+import {
+  installPack,
+  listPackNames,
+  loadPack,
+  packManifestSha256,
+} from "../src/packs.js";
 import {
   classifyPackInstallation,
   classifyProjectOrigin,
   collectPackInstallFacts,
+  comparableManifestHash,
   PACK_STATUS_LABELS,
   inspectPackInstallations,
   isPackOutdated,
@@ -1705,9 +1711,7 @@ describe("isPackOutdated", () => {
 describe("inspectPackInstallations: outdated ledger entries (real packs)", () => {
   const LEDGER = ".groundwork/installed-packs.json";
   const manifestHash = (name: string): string =>
-    createHash("sha256")
-      .update(JSON.stringify(loadPack(name).manifest, null, 2) + "\n")
-      .digest("hex");
+    packManifestSha256(loadPack(name).manifest);
   const ledgerOf = (entry: Record<string, unknown>): string =>
     JSON.stringify({ schemaVersion: 1, packs: [entry] });
 
@@ -1871,9 +1875,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
   const LEDGER = ".groundwork/installed-packs.json";
   const EMPTY: TemplateHistory = { schemaVersion: 1, versions: {}, blobs: {} };
   const manifestHash = (name: string): string =>
-    createHash("sha256")
-      .update(JSON.stringify(loadPack(name).manifest, null, 2) + "\n")
-      .digest("hex");
+    packManifestSha256(loadPack(name).manifest);
   const ledgerOf = (...entries: Record<string, unknown>[]): string =>
     JSON.stringify({ schemaVersion: 1, packs: entries });
   const sha = (text: string): string =>
@@ -2065,9 +2067,7 @@ describe("inspectPackInstallations: the real committed history", () => {
       const blob = history.blobs[recorded.manifest];
       if (blob === undefined) return false;
       const manifest = sha(`${JSON.stringify(JSON.parse(blob), null, 2)}\n`);
-      const current = sha(
-        `${JSON.stringify(loadPack(name).manifest, null, 2)}\n`,
-      );
+      const current = packManifestSha256(loadPack(name).manifest);
       if (manifest !== current) return false;
       const files = realPackFiles(name);
       return (
@@ -2132,5 +2132,134 @@ describe("unsafeLedgerNames", () => {
     expect(unsafeLedgerNames(root)).toEqual([]);
     write(root, LEDGER, '{"schemaVersion":1,"packs":[{"name":"quality"}]}');
     expect(unsafeLedgerNames(root)).toEqual([]);
+  });
+});
+
+describe("a manifest summary is display-only and never changes a recorded hash", () => {
+  const BLOB_KEY = "e".repeat(64);
+  const historyWith = (blob: string): TemplateHistory => ({
+    schemaVersion: 1,
+    versions: {
+      "1.4.0": {
+        core: {},
+        packs: { quality: { manifest: BLOB_KEY, files: {} } },
+      },
+    },
+    blobs: { [BLOB_KEY]: blob },
+  });
+  const recorded = {
+    schemaVersion: 1,
+    name: "quality",
+    description: "d",
+    modes: ["fresh"],
+  };
+
+  it("comparableManifestHash gives the same hash for a recorded blob with a summary key as without one", () => {
+    const without = comparableManifestHash(
+      historyWith(JSON.stringify(recorded)),
+      BLOB_KEY,
+    );
+    const withSummary = comparableManifestHash(
+      historyWith(JSON.stringify({ ...recorded, summary: "Quality gates" })),
+      BLOB_KEY,
+    );
+    expect(without.kind).toBe("hash");
+    expect(withSummary).toEqual(without);
+  });
+
+  it("comparableManifestHash ignores a summary key wherever it sits in the blob", () => {
+    const ordered = { schemaVersion: 1, name: "quality", description: "d" };
+    const plain = comparableManifestHash(
+      historyWith(JSON.stringify(ordered)),
+      BLOB_KEY,
+    );
+    const inMiddle = comparableManifestHash(
+      historyWith(
+        JSON.stringify({
+          schemaVersion: 1,
+          name: "quality",
+          summary: "s",
+          description: "d",
+        }),
+      ),
+      BLOB_KEY,
+    );
+    expect(plain.kind).toBe("hash");
+    expect(inMiddle).toEqual(plain);
+  });
+
+  it("isPackOutdated: an entry hashed from a manifest without a summary is not outdated against a current manifest that has one", () => {
+    const { manifest } = loadPack("quality");
+    const { summary: _summary, ...legacy } = manifest;
+    const legacyHash = packManifestSha256({ ...legacy, summary: "" });
+    const current = {
+      manifestSha256: packManifestSha256(manifest),
+      files: {},
+    };
+    const entry: LedgerEntry = {
+      name: "quality",
+      cliVersion: "1.4.0",
+      manifestSha256: legacyHash,
+    };
+    expect(manifest.summary).not.toBe("");
+    expect(isPackOutdated(entry, current, undefined, "1.5.0")).toBe(false);
+  });
+
+  it("isPackOutdated: a history blob recorded without a summary does not make a pack with one outdated", () => {
+    const { manifest } = loadPack("quality");
+    const { summary: _summary, ...legacy } = manifest;
+    const history = historyWith(JSON.stringify(legacy));
+    const current = {
+      manifestSha256: packManifestSha256(manifest),
+      files: {},
+    };
+    const entry: LedgerEntry = { name: "quality", cliVersion: "1.4.0" };
+    expect(isPackOutdated(entry, current, history, "1.5.0")).toBe(false);
+  });
+});
+
+describe("comparableManifestHash: valid JSON that is not an object", () => {
+  const KEY = "f".repeat(64);
+  const historyWith = (blob: string): TemplateHistory => ({
+    schemaVersion: 1,
+    versions: {
+      "1.4.0": { core: {}, packs: { quality: { manifest: KEY, files: {} } } },
+    },
+    blobs: { [KEY]: blob },
+  });
+
+  it.each(["null", "[]", '"x"', "42", "true"])(
+    "is unparsable for the blob %s, never a hash",
+    (blob) => {
+      const result = comparableManifestHash(historyWith(blob), KEY);
+      expect(result.kind).toBe("unparsable");
+      expect(result).toMatchObject({
+        reason: expect.stringMatching(/object/) as unknown,
+      });
+    },
+  );
+
+  it("is unparsable for invalid JSON", () => {
+    expect(comparableManifestHash(historyWith("{nope"), KEY).kind).toBe(
+      "unparsable",
+    );
+  });
+
+  it("still hashes a normal object", () => {
+    expect(
+      comparableManifestHash(historyWith('{"name":"quality"}'), KEY).kind,
+    ).toBe("hash");
+  });
+
+  it("isPackOutdated is false for a ledger entry without manifestSha256 and a null blob", () => {
+    const current = { manifestSha256: "1".repeat(64), files: {} };
+    expect(
+      isPackOutdated(
+        { name: "quality", cliVersion: "1.4.0" },
+        current,
+        historyWith("null"),
+        "1.5.0",
+      ),
+    ).toBe(false);
   });
 });

@@ -46,6 +46,13 @@ already enumerate groups rather than individual steps.
 `pack.json` fields:
 
 - `schemaVersion` — currently `1`.
+- `summary` — required: one line of at most 60 characters, non-blank and
+  without a line break (`loadPack` rejects anything else), that `--list-packs`
+  prints in its table. Display only, so it is deliberately left out of the
+  canonical manifest text staging writes and every manifest hash (the
+  `--add-pack` ledger's `manifestSha256`, the template history's comparison):
+  rewording a summary never makes an installed pack look outdated, and hashes
+  recorded before the field existed stay valid.
 - `modes` — `["fresh"]` and/or `["fresh", "adopt"]`. By convention,
   "adopt-capable" means an artifact has no dependency on the baseline's exact
   file layout (an agent, most hooks), so it is safe to install into an

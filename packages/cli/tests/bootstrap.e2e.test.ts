@@ -157,11 +157,10 @@ describe("bootstrap end-to-end", () => {
       );
       for (const name of ["quality", "statusline"]) {
         const line =
-          listing
-            .split("\n")
-            .find((l) => l.trimStart().startsWith(`${name} (`)) ?? "";
-        expect(line, name).toContain("[installed]");
-        expect(line, name).toContain("(ledger)");
+          listing.split("\n").find((l) => l.startsWith(`${name} `)) ?? "";
+        expect(line, name).toMatch(new RegExp(`^${name} +installed +\\S`));
+        expect(line, name).not.toContain("[installed]");
+        expect(line, name).not.toContain("ledger");
       }
     } finally {
       rmSync(targetDir, { recursive: true, force: true });

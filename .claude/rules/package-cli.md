@@ -99,8 +99,12 @@ paths:
   through `files` (`data`) and is located by `templateHistoryPath()` in
   `assets.ts`, the same way as `templates/`, so `pack.e2e.test.ts` proves it
   from the tarball. A pack's recorded manifest hash is compared in canonical
-  form (`JSON.stringify(parsed, null, 2)` plus a newline), because the ledger
-  hashes the bytes staging writes, not the raw `pack.json`.
+  form (the display-only `summary` key dropped first, then
+  `JSON.stringify(parsed, null, 2)` plus a newline), because the ledger
+  hashes the bytes staging writes, not the raw `pack.json`. That form has one
+  owner, `canonicalManifestText` in `packs.ts`, which the ledger hash, staging
+  and the history-blob comparison all go through, so a future change to
+  either side goes through it.
 - **npm-family tooling strips `.gitignore`, `.npmrc`, `.npmignore` and
   `package-lock.json` (at any depth) from a tarball whatever `files` says**
   (measured: `pnpm pack` keeps `.gitignore` but drops `.npmrc`; `npm pack`

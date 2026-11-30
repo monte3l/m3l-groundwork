@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "publishing",
   "description": "A release pipeline for a project that ships an npm package. Release half: release.yml (changesets version-PR / staged, provenance-attested npm publish via trusted publishing OIDC, including a direct check-publish-version.mjs call right before packing), .changeset/config.json + README.md, the pnpm-to-staged-publish shim (libnpmpublish, not the npm CLI), and one build-group gate (check-dts-deps.mjs). The SPDX license-header gate is the separate `licensing` pack, and secret scanning and Scorecard are the separate `supply-chain` pack. Not adopt-capable: the release flow assumes decisions (registry access, npm trusted-publisher setup, a GitHub App for the version PR) too project-specific to install blind -- see adoptNotes.",
+  "summary": "npm release pipeline with provenance and staged publish",
   "modes": ["fresh"],
   "budget": {
     "agents": 0,

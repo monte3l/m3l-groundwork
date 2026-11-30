@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "name": "licensing",
   "description": "An SPDX/REUSE license-header gate for a new project: check-license-headers.mjs (a lint-group verify step that fails on any git-tracked file with neither an SPDX header nor a REUSE.toml annotation, and inserts missing headers with --fix) and a REUSE.toml template. Fresh mode only, because the one-time backfill fails an established project's pnpm verify until it has touched every file. Split from `publishing` so a project can take the header gate without the npm release pipeline, and the other way round.",
+  "summary": "SPDX/REUSE license-header gate",
   "modes": ["fresh"],
   "budget": {
     "agents": 0,

@@ -86,14 +86,10 @@ import {
   buildTokens,
   isNpmPackageName,
 } from "./tokens.js";
-import {
-  PACK_STATUS_LABELS,
-  inspectPackInstallations,
-} from "./pack-installation.js";
+import { inspectPackInstallations } from "./pack-installation.js";
 import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
 import type { ModeDetection } from "./mode.js";
 import { gradeToolchain } from "./toolchain/grade.js";
-import { escapeControls } from "./format-error.js";
 import { paint } from "./term.js";
 import {
   assertAdoptPlannedScope,
@@ -103,6 +99,8 @@ import { CliUsageError, USAGE } from "./usage.js";
 import { runAddPack } from "./add-pack.js";
 import { runCheckUpdate } from "./check-update.js";
 import { runUpdate } from "./update.js";
+import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
+import { outputWidth } from "./text-layout.js";
 
 export { assertAdoptWriteScope } from "./write-scope.js";
 export { CliUsageError } from "./usage.js";
@@ -1141,25 +1139,15 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
 }
 
 /**
- * {@link escapeControls}, then every line break it normalised to `\n` is
- * rendered as the literal text `\n`, so a project-controlled value always
- * prints on the one line it was given and cannot forge a line of its own.
- */
-function escapeInline(text: string): string {
-  return escapeControls(text).replaceAll("\n", "\\n");
-}
-
-/**
- * `--list-packs <dir>`: the project's origin, then one status line per pack,
- * then any undetermined note. Read-only; a missing or non-directory target is
- * a usage error naming the path, and so is one that cannot be checked at all,
+ * `--list-packs <dir>`: prints {@link formatPackStatus}'s lines -- the
+ * project's origin, a table of every pack's status and summary (with detail
+ * lines under a partial or outdated pack), how to add a pack when one is not
+ * installed, then any undetermined note -- laid out to the terminal's width
+ * ({@link outputWidth}). Read-only; a missing or non-directory target is a
+ * usage error naming the path, and so is one that cannot be checked at all,
  * naming the path and the errno with the original failure as `cause`.
- *
- * The origin evidence and every note can carry project-controlled text (the
- * name of a `.groundwork/` entry), so each is printed through
- * `escapeInline`: no control character reaches the terminal raw, and none
- * can break the line it sits on. Pack names, modes and descriptions come
- * from this package's own templates and print as they are.
+ * Project-controlled text (origin evidence, notes, the directory) is escaped
+ * by `formatPackStatus`.
  */
 function listPackStatus(targetDir: string): void {
   let isDirectory = false;
@@ -1181,29 +1169,8 @@ function listPackStatus(targetDir: string): void {
   }
   const report = inspectPackInstallations(targetDir);
   console.log(
-    `project: ${report.origin.kind} (${report.origin.evidence.map(escapeInline).join("; ")})`,
+    formatPackStatus(report, targetDir, outputWidth(process.stdout)).join("\n"),
   );
-  for (const {
-    name,
-    modes,
-    description,
-    status,
-    ledgerVersion,
-  } of report.packs) {
-    // An outdated pack names the CLI version its ledger entry records.
-    const ledger =
-      status.source !== "ledger"
-        ? ""
-        : ledgerVersion === undefined
-          ? " (ledger)"
-          : ` (ledger ${ledgerVersion})`;
-    console.log(
-      `${name} (modes: ${modes.join(", ")}) [${PACK_STATUS_LABELS[status.status]}]${ledger} -- ${description}`,
-    );
-  }
-  for (const note of report.undetermined) {
-    console.log(`note: ${escapeInline(note)}`);
-  }
 }
 
 /**
@@ -1214,7 +1181,10 @@ function listPackStatus(targetDir: string): void {
  * (a runtime error, exit 1, raised before anything is written) is
  * unit-testable on any OS; it defaults to `process.platform`. Adopt mode,
  * `--add-pack`, `--check-update`, `--update` and `--help`/`--version`/`--list-packs`
- * run on every platform.
+ * run on every platform. Bare `--list-packs` prints a table of every pack's
+ * modes and one-line summary ({@link formatPackCatalog}), and with a
+ * directory a table of their status in that project
+ * ({@link formatPackStatus}), both wrapped to the terminal's width; neither sets an exit code.
  */
 export function main(
   argv: string[],
@@ -1239,12 +1209,10 @@ export function main(
     if (names.length === 0) {
       console.log("no packs available");
     } else {
-      for (const name of names) {
-        const pack = loadPack(name);
-        console.log(
-          `${name} (modes: ${pack.manifest.modes.join(", ")}) -- ${pack.manifest.description}`,
-        );
-      }
+      const packs = names.map((name) => loadPack(name).manifest);
+      console.log(
+        formatPackCatalog(packs, outputWidth(process.stdout)).join("\n"),
+      );
     }
     return undefined;
   }

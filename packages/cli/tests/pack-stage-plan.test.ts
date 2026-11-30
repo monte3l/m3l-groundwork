@@ -68,6 +68,7 @@ function makeManifest(
     schemaVersion: 1,
     name,
     description: `the ${name} test pack`,
+    summary: "a test pack",
     modes: ["fresh", "adopt"],
     budget: EMPTY_BUDGET,
     requires: undefined,
