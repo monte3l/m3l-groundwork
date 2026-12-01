@@ -1168,8 +1168,9 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
 /**
  * `--list-packs <dir>`: prints {@link formatPackStatus}'s lines -- the
  * project's origin, a table of every pack's status and summary (with detail
- * lines under a partial or outdated pack), how to add a pack when one is not
- * installed, then any undetermined note -- laid out to the terminal's width
+ * lines under a partial, outdated or damaged pack), how to add a pack when
+ * one is not installed (`Add one:`) and how to restage the first damaged one
+ * (`Repair:`), then any undetermined note -- laid out to the terminal's width
  * ({@link outputWidth}). Read-only; a missing or non-directory target is a
  * usage error naming the path, and so is one that cannot be checked at all,
  * naming the path and the errno with the original failure as `cause`.

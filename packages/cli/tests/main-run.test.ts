@@ -33,6 +33,7 @@ import {
   loadPack,
   packManifestSha256,
 } from "../src/packs.js";
+import { resolveCliVersion } from "../src/inventory.js";
 import type { Inventory } from "../src/inventory.js";
 import type * as InventoryModule from "../src/inventory.js";
 import type * as ReportModule from "../src/report.js";
@@ -1440,6 +1441,7 @@ describe("main", () => {
     const STATUS_ORDER = [
       "installed",
       "outdated",
+      "damaged",
       "partial",
       "undetermined",
       "not installed",
@@ -1703,7 +1705,7 @@ describe("main", () => {
       });
 
       it("marks a ledger-listed pack installed", () => {
-        const dir = bootstrapProject([]);
+        const dir = bootstrapProject(["statusline"]);
         writeLedger(dir, [{ name: "statusline" }]);
         const rows = parseTable(listLines(["--list-packs", dir]));
         expect(rowOf(rows, "statusline").status).toBe("installed");
@@ -1883,6 +1885,163 @@ describe("main", () => {
       });
     });
 
+    describe("damaged packs", () => {
+      const LICENSING_FILE = "bin/check-license-headers.mjs";
+
+      /** A project whose ledger lists `names`, with `licensing`'s script deleted. */
+      function damagedProject(names: string[] = ["licensing"]): string {
+        const dir = bootstrapProject(["licensing", "statusline"]);
+        writeLedger(
+          dir,
+          names.map((name) => ({ name, cliVersion: resolveCliVersion() })),
+        );
+        rmSync(join(dir, LICENSING_FILE));
+        return dir;
+      }
+
+      it("labels a ledger pack with a deleted file damaged and lists the file under it", () => {
+        const dir = damagedProject();
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "licensing",
+        );
+        expect(row.status).toBe("damaged");
+        expect(row.details).toEqual([`  missing: ${LICENSING_FILE}`]);
+      });
+
+      it("lists a changed file after the missing line, like a partial pack", () => {
+        const dir = damagedProject();
+        writeFileSync(join(dir, "REUSE.toml"), "# edited\n");
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "licensing",
+        );
+        expect(row.status).toBe("damaged");
+        expect(row.details).toEqual([
+          `  missing: ${LICENSING_FILE}`,
+          "  changed: REUSE.toml",
+        ]);
+      });
+
+      it("keeps a ledger pack with only a changed file installed, with no detail lines", () => {
+        const dir = bootstrapProject(["licensing"]);
+        writeLedger(dir, [{ name: "licensing" }]);
+        writeFileSync(join(dir, "REUSE.toml"), "# edited\n");
+        const lines = listLines(["--list-packs", dir]);
+        const row = rowOf(parseTable(lines), "licensing");
+        expect(row.status).toBe("installed");
+        expect(row.details).toEqual([]);
+        expect(lines.some((l) => l.startsWith("Repair:"))).toBe(false);
+      });
+
+      it("lists at most five missing paths, then (+N more)", () => {
+        const dir = bootstrapProject(["statusline"]);
+        writeLedger(dir, [
+          { name: "statusline", cliVersion: resolveCliVersion() },
+        ]);
+        const removed = [
+          ".claude/hooks/statusline-layout.mjs",
+          ".claude/hooks/statusline.mjs",
+          ".claude/skills/subagent-rows/hooks/row-format.mjs",
+          ".claude/skills/subagent-rows/hooks/hooks.json",
+          ".claude/skills/subagent-rows/hooks/register.mjs",
+          ".claude/skills/subagent-rows/.claude-plugin/plugin.json",
+        ];
+        for (const rel of removed) rmSync(join(dir, rel));
+        const row = rowOf(
+          parseTable(listLines(["--list-packs", dir])),
+          "statusline",
+        );
+        expect(row.status).toBe("damaged");
+        const capped = /^ {2}missing: (.+) \(\+1 more\)$/.exec(
+          row.details[0] ?? "",
+        );
+        expect(capped).not.toBeNull();
+        expect(capped?.[1]?.split(", ")).toHaveLength(5);
+      });
+
+      it("sorts damaged after outdated and before partial (then not installed)", () => {
+        // damaged: licensing; outdated: statusline; partial: publishing (no ledger, file deleted)
+        const dir = bootstrapProject(["licensing", "statusline", "publishing"]);
+        writeLedger(dir, [
+          { name: "licensing", cliVersion: resolveCliVersion() },
+          { name: "statusline", ...STALE },
+        ]);
+        rmSync(join(dir, LICENSING_FILE));
+        rmSync(join(dir, "bin", "check-publish-version.mjs"));
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rowOf(rows, "licensing").status).toBe("damaged");
+        expect(rowOf(rows, "statusline").status).toBe("outdated");
+        expect(rowOf(rows, "publishing").status).toBe("partial");
+        const order = rows.map((r) => r.status);
+        expect(order.indexOf("outdated")).toBeLessThan(
+          order.indexOf("damaged"),
+        );
+        expect(order.indexOf("damaged")).toBeLessThan(order.indexOf("partial"));
+        expectSortedByStatusThenName(rows);
+      });
+
+      it("prints a Repair hint naming the damaged pack, after the table", () => {
+        const dir = damagedProject();
+        const lines = listLines(["--list-packs", dir]);
+        const repair = lines.filter((l) => l.startsWith("Repair:"));
+        expect(repair).toEqual([
+          `Repair:  npx @monte3l/groundwork ${dir} --add-pack licensing --reinstall`,
+        ]);
+        expect(lines.indexOf(repair[0] ?? "")).toBeGreaterThan(
+          lines.findIndex((l) => l.startsWith("licensing ")),
+        );
+      });
+
+      it("names only the first damaged pack in table order when several are damaged", () => {
+        const dir = damagedProject(["licensing", "statusline"]);
+        rmSync(join(dir, ".claude", "hooks", "statusline.mjs"));
+        const rows = parseTable(listLines(["--list-packs", dir]));
+        expect(rowOf(rows, "licensing").status).toBe("damaged");
+        expect(rowOf(rows, "statusline").status).toBe("damaged");
+        const repair = listLines(["--list-packs", dir]).filter((l) =>
+          l.startsWith("Repair:"),
+        );
+        expect(repair).toEqual([
+          `Repair:  npx @monte3l/groundwork ${dir} --add-pack licensing --reinstall`,
+        ]);
+      });
+
+      it("prints no Repair hint when nothing is damaged", () => {
+        const dir = bootstrapProject(["licensing"]);
+        writeLedger(dir, [
+          { name: "licensing", cliVersion: resolveCliVersion() },
+        ]);
+        expect(
+          listLines(["--list-packs", dir]).some((l) => l.startsWith("Repair:")),
+        ).toBe(false);
+      });
+
+      it("keeps the Add one: hint too when a pack is also not installed", () => {
+        const dir = damagedProject();
+        const lines = listLines(["--list-packs", dir]);
+        expect(lines.some((l) => l.startsWith("Add one:"))).toBe(true);
+        expect(lines.some((l) => l.startsWith("Repair:"))).toBe(true);
+      });
+
+      it("keeps harness-extras installed, with no Repair line, when the ledger records guard-readonly-bash.mjs as dropped", () => {
+        const dir = bootstrapProject(["harness-extras"]);
+        const guard = ".claude/hooks/guard-readonly-bash.mjs";
+        rmSync(join(dir, guard));
+        writeLedger(dir, [
+          {
+            name: "harness-extras",
+            dropped: [{ path: guard, reason: "the project keeps no agents" }],
+          },
+        ]);
+        const lines = listLines(["--list-packs", dir]);
+        expect(rowOf(parseTable(lines), "harness-extras").status).toBe(
+          "installed",
+        );
+        expect(lines.some((l) => l.startsWith("Repair:"))).toBe(false);
+      });
+    });
+
     describe("the Add one: hint", () => {
       it("follows a blank line, names the directory as typed, and comes after the table", () => {
         const dir = bootstrapProject(["licensing"]);
@@ -1896,7 +2055,7 @@ describe("main", () => {
       });
 
       it("is omitted when no pack is not installed", () => {
-        const dir = bootstrapProject([]);
+        const dir = bootstrapProject(listPackNames());
         writeLedger(
           dir,
           listPackNames().map((name) => ({ name })),
