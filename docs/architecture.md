@@ -150,8 +150,10 @@ date.
   (O equals B), `merge`, `conflict`, `add`, `delete` or `review`. Rows are checked
   in a fixed order and each carries a default (`apply`, `skip` or `ask`); `review`
   never defaults to `apply`. The base comes from the lock's snapshot under
-  `.groundwork/base/` when its hash matches, else the lock's hash alone, else the
-  template history at the base version. `merge-json3.ts` merges JSON three ways
+  `.groundwork/base/` when its hash matches, else the template history's copy
+  when its text, tokens applied, hashes to the lock's hash (a deleted snapshot
+  costs nothing then), else the lock's hash alone; with no lock, the template
+  history at the base version. `merge-json3.ts` merges JSON three ways
   per nested key (arrays are whole values, a prototype-sensitive key is refused,
   comments make a file unmergeable, so it needs a human), so one dependency bump
   does not conflict with the rest of `devDependencies`. `migrations.ts` loads
@@ -271,7 +273,7 @@ each pack was wired. It gains `via: "fresh"` and `"update"`, an optional
 `wiring.removed`, and fresh `--pack` now writes entries.
 
 **Where the base comes from**, first hit wins: the snapshot that matches the
-lock, the lock's hash with text from history, the template history at the
+lock, the history's text that hashes to the lock's hash (found through the per-path history index, tokens applied; no network), the template history at the
 recorded version, the version in the inventory or ledger, the history version
 whose hashes match the project's files, then `--fetch-base`, which rebuilds the
 exact base from the published tarball. The history
