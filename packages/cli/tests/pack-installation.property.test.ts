@@ -150,7 +150,7 @@ describe("classifyPackInstallation (property)", () => {
     );
   });
 
-  it("always reports installed from the ledger when the ledger lists the pack", () => {
+  it("reports a ledger-listed pack as damaged exactly when a file is absent, otherwise installed, always from the ledger", () => {
     fc.assert(
       fc.property(
         factsArb,
@@ -163,7 +163,9 @@ describe("classifyPackInstallation (property)", () => {
             "p",
             notes,
           );
-          expect(result.status).toBe("installed");
+          expect(result.status).toBe(
+            facts.files.absent.length > 0 ? "damaged" : "installed",
+          );
           expect(result.source).toBe("ledger");
         },
       ),

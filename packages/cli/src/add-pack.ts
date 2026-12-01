@@ -209,6 +209,16 @@ interface AddPackPlan {
   readonly undetermined: readonly string[];
 }
 
+/** The most missing paths a damaged-pack refusal names before `+N more`. */
+const MAX_MISSING_PATHS = 3;
+
+/** `a, b, c` for up to {@link MAX_MISSING_PATHS} paths, then `, +N more`. */
+function listMissing(paths: readonly string[]): string {
+  const shown = paths.slice(0, MAX_MISSING_PATHS).join(", ");
+  const more = paths.length - MAX_MISSING_PATHS;
+  return more > 0 ? `${shown}, +${String(more)} more` : shown;
+}
+
 interface PlannedAddPack {
   readonly pack: Pack;
   readonly plan: AddPackPlan;
@@ -236,8 +246,8 @@ function serializePlan(
  * empty target, a project that is neither adopted nor bootstrapped (or an
  * adopt run that did not complete), an unknown pack, a pack whose `modes`
  * lack the project's mode (`adopt` for an adopted project, `fresh` for a
- * bootstrapped one), an `installed` or `outdated` pack without
- * `--reinstall`, an invalid
+ * bootstrapped one), an `installed`, `outdated` or `damaged` (a ledger pack
+ * with a file missing) pack without `--reinstall`, an invalid
  * `--name`, or a required path missing from a bootstrapped project is a
  * `CliUsageError` with nothing written -- for every pack, so one bad pack
  * stages none. A missing required path on an adopted project is only
@@ -333,6 +343,12 @@ export function runAddPack(options: CliOptions): void {
     if (installation.status === "outdated" && !options.reinstall) {
       throw new CliUsageError(
         `pack "${manifest.name}" is already installed in ${targetDir} and outdated (an older CLI installed a different copy of it) -- re-run with --update to bring the whole project forward, or pass --reinstall to restage just this pack`,
+      );
+    }
+    if (installation.status === "damaged" && !options.reinstall) {
+      const { absent } = installation.files;
+      throw new CliUsageError(
+        `pack "${manifest.name}" is installed in ${targetDir} but damaged (${String(absent.length)} file(s) missing: ${listMissing(absent)}) -- pass --reinstall to restage it`,
       );
     }
     const requires = (manifest.requires?.paths ?? []).map((path) => ({

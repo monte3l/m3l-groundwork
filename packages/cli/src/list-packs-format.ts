@@ -89,9 +89,10 @@ function originLines(origin: ProjectOrigin): string[] {
 const STATUS_RANK: Readonly<Record<PackInstallStatus["status"], number>> = {
   installed: 0,
   outdated: 1,
-  partial: 2,
-  undetermined: 3,
-  "not-installed": 4,
+  damaged: 2,
+  partial: 3,
+  undetermined: 4,
+  "not-installed": 5,
 };
 
 /** The most paths one detail line names before `(+N more)`. */
@@ -106,14 +107,20 @@ function pathsLine(label: string, paths: readonly string[]): string[] {
 }
 
 /**
- * The indented lines under a partial or outdated pack's row: its missing and
- * changed files, why a partial pack with every file in place is partial (its
- * wiring), and which CLI installed an outdated one. None for any other
- * status.
+ * The indented lines under a partial, outdated or damaged pack's row: its
+ * missing and changed files, why a partial pack with every file in place is
+ * partial (its wiring), and which CLI installed an outdated one. None for any
+ * other status.
  */
 function detailLines(entry: PackInstallationReport["packs"][number]): string[] {
   const { status, ledgerVersion } = entry;
-  if (status.status !== "partial" && status.status !== "outdated") return [];
+  if (
+    status.status !== "partial" &&
+    status.status !== "outdated" &&
+    status.status !== "damaged"
+  ) {
+    return [];
+  }
   const files = [
     ...pathsLine("missing", status.files.absent),
     ...pathsLine("changed", status.files.modified),
@@ -137,13 +144,16 @@ function detailLines(entry: PackInstallationReport["packs"][number]): string[] {
  * The `--list-packs <dir>` output: `Project: <origin>` (with its evidence
  * indented under it for an interrupted adopt run or an unrecognized
  * directory), a blank line, a `PACK STATUS SUMMARY` table sorted installed,
- * outdated, partial, undetermined, not installed and then by name (a pack
- * that cannot be adopted has ` (fresh mode only)` after its summary, and a
- * partial or outdated pack has indented detail lines under its row), then,
- * when some pack is not installed, a blank line and how to add one to
- * `targetDir` (escaped, then single-quoted for a POSIX shell by `shellQuote`
- * unless it is only safe characters, so the line can be pasted), and last, after a blank line, every undetermined
- * note as a `note:` line. The origin evidence, the notes, the directory and
+ * outdated, damaged, partial, undetermined, not installed and then by name
+ * (a pack that cannot be adopted has ` (fresh mode only)` after its summary,
+ * and a partial, outdated or damaged pack has indented detail lines under its
+ * row), then, when some pack is not installed or damaged, a blank line and
+ * the hints: `Add one:` (how to add a pack to `targetDir`) when some pack is
+ * not installed, and `Repair:` (how to restage the first damaged pack in
+ * table order with `--reinstall`) when some pack is damaged. `targetDir` is
+ * escaped, then single-quoted for a POSIX shell by `shellQuote` unless it is
+ * only safe characters, so either line can be pasted. Last, after a blank
+ * line, every undetermined note as a `note:` line. The origin evidence, the notes, the directory and
  * the ledger's CLI version can carry project-controlled text, so each is
  * escaped: no control character reaches the terminal raw, and none can break
  * the line it sits on.
@@ -182,12 +192,19 @@ export function formatPackStatus(
     ...(table.rows[index] ?? []),
     ...detailLines(entry),
   ]);
+  const quotedDir = shellQuote(escapeInline(targetDir));
   const addOne = packs.some((p) => p.status.status === "not-installed")
-    ? [
-        "",
-        `Add one:  npx @monte3l/groundwork ${shellQuote(escapeInline(targetDir))} --add-pack <name>`,
-      ]
+    ? [`Add one:  npx @monte3l/groundwork ${quotedDir} --add-pack <name>`]
     : [];
+  const damaged = packs.find((p) => p.status.status === "damaged");
+  const repair =
+    damaged === undefined
+      ? []
+      : [
+          `Repair:  npx @monte3l/groundwork ${quotedDir} --add-pack ${damaged.name} --reinstall`,
+        ];
+  const hints =
+    addOne.length + repair.length > 0 ? ["", ...addOne, ...repair] : [];
   const notes =
     report.undetermined.length > 0
       ? [
@@ -200,7 +217,7 @@ export function formatPackStatus(
     "",
     table.header,
     ...rows,
-    ...addOne,
+    ...hints,
     ...notes,
   ];
 }

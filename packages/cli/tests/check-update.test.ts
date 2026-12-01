@@ -478,6 +478,51 @@ describe("runCheckUpdate: ledger packs under the up-to-date shortcut", () => {
   });
 });
 
+describe("runCheckUpdate: a damaged ledger pack is compared like an installed one", () => {
+  function damaged(alter?: Parameters<typeof qualityRecord>[0]): {
+    history: { history: TemplateHistory };
+  } {
+    bootstrapInto(project, ["quality"]);
+    writeTree(project, {
+      [LOCK_FILE]: lockText("1.1.0"),
+      [LEDGER_PATH]: ledgerText("1.0.0"),
+    });
+    rmSync(join(project, "bin/check-file-budget.mjs"));
+    const { versionEntry, blobs } = qualityRecord(alter);
+    return {
+      history: {
+        history: {
+          schemaVersion: 1,
+          versions: { "1.0.0": versionEntry },
+          blobs,
+        },
+      },
+    };
+  }
+
+  it("does not make an update available on its own: exit 0, plain up to date, no note", () => {
+    const { history } = damaged();
+    const code = runCheckUpdate(
+      { targetDir: project },
+      { history, runningVersion: "1.1.0" },
+    );
+    expect(code).toBe(0);
+    expect(output()).toContain("Up to date:");
+    expect(output()).not.toContain("Update available");
+    expect(output()).not.toContain("note:");
+  });
+
+  it("still compares the pack: an upstream difference gives exit 3 with the pack line", () => {
+    const { history } = damaged({ files: { "gone/upstream.txt": sha("x") } });
+    const code = runCheckUpdate(
+      { targetDir: project },
+      { history, runningVersion: "1.1.0" },
+    );
+    expect(code).toBe(3);
+    expect(output()).toMatch(/pack "quality": /);
+  });
+});
+
 describe("runCheckUpdate: honest verdicts and notes", () => {
   it("reports 'Up to date, but N comparison(s) were skipped' with exit 0 for a pack the history cannot compare", () => {
     bootstrapInto(project, ["quality"]);

@@ -6,7 +6,10 @@
  * `m3l-groundwork --list-packs <dir>`. It classifies how the project came to
  * be (adopted, an interrupted adopt, bootstrapped, or unknown), reads the
  * optional `.groundwork/installed-packs.json` ledger, and compares each pack's
- * files and wiring against the project. Nothing here writes anything.
+ * files and wiring against the project. A pack the ledger lists is
+ * `installed`, `outdated` (installed by an older CLI whose copy of it
+ * differs), or `damaged` (one of its files is missing). Nothing here writes
+ * anything.
  *
  * Every project file is external data: a file that is missing where it
  * matters, a symlink, reached through a symlinked directory below the
@@ -89,8 +92,9 @@ export interface PackInstallFacts {
 
 /**
  * A pack's installation verdict, with the facts behind it. `source` is
- * `ledger` when `.groundwork/installed-packs.json` lists the pack, otherwise
- * `detected` from the files and wiring.
+ * `ledger` when `.groundwork/installed-packs.json` lists the pack (status
+ * `installed`, `outdated` or `damaged`), otherwise `detected` from the files
+ * and wiring.
  *
  * @example
  * ```ts
@@ -104,7 +108,12 @@ export interface PackInstallFacts {
  */
 export interface PackInstallStatus {
   readonly status:
-    "not-installed" | "partial" | "installed" | "outdated" | "undetermined";
+    | "not-installed"
+    | "partial"
+    | "installed"
+    | "outdated"
+    | "damaged"
+    | "undetermined";
   readonly source: "ledger" | "detected";
   readonly files: PackInstallFacts["files"];
   readonly wiring: PackInstallFacts["wiring"];
@@ -530,20 +539,50 @@ export const LEDGER_SCHEMA_VERSION = 1;
  * One `.groundwork/installed-packs.json` entry as read: the pack `name`, plus
  * the CLI version that installed it (`cliVersion`) and the sha256 of the
  * `pack.json` it staged (`manifestSha256`) when the entry records them as
- * strings.
+ * strings. `dropped` and `files` carry the project paths of the entry's
+ * `dropped` and `files` members (objects with an own string `path`; any other
+ * member is skipped), each set only when the entry's list is an array: the
+ * files `/customize` deliberately left out, and the files it installed.
  *
  * @example
  * ```ts
- * const entry: LedgerEntry = { name: "quality", cliVersion: "1.4.0" };
+ * const entry: LedgerEntry = {
+ *   name: "harness-extras",
+ *   cliVersion: "1.4.0",
+ *   dropped: [".claude/hooks/guard-readonly-bash.mjs"],
+ * };
  * ```
  */
 export interface LedgerEntry {
   readonly name: string;
   readonly cliVersion?: string | undefined;
   readonly manifestSha256?: string | undefined;
+  readonly dropped?: readonly string[] | undefined;
+  readonly files?: readonly string[] | undefined;
 }
 
 const LEDGER_SHA256 = /^[0-9a-f]{64}$/;
+
+/**
+ * The own string `path` of each member of `entry[key]` when that is an
+ * array (other members skipped), keyed by `key`; nothing when it is not an
+ * array.
+ */
+function optionalPaths(
+  entry: Record<string, unknown>,
+  key: "dropped" | "files",
+): { readonly [K in typeof key]?: readonly string[] } {
+  const list: unknown = Object.hasOwn(entry, key) ? entry[key] : undefined;
+  if (!Array.isArray(list)) return {};
+  const paths = (list as unknown[]).flatMap((member) => {
+    const path: unknown =
+      isRecord(member) && Object.hasOwn(member, "path")
+        ? member["path"]
+        : undefined;
+    return typeof path === "string" ? [path] : [];
+  });
+  return { [key]: paths };
+}
 
 /**
  * `entry[key]` when it is an own string property (for `manifestSha256`, a
@@ -570,7 +609,8 @@ function optionalString(
  * not a string, or is `__proto__`/`constructor`/`prototype`, is skipped with
  * a note while the rest are kept. A `cliVersion` that is not a string, or a
  * `manifestSha256` that is not a lowercase 64-hex sha256, is dropped
- * silently, keeping the entry. Notes name the path
+ * silently, keeping the entry; so is a `dropped` or `files` that is not an
+ * array, or a member of one without an own string `path`. Notes name the path
  * relative to `targetDir`. Never throws.
  *
  * @example
@@ -666,6 +706,8 @@ function scanInstalledPacksLedger(targetDir: string): {
       name,
       ...optionalString(entry, "cliVersion"),
       ...optionalString(entry, "manifestSha256"),
+      ...optionalPaths(entry, "dropped"),
+      ...optionalPaths(entry, "files"),
     });
   }
   if (skipped > 0) {
@@ -1230,10 +1272,43 @@ export function collectPackInstallFacts(
 }
 
 /**
- * The verdict for one pack, from its facts. A pack the ledger lists is
- * `installed` from the `ledger` -- or `outdated` when `outdated` is set
- * (see {@link isPackOutdated}); the flag means nothing for a pack the ledger
- * does not list. Otherwise, `detected`: wiring `unknown` is
+ * What the ledger says about one ledger-listed pack beyond its name, for
+ * {@link classifyPackInstallation}: whether the outdated check was `decided`
+ * (default `true`), and the entry's `dropped` and `files` paths
+ * ({@link LedgerEntry}).
+ *
+ * @example
+ * ```ts
+ * const context: LedgerVerdictContext = { decided: true, dropped: ["a.mjs"] };
+ * ```
+ */
+interface LedgerVerdictContext {
+  readonly decided?: boolean;
+  readonly dropped?: readonly string[] | undefined;
+  readonly files?: readonly string[] | undefined;
+}
+
+/**
+ * Whether an absent file of a ledger pack counts towards `damaged`: not when
+ * the entry records it as `dropped`, nor when the entry has a non-empty
+ * `files` list that leaves it out (`/customize` skipped it).
+ */
+function absenceCounts(path: string, context: LedgerVerdictContext): boolean {
+  const { dropped, files } = context;
+  if (dropped?.includes(path) === true) return false;
+  return files === undefined || files.length === 0 || files.includes(path);
+}
+
+/**
+ * The verdict for one pack, from its facts. A pack the ledger lists comes
+ * from the `ledger`: `outdated` when `outdated` is set (see
+ * {@link isPackOutdated}), else `damaged` when the outdated check was
+ * decided (`context.decided`, default `true`) and some absent file counts --
+ * one the entry neither records as `dropped` nor, when it has a non-empty
+ * `files` list, leaves out of it -- else `installed`. `files.absent` stays
+ * every absent path either way. Its wiring never changes that verdict, and a
+ * `modified` file alone leaves it `installed`; the flag and `context` mean
+ * nothing for a pack the ledger does not list. Otherwise, `detected`: wiring `unknown` is
  * always `undetermined`, and so is a pack with no files and no applicable
  * wiring, which cannot be detected at all. Every file absent and wiring
  * absent or not applicable is `not-installed` -- or `undetermined` while
@@ -1255,11 +1330,15 @@ export function classifyPackInstallation(
   packName: string,
   undetermined: readonly string[],
   outdated = false,
+  context: LedgerVerdictContext = {},
 ): PackInstallStatus {
   const { files, wiring } = facts;
   if (ledgerNames.includes(packName)) {
+    const damaged =
+      context.decided !== false &&
+      files.absent.some((path) => absenceCounts(path, context));
     return {
-      status: outdated ? "outdated" : "installed",
+      status: outdated ? "outdated" : damaged ? "damaged" : "installed",
       source: "ledger",
       files,
       wiring,
@@ -1329,6 +1408,7 @@ export const PACK_STATUS_LABELS: Readonly<
   "not-installed": "not installed",
   undetermined: "undetermined",
   outdated: "outdated",
+  damaged: "damaged",
 };
 
 /**
@@ -1432,28 +1512,31 @@ export const LEDGER_PATH: string = `${GROUNDWORK}/installed-packs.json`;
  * version the history does not record, an unparsable recorded manifest, or
  * a history that could not be loaded. The history is loaded only when an
  * entry's `cliVersion` is a plain version older than the running CLI's, so a
- * project with a current ledger never depends on it.
+ * project with a current ledger never depends on it. `decided` names the
+ * ledger packs the check decided either way; an entry with no `cliVersion`
+ * is undecided without a note.
  */
 function findOutdated(
   entries: readonly LedgerEntry[],
   collected: readonly { readonly name: string; readonly pack: Pack }[],
   deps: OutdatedCheckDeps,
-): { outdated: Map<string, string>; notes: string[] } {
+): { outdated: Map<string, string>; notes: string[]; decided: Set<string> } {
   const running = deps.runningVersion ?? resolveCliVersion();
   const outdated = new Map<string, string>();
   const notes: string[] = [];
+  const decided = new Set<string>();
   const listed = collected.flatMap(({ name, pack }) => {
     const entry = entries.find((candidate) => candidate.name === name);
     return entry?.cliVersion === undefined
       ? []
       : [{ name, pack, entry, cliVersion: entry.cliVersion }];
   });
-  if (listed.length === 0) return { outdated, notes };
+  if (listed.length === 0) return { outdated, notes, decided };
   if (!PLAIN_VERSION.test(running)) {
     notes.push(
       `the running CLI version ${JSON.stringify(running)} is not a plain x.y.z version -- outdated packs in ${LEDGER_PATH} cannot be detected`,
     );
-    return { outdated, notes };
+    return { outdated, notes, decided };
   }
   const stale = listed.filter(({ name, cliVersion }) => {
     const order = compareVersions(cliVersion, running);
@@ -1461,14 +1544,16 @@ function findOutdated(
       notes.push(
         `${LEDGER_PATH}: pack "${name}" has cliVersion ${JSON.stringify(cliVersion)}, not a plain x.y.z version -- whether it is outdated is unknown`,
       );
+    } else if (order >= 0) {
+      decided.add(name);
     }
     return order !== undefined && order < 0;
   });
-  if (stale.length === 0) return { outdated, notes };
+  if (stale.length === 0) return { outdated, notes, decided };
   const loaded = deps.history ?? loadTemplateHistory();
   if ("note" in loaded) {
     notes.push(loaded.note);
-    return { outdated, notes };
+    return { outdated, notes, decided };
   }
   const { history } = loaded;
   for (const { name, pack, entry, cliVersion } of stale) {
@@ -1486,13 +1571,16 @@ function findOutdated(
         notes.push(
           `${LEDGER_PATH}: pack "${name}" at CLI ${cliVersion}: ${manifest.reason} -- its manifest was not compared`,
         );
+      } else {
+        decided.add(name);
       }
     }
     if (isPackOutdated(entry, currentPackHashes(pack), history, running)) {
       outdated.set(name, cliVersion);
+      decided.add(name);
     }
   }
-  return { outdated, notes };
+  return { outdated, notes, decided };
 }
 
 /**
@@ -1520,7 +1608,10 @@ function findOutdated(
  * decide for a ledger-listed pack (a ledger or running version that is not
  * a plain `x.y.z`, a ledger version the history does not record, an
  * unparsable recorded manifest, or a history that cannot be loaded), a note
- * says so; such a note never turns a pack `undetermined`.
+ * says so; such a note never turns a pack `undetermined`. An undecided check
+ * -- including an entry with no `cliVersion`, which adds no note -- reports
+ * the pack `installed`, never `damaged`: a file it lacks may be one a newer
+ * CLI added.
  *
  * @throws The `Error` `loadPack` raises for an unknown or malformed pack
  * name -- a caller error, not project data -- whatever
@@ -1556,10 +1647,15 @@ export function inspectPackInstallations(
     );
     return { name, pack, facts };
   });
-  const { outdated, notes } = findOutdated(ledger.entries, collected, deps);
+  const { outdated, notes, decided } = findOutdated(
+    ledger.entries,
+    collected,
+    deps,
+  );
   const packs = collected.map(
     ({ name, pack, facts }): PackInstallationEntry => {
       const ledgerVersion = outdated.get(name);
+      const entry = ledger.entries.find((candidate) => candidate.name === name);
       return {
         name,
         modes: pack.manifest.modes,
@@ -1571,14 +1667,19 @@ export function inspectPackInstallations(
           name,
           undetermined,
           ledgerVersion !== undefined,
+          {
+            decided: decided.has(name),
+            dropped: entry?.dropped,
+            files: entry?.files,
+          },
         ),
         ...(ledgerVersion !== undefined && { ledgerVersion }),
       };
     },
   );
   // After the verdicts: an undecided outdated check hides no installation,
-  // only whether a ledger pack is outdated, so it must not turn a pack
-  // undetermined.
+  // so it must not turn a pack undetermined; it only keeps a ledger pack from
+  // being outdated or damaged (an absent file may be one a newer CLI added).
   for (const note of notes) recordOnce(undetermined, note);
   const origin: ProjectOrigin = {
     ...survey.origin,

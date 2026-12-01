@@ -47,6 +47,7 @@ const STATUS_JSON = {
   partial: "partial",
   installed: "installed",
   outdated: "outdated",
+  damaged: "damaged",
   undetermined: "undetermined",
 } as const satisfies Record<PackInstallStatus["status"], string>;
 
@@ -208,8 +209,9 @@ export function packCatalogueJson(
  * (`origin`: `adopted`, `bootstrapped`, `interrupted-adopt` or `unknown`,
  * and its `evidence`), `packs` in the report's own order (not the text
  * table's status sort) -- the catalogue fields, `status`
- * (`not-installed`, `partial`, `installed`, `outdated`, `undetermined`),
- * `source` (`ledger` or `detected`), `ledgerVersion` only for an `outdated` pack, every
+ * (`not-installed`, `partial`, `installed`, `outdated`, `damaged` -- a
+ * ledger pack with a file missing -- or `undetermined`), `source` (`ledger`
+ * or `detected`), `ledgerVersion` only for an `outdated` pack, every
  * `files` path (`present`, `absent`, `modified`, uncapped) and `wiring` --
  * then `notes`, the report's undetermined strings unchanged.
  *

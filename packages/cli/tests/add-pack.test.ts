@@ -651,6 +651,71 @@ describe("an outdated ledger pack", () => {
   });
 });
 
+describe("a damaged ledger pack", () => {
+  /** A bootstrapped project whose ledger lists `statusline`, with `missing` deleted. */
+  function damagedProject(missing: string[]): string {
+    const dir = bootstrap(["statusline"]);
+    write(
+      dir,
+      ".groundwork/installed-packs.json",
+      JSON.stringify({
+        schemaVersion: 1,
+        packs: [{ name: "statusline", cliVersion: resolveCliVersion() }],
+      }),
+    );
+    for (const rel of missing) rmSync(join(dir, rel));
+    return dir;
+  }
+
+  const ONE = [".claude/hooks/statusline.mjs"];
+  const FIVE = [
+    ".claude/hooks/statusline-layout.mjs",
+    ".claude/hooks/statusline.mjs",
+    ".claude/skills/subagent-rows/hooks/row-format.mjs",
+    ".claude/skills/subagent-rows/hooks/hooks.json",
+    ".claude/skills/subagent-rows/hooks/register.mjs",
+  ];
+
+  it("refuses without --reinstall, naming the directory, the missing file and the flag, and writes nothing", () => {
+    const dir = damagedProject(ONE);
+    const before = snapshot(root);
+    const { thrown } = run([dir, "--add-pack", "statusline"]);
+    expect(thrown).toBeInstanceOf(CliUsageError);
+    expect((thrown as Error).message).toBe(
+      `pack "statusline" is installed in ${dir} but damaged (1 file(s) missing: ${ONE[0] ?? ""}) -- pass --reinstall to restage it`,
+    );
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("lists at most three missing paths, then +N more", () => {
+    const dir = damagedProject(FIVE);
+    const { thrown } = run([dir, "--add-pack", "statusline"]);
+    expect(thrown).toBeInstanceOf(CliUsageError);
+    const message = (thrown as Error).message;
+    expect(message).toContain("(5 file(s) missing: ");
+    expect(message).toMatch(/\+2 more\)/);
+    const listed = FIVE.filter((rel) => message.includes(rel));
+    expect(listed).toHaveLength(3);
+  });
+
+  it("stages with --reinstall and records damaged in the plan", () => {
+    const dir = damagedProject(ONE);
+    const before = snapshot(dir);
+    const lines = runOk([dir, "--add-pack", "statusline", "--reinstall"]);
+    expectOnlyAddPackAdditions(before, snapshot(dir), ["statusline"]);
+    const plan = readPlan(dir, "statusline");
+    expect(plan.reinstall).toBe(true);
+    expect(plan.installation.status).toBe("damaged");
+    expect(
+      lines.some(
+        (l) =>
+          l.startsWith("add-pack statusline: staged ") &&
+          l.includes("(damaged;"),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("--reinstall", () => {
   it("refuses an installed pack without --reinstall, naming the pack and the flag", () => {
     const dir = bootstrap(["statusline"]);

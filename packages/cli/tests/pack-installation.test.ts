@@ -647,8 +647,8 @@ describe("classifyPackInstallation (pure rules)", () => {
     ).toBe("undetermined");
   });
 
-  it("reports a ledger-listed pack as installed from the ledger, still returning the facts", () => {
-    const f = facts(files([], ["a"]), "absent");
+  it("reports a ledger-listed pack with every file present as installed from the ledger, still returning the facts", () => {
+    const f = facts(files(["a"], []), "absent");
     const result = classifyPackInstallation(f, ["p", "q"], "p", ["a note"]);
     expect(result).toEqual({
       status: "installed",
@@ -656,6 +656,79 @@ describe("classifyPackInstallation (pure rules)", () => {
       files: f.files,
       wiring: "absent",
     });
+  });
+
+  it("reports a ledger-listed pack with an absent file as damaged from the ledger, still returning the facts", () => {
+    const f = facts(files(["b"], ["a"], ["c"]), "complete");
+    const result = classifyPackInstallation(f, ["p", "q"], "p", ["a note"]);
+    expect(result).toEqual({
+      status: "damaged",
+      source: "ledger",
+      files: f.files,
+      wiring: "complete",
+    });
+  });
+
+  it.each([
+    "complete",
+    "partial",
+    "absent",
+    "not-applicable",
+    "unknown",
+  ] as const)(
+    "keeps a ledger pack with only modified files installed whatever the wiring (%s)",
+    (wiring) => {
+      const result = classifyPackInstallation(
+        facts(files(["a"], [], ["b"]), wiring),
+        ["p"],
+        "p",
+        [],
+      );
+      expect(result).toMatchObject({ status: "installed", source: "ledger" });
+    },
+  );
+
+  it.each([
+    "complete",
+    "partial",
+    "absent",
+    "not-applicable",
+    "unknown",
+  ] as const)(
+    "lets an absent file decide damaged whatever the wiring (%s)",
+    (wiring) => {
+      expect(
+        classifyPackInstallation(
+          facts(files(["a"], ["b"]), wiring),
+          ["p"],
+          "p",
+          [],
+        ).status,
+      ).toBe("damaged");
+    },
+  );
+
+  it("lets outdated win over damaged: a ledger pack with absent files and the outdated flag is outdated", () => {
+    const f = facts(files(["a"], ["new-upstream-file"]), "complete");
+    expect(classifyPackInstallation(f, ["p"], "p", [], true)).toEqual({
+      status: "outdated",
+      source: "ledger",
+      files: f.files,
+      wiring: "complete",
+    });
+    expect(classifyPackInstallation(f, ["p"], "p", [], false).status).toBe(
+      "damaged",
+    );
+  });
+
+  it("never reports a detected (non-ledger) pack as damaged", () => {
+    const result = classifyPackInstallation(
+      facts(files(["a"], ["b"]), "complete"),
+      ["other"],
+      "p",
+      [],
+    );
+    expect(result).toMatchObject({ status: "partial", source: "detected" });
   });
 
   it("reports detected source and ignores ledger entries for other packs", () => {
@@ -692,8 +765,8 @@ describe("inspectPackInstallations", () => {
     expect(report.packs.map((p) => p.name)).toEqual(["statusline"]);
   });
 
-  it("honours the ledger: a ledger-listed pack is installed with source ledger", () => {
-    const dir = bootstrap();
+  it("honours the ledger: a ledger-listed pack with every file in place is installed with source ledger", () => {
+    const dir = bootstrap(["statusline"]);
     write(
       dir,
       ".groundwork/installed-packs.json",
@@ -704,6 +777,49 @@ describe("inspectPackInstallations", () => {
       status: "installed",
       source: "ledger",
     });
+  });
+
+  it("reports a ledger-listed pack whose files are gone as damaged, listing them under absent", () => {
+    const dir = bootstrap();
+    write(
+      dir,
+      ".groundwork/installed-packs.json",
+      JSON.stringify({
+        schemaVersion: 1,
+        packs: [{ name: "statusline", cliVersion: resolveCliVersion() }],
+      }),
+    );
+    const statusline = inspectPackInstallations(dir, ["statusline"]).packs[0];
+    expect(statusline?.status).toMatchObject({
+      status: "damaged",
+      source: "ledger",
+    });
+    expect(statusline?.status.files.absent.length).toBeGreaterThan(0);
+  });
+
+  it("reports a ledger-listed pack with one deleted file as damaged, and an edited file alone as installed", () => {
+    const dir = bootstrap(["publishing"]);
+    write(
+      dir,
+      ".groundwork/installed-packs.json",
+      JSON.stringify({
+        schemaVersion: 1,
+        packs: [{ name: "publishing", cliVersion: resolveCliVersion() }],
+      }),
+    );
+    write(dir, "bin/check-publish-version.mjs", "// edited\n");
+    expect(
+      inspectPackInstallations(dir, ["publishing"]).packs[0]?.status,
+    ).toMatchObject({ status: "installed", source: "ledger" });
+    unlinkSync(join(dir, "bin/check-publish-version.mjs"));
+    const damaged = inspectPackInstallations(dir, ["publishing"]).packs[0];
+    expect(damaged?.status).toMatchObject({
+      status: "damaged",
+      source: "ledger",
+    });
+    expect(damaged?.status.files.absent).toEqual([
+      "bin/check-publish-version.mjs",
+    ]);
   });
 
   it("surfaces an unreadable settings.json as undetermined notes, not not-installed", () => {
@@ -1551,13 +1667,14 @@ describe("classifyPackInstallation: the outdated flag", () => {
 });
 
 describe("PACK_STATUS_LABELS", () => {
-  it("labels outdated as outdated and keeps the other labels", () => {
+  it("labels outdated and damaged as themselves and keeps the other labels", () => {
     expect(PACK_STATUS_LABELS).toEqual({
       installed: "installed",
       partial: "partial",
       "not-installed": "not installed",
       undetermined: "undetermined",
       outdated: "outdated",
+      damaged: "damaged",
     });
   });
 });
@@ -1734,7 +1851,7 @@ describe("inspectPackInstallations: outdated ledger entries (real packs)", () =>
   });
 
   it("reports installed when the recorded manifest hash is the one the staging would write", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(
       dir,
       LEDGER,
@@ -1749,7 +1866,7 @@ describe("inspectPackInstallations: outdated ledger entries (real packs)", () =>
   });
 
   it("never reports outdated for a ledger version equal to the running version", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(
       dir,
       LEDGER,
@@ -1764,7 +1881,7 @@ describe("inspectPackInstallations: outdated ledger entries (real packs)", () =>
   });
 
   it("reports an entry without version or hash as installed, as before", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(dir, LEDGER, ledgerOf({ name: "statusline" }));
     const [pack] = inspectPackInstallations(dir, ["statusline"]).packs;
     expect(pack?.status.status).toBe("installed");
@@ -1885,7 +2002,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
     notes.filter((note) => needles.every((needle) => note.includes(needle)));
 
   it("reports the injected note in undetermined and keeps the verdict installed", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(dir, LEDGER, ledgerOf({ name: "statusline", cliVersion: "1.0.0" }));
     const report = inspectPackInstallations(dir, ["statusline"], {
       history: { note: "HISTORY-GONE-NOTE" },
@@ -1921,7 +2038,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
   });
 
   it("drops a malformed ledger manifestSha256 instead of calling the pack outdated", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(
       dir,
       LEDGER,
@@ -1939,7 +2056,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
   });
 
   it("notes a ledger cliVersion that is not a plain x.y.z, naming the pack and version", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(
       dir,
       LEDGER,
@@ -1956,7 +2073,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
   });
 
   it("notes a ledger cliVersion the loaded history does not record", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(dir, LEDGER, ledgerOf({ name: "statusline", cliVersion: "1.2.3" }));
     const report = inspectPackInstallations(dir, ["statusline"], {
       history: { history: EMPTY },
@@ -2013,7 +2130,7 @@ describe("inspectPackInstallations: injected history and running version", () =>
   });
 
   it("notes an unparsable stored manifest blob, naming the pack, and is not outdated", () => {
-    const dir = bootstrap();
+    const dir = bootstrap(["statusline"]);
     write(dir, LEDGER, ledgerOf({ name: "statusline", cliVersion: "1.2.3" }));
     const blob = "this is not json";
     const history: TemplateHistory = {
@@ -2079,6 +2196,8 @@ describe("inspectPackInstallations: the real committed history", () => {
 
     for (const name of unchanged) {
       const dir = join(root, `project-${name}`);
+      emitTemplate(templatesCoreDir(), dir, TOKENS);
+      installPack(loadPack(name), dir, TOKENS);
       write(
         dir,
         LEDGER,
@@ -2261,5 +2380,334 @@ describe("comparableManifestHash: valid JSON that is not an object", () => {
         "1.5.0",
       ),
     ).toBe(false);
+  });
+});
+
+describe("inspectPackInstallations: files the ledger allows to be absent", () => {
+  const LEDGER = ".groundwork/installed-packs.json";
+  const GUARD = ".claude/hooks/guard-readonly-bash.mjs";
+  const STATUSLINE_SCRIPTS = [
+    ".claude/hooks/statusline.mjs",
+    ".claude/hooks/statusline-layout.mjs",
+  ];
+  const HASH = "a".repeat(64);
+  // Entries default to the running version: the outdated check is decided.
+  const ledgerOf = (entry: Record<string, unknown>): string =>
+    JSON.stringify({
+      schemaVersion: 1,
+      packs: [{ cliVersion: resolveCliVersion(), ...entry }],
+    });
+  const statusOf = (
+    dir: string,
+    name: string,
+  ): ReturnType<typeof inspectPackInstallations>["packs"][number] | undefined =>
+    inspectPackInstallations(dir, [name]).packs[0];
+  /** A project with the pack installed, then `gone` deleted. */
+  function without(name: string, gone: string[]): string {
+    const dir = bootstrap([name]);
+    for (const rel of gone) rmSync(join(dir, rel));
+    return dir;
+  }
+  /** Every file the pack installs, as ledger `files` members. */
+  const filesMembers = (name: string, skip: string[] = []) =>
+    Object.keys(realPackFiles(name))
+      .filter((path) => !skip.includes(path))
+      .map((path) => ({ path, sha256: HASH }));
+
+  it("reports installed when the only absent file is recorded as dropped", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        dropped: [{ path: GUARD, reason: "no agents" }],
+      }),
+    );
+    const pack = statusOf(dir, "harness-extras");
+    expect(pack?.status.status).toBe("installed");
+  });
+
+  it("keeps reporting the real absent paths for an allowed absence", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        dropped: [{ path: GUARD, reason: "no agents" }],
+      }),
+    );
+    expect(statusOf(dir, "harness-extras")?.status.files.absent).toContain(
+      GUARD,
+    );
+  });
+
+  it("reports installed when the entry's files list lacks the absent pack files (a statusline-style skip)", () => {
+    const dir = without("statusline", STATUSLINE_SCRIPTS);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "statusline",
+        files: filesMembers("statusline", STATUSLINE_SCRIPTS),
+      }),
+    );
+    expect(statusOf(dir, "statusline")?.status.status).toBe("installed");
+  });
+
+  it("reports damaged when an absent file IS in the entry's files list", () => {
+    const dir = without("statusline", STATUSLINE_SCRIPTS);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "statusline",
+        files: filesMembers("statusline", [STATUSLINE_SCRIPTS[1] as string]),
+      }),
+    );
+    // statusline.mjs is listed as installed yet gone; layout was skipped.
+    expect(statusOf(dir, "statusline")?.status.status).toBe("damaged");
+  });
+
+  it("keeps a listed file with a null sha256 (the user kept theirs) installed while present", () => {
+    const dir = bootstrap(["statusline"]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "statusline",
+        files: Object.keys(realPackFiles("statusline")).map((path) => ({
+          path,
+          sha256: null,
+        })),
+      }),
+    );
+    expect(statusOf(dir, "statusline")?.status.status).toBe("installed");
+  });
+
+  it("reports damaged when a dropped file is absent together with another genuinely absent one", () => {
+    const dir = without("harness-extras", [
+      GUARD,
+      ".claude/hooks/guard-shell-portability.mjs",
+    ]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        dropped: [{ path: GUARD, reason: "no agents" }],
+      }),
+    );
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("damaged");
+  });
+
+  it("reports damaged when a files list exists but the absent file is not dropped and is listed", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        files: filesMembers("harness-extras"),
+        dropped: [{ path: "something/else.mjs", reason: "x" }],
+      }),
+    );
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("damaged");
+  });
+
+  it("still lets outdated win over an otherwise allowed absence", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        cliVersion: "0.0.1",
+        manifestSha256: "0".repeat(64),
+        dropped: [{ path: GUARD, reason: "no agents" }],
+      }),
+    );
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("outdated");
+  });
+
+  it("treats an entry with neither files nor dropped as before: any absent file is damaged", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(dir, LEDGER, ledgerOf({ name: "harness-extras" }));
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("damaged");
+  });
+
+  describe.each([
+    ["dropped is a string", { dropped: "x" }],
+    ["dropped is an object", { dropped: { path: GUARD } }],
+    [
+      "dropped members lack a string path",
+      { dropped: [null, 7, {}, { path: 3 }, "str"] },
+    ],
+    [
+      "dropped path is inherited, not own",
+      { dropped: [Object.create({ path: GUARD }) as unknown] },
+    ],
+    ["files is a string", { files: "x" }],
+    ["files is an object", { files: { path: GUARD } }],
+    ["files members lack a string path", { files: [null, 7, {}, { path: 3 }] }],
+  ])("a malformed list (%s)", (_label, extra) => {
+    it("is ignored: the entry behaves as if it had none, so the absent file is damaged", () => {
+      const dir = without("harness-extras", [GUARD]);
+      write(dir, LEDGER, ledgerOf({ name: "harness-extras", ...extra }));
+      expect(statusOf(dir, "harness-extras")?.status.status).toBe("damaged");
+    });
+  });
+
+  it("ignores malformed members but honours the well-formed ones beside them", () => {
+    const dir = without("harness-extras", [GUARD]);
+    write(
+      dir,
+      LEDGER,
+      ledgerOf({
+        name: "harness-extras",
+        dropped: [null, { path: 3 }, { path: GUARD, reason: "no agents" }],
+      }),
+    );
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("installed");
+  });
+
+  it("does not throw on a ledger whose lists are odd, and keeps the entry", () => {
+    const dir = bootstrap(["harness-extras"]);
+    write(
+      dir,
+      LEDGER,
+      '{"schemaVersion":1,"packs":[{"name":"harness-extras","dropped":[{"__proto__":{"path":"x"}}],"files":[{"__proto__":{"path":"y"}}]}]}',
+    );
+    expect(readInstalledPacksLedger(dir).names).toEqual(["harness-extras"]);
+    expect(statusOf(dir, "harness-extras")?.status.status).toBe("installed");
+  });
+
+  describe("an undecided outdated check never yields damaged", () => {
+    const EMPTY: TemplateHistory = {
+      schemaVersion: 1,
+      versions: {},
+      blobs: {},
+    };
+    const GONE = ".claude/hooks/guard-shell-portability.mjs";
+    const rawLedger = (entry: Record<string, unknown>): string =>
+      JSON.stringify({ schemaVersion: 1, packs: [entry] });
+    const inspect = (
+      dir: string,
+      deps: Parameters<typeof inspectPackInstallations>[2],
+    ) => inspectPackInstallations(dir, ["harness-extras"], deps);
+
+    it("reports installed for an entry with no cliVersion and a deleted pack file", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(dir, LEDGER, rawLedger({ name: "harness-extras" }));
+      const report = inspect(dir, {
+        history: { history: EMPTY },
+        runningVersion: "1.5.0",
+      });
+      expect(report.packs[0]?.status.status).toBe("installed");
+    });
+
+    it("reports installed, with the existing note, when the cliVersion is absent from the history", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(
+        dir,
+        LEDGER,
+        rawLedger({ name: "harness-extras", cliVersion: "1.2.3" }),
+      );
+      const report = inspect(dir, {
+        history: { history: EMPTY },
+        runningVersion: "1.5.0",
+      });
+      expect(report.packs[0]?.status.status).toBe("installed");
+      expect(
+        report.undetermined.filter(
+          (n) => n.includes("harness-extras") && n.includes("1.2.3"),
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("reports installed when the template history could not be loaded", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(
+        dir,
+        LEDGER,
+        rawLedger({ name: "harness-extras", cliVersion: "1.2.3" }),
+      );
+      const report = inspect(dir, {
+        history: { note: "HISTORY-GONE-NOTE" },
+        runningVersion: "1.5.0",
+      });
+      expect(report.packs[0]?.status.status).toBe("installed");
+      expect(report.undetermined).toContain("HISTORY-GONE-NOTE");
+    });
+
+    it("reports installed when the ledger cliVersion is not a plain x.y.z", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(
+        dir,
+        LEDGER,
+        rawLedger({ name: "harness-extras", cliVersion: "1.0.0-rc.8" }),
+      );
+      const report = inspect(dir, {
+        history: { history: EMPTY },
+        runningVersion: "1.5.0",
+      });
+      expect(report.packs[0]?.status.status).toBe("installed");
+    });
+
+    it("reports installed when the running version is not a plain x.y.z", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(
+        dir,
+        LEDGER,
+        rawLedger({ name: "harness-extras", cliVersion: "1.2.3" }),
+      );
+      const report = inspect(dir, {
+        history: { history: EMPTY },
+        runningVersion: "unknown",
+      });
+      expect(report.packs[0]?.status.status).toBe("installed");
+    });
+
+    it("reports damaged when the check is decided not outdated (cliVersion equals the running version)", () => {
+      const dir = without("harness-extras", [GONE]);
+      write(
+        dir,
+        LEDGER,
+        rawLedger({ name: "harness-extras", cliVersion: "1.5.0" }),
+      );
+      const report = inspect(dir, {
+        history: { history: EMPTY },
+        runningVersion: "1.5.0",
+      });
+      expect(report.packs[0]?.status.status).toBe("damaged");
+    });
+  });
+
+  describe("readInstalledPacksLedger", () => {
+    it("exposes dropped paths as entry.dropped and files paths as entry.files", () => {
+      write(
+        root,
+        LEDGER,
+        ledgerOf({
+          name: "harness-extras",
+          dropped: [{ path: GUARD, reason: "r" }],
+          files: [
+            { path: "a.txt", sha256: HASH },
+            { path: "b.txt", sha256: null },
+          ],
+        }),
+      );
+      const [entry] = readInstalledPacksLedger(root).entries;
+      expect([...(entry?.dropped ?? [])]).toEqual([GUARD]);
+      expect([...(entry?.files ?? [])]).toEqual(["a.txt", "b.txt"]);
+    });
+
+    it("leaves files undefined for an entry without a well-formed files array", () => {
+      write(root, LEDGER, ledgerOf({ name: "quality", files: "nope" }));
+      const [entry] = readInstalledPacksLedger(root).entries;
+      expect(entry?.files).toBeUndefined();
+      expect([...(entry?.dropped ?? [])]).toEqual([]);
+    });
   });
 });

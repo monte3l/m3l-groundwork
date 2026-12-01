@@ -275,6 +275,21 @@ describe("--list-packs <dir> --json", () => {
     }
   });
 
+  it("reports a ledger pack with a deleted file as damaged, listing it under absent, with no ledgerVersion", () => {
+    const dir = join(root, "d");
+    bootstrapFresh(dir, ["licensing"]);
+    rmSync(join(dir, "bin", "check-license-headers.mjs"));
+    const { doc } = runJson(["--list-packs", dir, "--json"]);
+    expect(doc.schemaVersion).toBe(1);
+    const licensing = doc.packs.find((p) => p.name === "licensing");
+    expect(licensing).toMatchObject({
+      status: "damaged",
+      source: "ledger",
+      files: { absent: ["bin/check-license-headers.mjs"] },
+    });
+    expect(Object.hasOwn(licensing ?? {}, "ledgerVersion")).toBe(false);
+  });
+
   it("lists every file of every pack, with no truncation like the text's (+N more)", () => {
     const dir = bareProject(["statusline"]);
     const removed = [

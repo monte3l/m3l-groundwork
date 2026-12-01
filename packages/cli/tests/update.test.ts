@@ -689,6 +689,55 @@ describe("runUpdate: ledger packs", () => {
   });
 });
 
+describe("runUpdate: a damaged ledger pack", () => {
+  it("keeps updating, treating the pack like an installed one: stages its manifest, plans it not outdated", () => {
+    bootstrapFresh(project, ["quality"]);
+    const pack = loadPack("quality");
+    const current = serializePackManifest(pack.manifest) as string;
+    const version = "1.0.0";
+    const history: TemplateHistory = {
+      schemaVersion: 1,
+      versions: {
+        [version]: {
+          core: currentCoreHashes(),
+          packs: {
+            quality: {
+              manifest: sha256(current),
+              files: templateFileHashes(pack.filesDir),
+            },
+          },
+        },
+      },
+      blobs: { [sha256(current)]: current },
+    };
+    writeTree(project, {
+      [LEDGER_PATH]: JSON.stringify({
+        schemaVersion: 1,
+        packs: [
+          {
+            name: "quality",
+            cliVersion: version,
+            manifestSha256: sha256(current),
+          },
+        ],
+      }),
+    });
+    rmSync(join(project, "bin/check-file-budget.mjs"));
+    simulateOlder(project, TAKE, "older: true\n");
+
+    expect(
+      runUpdate(
+        { targetDir: project },
+        { history: { history }, runningVersion: RUNNING },
+      ),
+    ).toBe(0);
+    expect(readStaged(project, "packs/quality/pack.json.staged")).toBe(current);
+    expect(readPlan(project).packs).toEqual([
+      expect.objectContaining({ name: "quality", outdated: false }),
+    ]);
+  });
+});
+
 describe("runUpdate: a base known only from the template history", () => {
   it("stages base/ for merge, conflict and review entries, alongside their other versions", () => {
     const theirs = olderProject(project, pristine).theirs;

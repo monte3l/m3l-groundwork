@@ -684,8 +684,10 @@ function buildReport(
               text: `pack "${name}" could not be classified -- not compared`,
             },
           ];
+        // `outdated` and `damaged` are ledger-only verdicts, never `detected`.
         case "not-installed":
         case "outdated":
+        case "damaged":
           return [];
         default: {
           const exhaustive: never = status.status;
