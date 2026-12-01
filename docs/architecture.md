@@ -122,10 +122,15 @@ date.
   `removed` entries (a file removed upstream counts when the lock marks it
   `installed` or `kept`). It then does the same for each ledger-listed pack at
   its own recorded release. `runCheckUpdate` builds the whole report first and
-  prints it once, so an error never leaves partial output. A base at or above
+  prints it once, so an error never leaves partial output: `buildReport`
+  returns a structured `CheckUpdateReport` and the pure `renderCheckUpdate`
+  lays it out (verdict first, then `Upstream changes`, the files an update
+  would touch, `Notes` and the exact `Next` command, pinned to the running
+  version as `npx @monte3l/groundwork@<cli>` with the directory single-quoted
+  for a POSIX shell unless it is only safe characters). A base at or above
   the running version skips only the core comparison, never the packs. The
-  verdict names where the base came from (`flag`, `lock` or `inferred`), and says
-  how many comparisons were skipped when any were, so a CI script reading only
+  verdict names where the base came from (`from --base-version`, `from` the
+  lock, or `inferred from your files`), and says how many comparisons were skipped when any were, so a CI script reading only
   the exit code can still be told to look at the notes. `0` is up to date, `3`
   is an update available. `main()` returns that code and
   `bin/m3l-groundwork.mjs` sets `process.exitCode` from it.
@@ -152,8 +157,9 @@ date.
   `classifyProject` never writes, reads project files only through the guarded
   helpers, and turns a symlink, directory or unreadable file into a `review` with a
   note. A freshly bootstrapped project classifies as nothing but `current` and
-  `skip` against its own theirs tree, and a test pins that. `--check-update` prints
-  the counts as `if you update: ...` and always removes the temporary tree.
+  `skip` against its own theirs tree, and a test pins that. `--check-update` lists
+  the actionable entries grouped by action (every one and its reason with
+  `--verbose`) and always removes the temporary tree.
 - **`fetch-base.ts` and `tarball.ts`** back `--fetch-base`, the one network
   step of `--check-update` and `--update`. When a base is known only by its hash
   (or `--base-version` was given), `fetchBase` runs `npm pack

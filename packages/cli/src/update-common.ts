@@ -46,7 +46,8 @@ export function escapeInline(text: string): string {
  * subject) run through {@link escapeInline}, then laid out by
  * {@link formatNotes} to `options.stream`'s width (default
  * `process.stdout`), with the `!` marker painted as a warning when that
- * stream is a TTY. `[]` when there are no notes.
+ * stream is a TTY; `options.verbose` lifts the five-subject cap of a merged
+ * entry. `[]` when there are no notes.
  *
  * @example
  * ```ts
@@ -65,6 +66,7 @@ export function notesBlock(
     readonly fetchBase: boolean;
     readonly baseVersion: string;
     readonly stream?: { readonly columns?: number; readonly isTTY?: boolean };
+    readonly verbose?: boolean | undefined;
   },
 ): string[] {
   const stream = options.stream ?? process.stdout;
@@ -82,6 +84,7 @@ export function notesBlock(
     fetchBase: options.fetchBase,
     baseVersion: escapeInline(options.baseVersion),
     warn: (text) => paint(stream, "warning", text),
+    verbose: options.verbose,
   });
 }
 
@@ -267,16 +270,61 @@ export function ledgerPackVersions(
   );
 }
 
-/** The counted actions, in print order, with their wording. */
-const COUNT_PARTS: readonly (readonly [UpdateAction, string])[] = [
-  ["take", "update cleanly"],
-  ["merge", "need a merge"],
-  ["conflict", "conflict"],
-  ["review", "need review"],
-  ["add", "new"],
-  ["delete", "removed"],
-  ["rename", "renamed"],
-];
+/** The actions that change something in the project. */
+type ActionableAction = Exclude<UpdateAction, "current" | "keep" | "skip">;
+
+/**
+ * The wording of each actionable action. A new {@link UpdateAction} that is
+ * not excluded from {@link ActionableAction} fails to compile here until it
+ * is worded.
+ */
+const ACTION_LABELS = {
+  take: "update cleanly",
+  merge: "need a merge",
+  conflict: "conflict",
+  review: "need review",
+  add: "new",
+  delete: "removed",
+  rename: "renamed",
+} as const satisfies Record<ActionableAction, string>;
+
+/**
+ * Returns `order` unchanged; fails to compile unless it names every
+ * actionable action.
+ */
+function everyActionable<const L extends readonly ActionableAction[]>(
+  order: L &
+    ([Exclude<ActionableAction, L[number]>] extends [never] ? unknown : never),
+): readonly ActionableAction[] {
+  return order;
+}
+
+/** The print order of the actionable actions, checked complete at compile time. */
+const ACTION_ORDER = everyActionable([
+  "take",
+  "merge",
+  "conflict",
+  "review",
+  "add",
+  "delete",
+  "rename",
+]);
+
+/**
+ * The actions an update acts on, in print order, with their wording: the
+ * order and labels of `--update`'s counts and of `--check-update`'s file
+ * groups.
+ *
+ * @example
+ * ```ts
+ * import { ACTION_WORDING } from "./update-common.js";
+ *
+ * for (const [action, label] of ACTION_WORDING) console.log(action, label);
+ * // "take update cleanly", "merge need a merge", ...
+ * ```
+ */
+export const ACTION_WORDING: readonly (readonly [UpdateAction, string])[] =
+  ACTION_ORDER.map((action) => [action, ACTION_LABELS[action]] as const);
 
 /**
  * The non-zero per-action counts of `summary`, worded for a report line
@@ -290,21 +338,31 @@ const COUNT_PARTS: readonly (readonly [UpdateAction, string])[] = [
 export function formatUpdateCounts(
   summary: Readonly<Record<UpdateAction, number>>,
 ): string[] {
-  return COUNT_PARTS.filter(([action]) => summary[action] > 0).map(
+  return ACTION_WORDING.filter(([action]) => summary[action] > 0).map(
     ([action, wording]) => `${String(summary[action])} ${wording}`,
   );
 }
 
-/** The actions that change something in the project. */
-const ACTIONABLE: ReadonlySet<UpdateAction> = new Set<UpdateAction>([
-  "take",
-  "merge",
-  "conflict",
-  "review",
-  "add",
-  "delete",
-  "rename",
-]);
+/** The actions that change something in the project, from {@link ACTION_ORDER}. */
+const ACTIONABLE: ReadonlySet<UpdateAction> = new Set<UpdateAction>(
+  ACTION_ORDER,
+);
+
+/**
+ * Whether `action` changes something in the project (take, merge, conflict,
+ * review, add, delete, rename); `current`, `keep` and `skip` do not.
+ *
+ * @example
+ * ```ts
+ * import { isActionable } from "./update-common.js";
+ *
+ * isActionable("take"); // true
+ * isActionable("keep"); // false
+ * ```
+ */
+export function isActionable(action: UpdateAction): boolean {
+  return ACTIONABLE.has(action);
+}
 
 /**
  * Whether an update would change this project: any entry whose action
@@ -325,7 +383,7 @@ export function isUpdateAvailable(
   outdatedPacks: number,
 ): boolean {
   return (
-    outdatedPacks > 0 || entries.some(({ action }) => ACTIONABLE.has(action))
+    outdatedPacks > 0 || entries.some(({ action }) => isActionable(action))
   );
 }
 

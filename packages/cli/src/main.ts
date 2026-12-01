@@ -131,6 +131,8 @@ export interface CliOptions {
   baseVersion: string | undefined;
   /** `--fetch-base`: with `--check-update` or `--update`, fetch the base release from npm when needed. */
   fetchBase: boolean;
+  /** `--verbose`: with `--check-update`, list every file and every note subject. */
+  verbose: boolean;
 }
 
 // --name and --base-version take a single value; --pack and --add-pack are
@@ -154,6 +156,7 @@ const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
   "--check-update",
   "--update",
   "--fetch-base",
+  "--verbose",
   ...LIST_PACKS_FLAGS,
   ...HELP_FLAGS,
   ...VERSION_FLAGS,
@@ -239,7 +242,8 @@ function packNamesOf(
  * Rejects what `--check-update` and `--update` cannot honor, as usage errors
  * (exit 2): the two together, either with any flag that installs, stages,
  * lists or names (naming both flags), `--base-version` or `--fetch-base`
- * without either, and a `--base-version` that is not a plain `x.y.z`.
+ * without either, `--verbose` without `--check-update`, and a
+ * `--base-version` that is not a plain `x.y.z`.
  */
 function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   const { flags, values, repeatableValues } = tokenized;
@@ -257,8 +261,13 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
         "--fetch-base only applies to --check-update or --update -- add one of them, or drop --fetch-base",
       );
     }
-    return;
   }
+  if (flags.has("--verbose") && !checkUpdate) {
+    throw new CliUsageError(
+      "--verbose only applies to --check-update -- add it, or drop --verbose",
+    );
+  }
+  if (!checkUpdate && !update) return;
   const flag = update ? "--update" : "--check-update";
   const conflicting = [
     update && checkUpdate ? "--check-update" : undefined,
@@ -329,6 +338,7 @@ export function parseArgs(argv: string[]): CliOptions {
       update: false,
       baseVersion: undefined,
       fetchBase: false,
+      verbose: false,
     };
   }
 
@@ -378,6 +388,7 @@ export function parseArgs(argv: string[]): CliOptions {
     update: flags.has("--update"),
     baseVersion: values.get("--base-version"),
     fetchBase: flags.has("--fetch-base"),
+    verbose: flags.has("--verbose"),
   };
 }
 
@@ -1222,6 +1233,7 @@ export function main(
       targetDir: options.targetDir,
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
+      verbose: options.verbose,
     });
   }
 

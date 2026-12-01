@@ -90,3 +90,29 @@ describe("notesBlock stream option", () => {
     expect(notesBlock([], { ...OPTS, stream: PLAIN })).toEqual([]);
   });
 });
+
+describe("notesBlock verbose", () => {
+  const many: GroupableNote[] = Array.from({ length: 8 }, (_, i) => ({
+    kind: "base-hash-only",
+    subject: `src/f${String(i + 1)}.ts`,
+    text: `src/f${String(i + 1)}.ts hash only`,
+  }));
+
+  it("caps merged subjects at five by default and with verbose: false", () => {
+    for (const extra of [{}, { verbose: false }]) {
+      const text = notesBlock(many, { ...OPTS, ...extra, stream: PLAIN })
+        .join("\n")
+        .replaceAll(/\n {4}/g, " ");
+      expect(text).toContain("(+3 more)");
+      expect(text).not.toContain("src/f6.ts");
+    }
+  });
+
+  it("names every subject and prints no '(+N more)' with verbose: true", () => {
+    const text = notesBlock(many, { ...OPTS, verbose: true, stream: PLAIN })
+      .join("\n")
+      .replaceAll(/\n {4}/g, " ");
+    expect(text).not.toContain("more)");
+    for (let i = 1; i <= 8; i++) expect(text).toContain(`src/f${String(i)}.ts`);
+  });
+});

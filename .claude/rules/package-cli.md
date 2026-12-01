@@ -48,7 +48,14 @@ paths:
   own code must be added to the README's exit-code section and the versioning
   policy. A base at or above the running version is "up to date" without a
   comparison, and a history that cannot be loaded is a plain error, never "up
-  to date".
+  to date". `buildReport` computes a structured `CheckUpdateReport` and the
+  pure `renderCheckUpdate` prints it: the verdict line first, then
+  `Upstream changes`, `What an update would do to your files` (grouped by
+  action, ten paths per group unless `--verbose`, which also adds each
+  reason), `Notes`, and `Next` (the exact `--update` command, only when an
+  update is available, pinned as `npx @monte3l/groundwork@<cli>` so it runs the
+  release that checked, its directory POSIX-single-quoted unless every
+  character is shell-safe).
 - **`--add-pack` stages, it never installs.** It writes only under
   `.groundwork/add-pack/<name>/`; every refusal is a `CliUsageError` raised
   before the first write. `CliUsageError` and `USAGE` live in `usage.ts` so

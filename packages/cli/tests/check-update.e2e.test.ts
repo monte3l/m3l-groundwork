@@ -89,7 +89,7 @@ describe.skipIf(process.platform === "win32")(
       const before = snapshotTree(dir);
       const result = run([dir, "--check-update"]);
       expect(result.status).toBe(0);
-      expect(result.stdout).toContain("up to date");
+      expect(result.stdout).toMatch(/up to date/i);
       expect(snapshotTree(dir)).toEqual(before);
     });
 
@@ -98,11 +98,15 @@ describe.skipIf(process.platform === "win32")(
       const before = snapshotTree(dir);
       const result = run([dir, "--check-update"]);
       expect(result.status).toBe(3);
-      expect(result.stdout).toContain(
-        `base ${oldest} (lock), CLI ${runningVersion}`,
+      expect(result.stdout.split("\n")[0]).toBe(
+        `Update available: ${oldest} -> ${runningVersion} (base from .groundwork/groundwork.lock.json)`,
       );
-      expect(result.stdout).toMatch(/\d+ file\(s\) changed upstream/);
-      expect(result.stdout).toContain("update available");
+      expect(result.stdout).toMatch(
+        /core: \d+ changed, \d+ added, \d+ removed/,
+      );
+      expect(result.stdout).toContain(
+        `npx @monte3l/groundwork@${runningVersion} ${dir} --update`,
+      );
       expect(snapshotTree(dir)).toEqual(before);
     });
 
@@ -118,7 +122,8 @@ describe.skipIf(process.platform === "win32")(
       const result = run([dir, "--check-update"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("already matches or keeps them");
-      expect(result.stdout).not.toContain("update available");
+      expect(result.stdout).not.toContain("Update available");
+      expect(result.stdout).not.toContain("Next");
     });
 
     it("previews what an update would do to this project's files", () => {
@@ -152,8 +157,9 @@ describe.skipIf(process.platform === "win32")(
       const before = snapshotTree(dir);
       const result = run([dir, "--check-update"]);
       expect(result.status).toBe(3);
+      expect(result.stdout).toContain("  update cleanly (1)\n    lefthook.yml");
       expect(result.stdout).toContain(
-        "if you update: 1 update cleanly, 1 need a merge",
+        "  need a merge (1)\n    eslint.config.js",
       );
       expect(snapshotTree(dir)).toEqual(before);
     });
