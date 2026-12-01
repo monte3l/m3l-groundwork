@@ -41,8 +41,7 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
 
 ## Next 12 months
 
-- **`pnpm/setup` for the rest of CI.** The main lanes moved in
-  [#319](https://github.com/monte3l/m3l-groundwork/issues/319). The publish
+- **`pnpm/setup` for the rest of CI.** The main lanes have moved. The publish
   jobs, the soak, the two Node-line lanes and the emitted baseline stay on
   `pnpm/action-setup` until the upstream cache and PATH bugs are fixed -- see
   [`docs/known-gaps.md`](docs/known-gaps.md).
