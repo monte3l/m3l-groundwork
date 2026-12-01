@@ -44,7 +44,7 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
 - **`pnpm/setup` for the rest of CI.** The main lanes have moved. The publish
   jobs, the soak, the two Node-line lanes and the emitted baseline stay on
   `pnpm/action-setup` until the upstream cache and PATH bugs are fixed -- see
-  [`docs/known-gaps.md`](docs/known-gaps.md).
+  [`docs/known-gaps.md`](docs/known-gaps.md). (tracker: M3L-47)
 - **Automated PR review, only if it can be made reliable.** This repository
   has none: the `claude-code-action` workflow was removed because it could
   finish green without posting anything (see
@@ -54,7 +54,7 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
   ahead only if it posts reliably, its per-review cost is acceptable, and it
   fails the job when nothing was posted. It will never be a required check.
   The `claude-github` pack's own review workflow is a separate implementation and
-  is not affected.
+  is not affected. (tracker: M3L-48)
 
 ## Known limits
 
@@ -83,13 +83,13 @@ The detail behind each of these, and the other accepted gaps, is in
 - **GitHub settings live outside the repository.** Org-write and secret-write
   actions need a human, so they were applied by hand. The commands are in
   [`docs/github-blueprint.md`](docs/github-blueprint.md).
-- **This repository has no automated PR review.** See the candidate above.
+- **This repository has no automated PR review.** See the candidate above. (tracker: M3L-48)
 
 ## Unverified
 
-| Claim                                                                                                      | Source                                                                       | Date       |
-| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
-| A manually dispatched workflow that runs the Claude Code CLI's `/code-review` directly would post reliably | This roadmap called it unproven. Carried over and not tested for this change | 2026-11-20 |
+| Claim                                                                                                      | Source                                                                                         | Date       |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
+| A manually dispatched workflow that runs the Claude Code CLI's `/code-review` directly would post reliably | This roadmap called it unproven. Carried over and not tested for this change (tracker: M3L-39) | 2026-11-20 |
 
 ## What this project will not do
 
