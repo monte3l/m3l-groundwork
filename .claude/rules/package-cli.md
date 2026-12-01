@@ -46,8 +46,9 @@ paths:
   "behind" from "broken"). `main()` returns the code and
   `bin/m3l-groundwork.mjs` sets `process.exitCode`; a new mode that wants its
   own code must be added to the README's exit-code section and the versioning
-  policy. A base at or above the running version is "up to date" without a
-  comparison, and a history that cannot be loaded is a plain error, never "up
+  policy (a new `--json` document, or a change to one's shape, goes in the
+  README's `Scripting` section instead, as below). A base at or above the
+  running version is "up to date" without a comparison, and a history that cannot be loaded is a plain error, never "up
   to date". `buildReport` computes a structured `CheckUpdateReport` and the
   pure `renderCheckUpdate` prints it: the verdict line first, then
   `Upstream changes`, `What an update would do to your files` (grouped by
@@ -55,7 +56,15 @@ paths:
   reason), `Notes`, and `Next` (the exact `--update` command, only when an
   update is available, pinned as `npx @monte3l/groundwork@<cli>` so it runs the
   release that checked, its directory POSIX-single-quoted unless every
-  character is shell-safe).
+  character is shell-safe). With `--json` the same report goes through
+  `json-output.ts` instead (one `console.log`, nothing else on stdout); the
+  text `Next` line and the JSON `next.command` both come from `nextCommand`
+  so they cannot drift. The three `--json` documents (`--list-packs`,
+  `--list-packs <dir>`, `--check-update`) are public surface, documented in
+  the README's `Scripting` section and built by allowlist projection: a
+  change to their shape needs a `feat` commit (`!` when it renames, removes or
+  changes the meaning of a field, which also bumps `schemaVersion`) and the
+  README update in the same change.
 - **`--add-pack` stages, it never installs.** It writes only under
   `.groundwork/add-pack/<name>/`; every refusal is a `CliUsageError` raised
   before the first write. `CliUsageError` and `USAGE` live in `usage.ts` so

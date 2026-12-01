@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { formatTable, outputWidth, wrap } from "../src/text-layout.js";
+import {
+  formatTable,
+  outputWidth,
+  shellQuote,
+  wrap,
+} from "../src/text-layout.js";
 
 describe("outputWidth", () => {
   it.each([
@@ -205,5 +210,26 @@ describe("a width that is not a positive integer", () => {
 
   it.each([20, 80])("formatTable still works at width %i", (width) => {
     expect(formatTable(["A", "B"], [["a", "b"]], width).rows).toHaveLength(1);
+  });
+});
+
+describe("shellQuote", () => {
+  it.each([
+    ["/tmp/proj", "/tmp/proj"],
+    ["./a_b-c.d", "./a_b-c.d"],
+    ["@scope/pkg+1=2:3,4%5", "@scope/pkg+1=2:3,4%5"],
+  ])("leaves the safe word %j unchanged", (word, expected) => {
+    expect(shellQuote(word)).toBe(expected);
+  });
+
+  it.each([
+    ["my project", "'my project'"],
+    ["it's", "'it'\\''s'"],
+    ["$(x)", "'$(x)'"],
+    ["a;b", "'a;b'"],
+    ["a b'c d", "'a b'\\''c d'"],
+    ["", "''"],
+  ])("single-quotes %j as %j", (word, expected) => {
+    expect(shellQuote(word)).toBe(expected);
   });
 });

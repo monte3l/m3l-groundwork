@@ -12,6 +12,7 @@
 import process from "node:process";
 import type { FetchedBase, RunNpm } from "./fetch-base.js";
 import { resolveCliVersion } from "./inventory.js";
+import { checkUpdateJson } from "./json-output.js";
 import { LOCK_FILE } from "./lock.js";
 import type { Lock } from "./lock.js";
 import { loadMigrations } from "./migrations.js";
@@ -27,6 +28,7 @@ import { packsRootDir } from "./packs.js";
 import type { ReportNote } from "./report-notes.js";
 import type { TemplateHistory } from "./template-history.js";
 import { paint } from "./term.js";
+import { shellQuote } from "./text-layout.js";
 import { buildTheirsTree } from "./theirs-tree.js";
 import { buildTokens } from "./tokens.js";
 import { diffAgainstHistory, resolveUpdateBase } from "./update-base.js";
@@ -51,12 +53,13 @@ import {
 
 /**
  * `--check-update`'s options: the project directory, the `--base-version`
- * override when given, `--fetch-base`, and `--verbose` (list every file with
- * its reason, and every note subject).
+ * override when given, `--fetch-base`, `--verbose` (list every file with
+ * its reason, and every note subject; no effect with `json`), and `--json`
+ * (print one JSON document instead of the text).
  *
  * @example
  * ```ts
- * const options: CheckUpdateOptions = { targetDir: "/path/to/project", baseVersion: "1.4.0", fetchBase: true, verbose: true };
+ * const options: CheckUpdateOptions = { targetDir: "/path/to/project", baseVersion: "1.4.0", fetchBase: true, verbose: true, json: false };
  * ```
  */
 export interface CheckUpdateOptions {
@@ -64,6 +67,7 @@ export interface CheckUpdateOptions {
   readonly baseVersion?: string | undefined;
   readonly fetchBase?: boolean | undefined;
   readonly verbose?: boolean | undefined;
+  readonly json?: boolean | undefined;
 }
 
 /**
@@ -412,17 +416,31 @@ function needsFetchBase(notes: readonly ReportNote[]): boolean {
   );
 }
 
-/** The characters a POSIX shell reads literally: a word of only these needs no quotes. */
-const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
-
 /**
- * `text` as one POSIX shell word: as is when every character is
- * {@link SHELL_SAFE}, otherwise single-quoted with each `'` written as
- * `'\''`, so a pasted command cannot expand or run anything in it.
+ * The exact `--update` command for `report`, or `undefined` when no update
+ * is available: `npx @monte3l/groundwork@<cli> <dir> --update`, pinned to
+ * `report.cliVersion`, `dir` single-quoted for a POSIX shell by
+ * {@link shellQuote} unless it is only safe characters, repeating
+ * `--base-version` when the base came from it and `--fetch-base` when it was
+ * passed or a note says some base is known only by its hash. The one builder
+ * behind both the text `Next` line and the JSON `next.command`, so the two
+ * cannot drift: `prepare` runs on every project-controlled string before it
+ * is placed (the text form passes `escapeInline`, the JSON form the identity,
+ * leaving escaping to JSON), and `targetDir` is prepared the same way.
  */
-function shellQuote(text: string): string {
-  if (SHELL_SAFE.test(text)) return text;
-  return `'${text.replaceAll("'", "'\\''")}'`;
+function nextCommand(
+  report: CheckUpdateReport,
+  options: { readonly targetDir: string; readonly fetchBase: boolean },
+  prepare: (text: string) => string,
+): string | undefined {
+  if (!report.available) return undefined;
+  const baseFlag =
+    report.base.source === "flag"
+      ? ` --base-version ${prepare(report.base.version)}`
+      : "";
+  const fetchFlag =
+    options.fetchBase || needsFetchBase(report.notes) ? " --fetch-base" : "";
+  return `npx @monte3l/groundwork@${prepare(report.cliVersion)} ${shellQuote(prepare(options.targetDir))} --update${baseFlag}${fetchFlag}`;
 }
 
 /** The `Next` section, or `[]` when no update is available. */
@@ -430,17 +448,12 @@ function nextSection(
   report: CheckUpdateReport,
   options: { readonly targetDir: string; readonly fetchBase: boolean },
 ): string[] {
-  if (!report.available) return [];
-  const baseFlag =
-    report.base.source === "flag"
-      ? ` --base-version ${escapeInline(report.base.version)}`
-      : "";
-  const fetchFlag =
-    options.fetchBase || needsFetchBase(report.notes) ? " --fetch-base" : "";
+  const command = nextCommand(report, options, escapeInline);
+  if (command === undefined) return [];
   return [
     "",
     "Next",
-    `  npx @monte3l/groundwork@${escapeInline(report.cliVersion)} ${shellQuote(escapeInline(options.targetDir))} --update${baseFlag}${fetchFlag}`,
+    `  ${command}`,
     "  then run /customize update in Claude Code",
   ];
 }
@@ -530,7 +543,10 @@ export function renderCheckUpdate(
  * With `options.fetchBase`, and only when the preview runs, the base
  * release is fetched from npm (the one network step) when `--base-version`
  * was given or some base is known only by its hash, and the preview
- * compares against its files. Never writes anything.
+ * compares against its files. Never writes anything. With `options.json`,
+ * the same report is printed instead as one JSON document
+ * (`checkUpdateJson`, a single `console.log`; nothing else reaches stdout,
+ * warnings stay on stderr) and the exit code is unchanged.
  *
  * @throws `CliUsageError` (exit 2) when the target is missing or not a
  * directory, holds an unfinished adopt run, is of unknown origin with no
@@ -571,12 +587,22 @@ export function runCheckUpdate(
       migrationsPath: deps.migrationsPath,
     },
   });
-  const lines = renderCheckUpdate(report, {
-    targetDir,
-    fetchBase: options.fetchBase === true,
-    verbose: options.verbose === true,
-  });
-  for (const line of lines) console.log(line);
+  const fetchBase = options.fetchBase === true;
+  if (options.json === true) {
+    console.log(
+      checkUpdateJson(
+        report,
+        nextCommand(report, { targetDir, fetchBase }, (text) => text),
+      ),
+    );
+  } else {
+    const lines = renderCheckUpdate(report, {
+      targetDir,
+      fetchBase,
+      verbose: options.verbose === true,
+    });
+    for (const line of lines) console.log(line);
+  }
   return report.available ? UPDATE_AVAILABLE : UP_TO_DATE;
 }
 

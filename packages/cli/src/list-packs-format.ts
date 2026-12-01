@@ -13,7 +13,7 @@ import type {
   PackInstallStatus,
   ProjectOrigin,
 } from "./pack-installation.js";
-import { formatTable } from "./text-layout.js";
+import { formatTable, shellQuote } from "./text-layout.js";
 
 /**
  * {@link escapeControls}, then every line break it normalised to `\n` is
@@ -141,7 +141,8 @@ function detailLines(entry: PackInstallationReport["packs"][number]): string[] {
  * that cannot be adopted has ` (fresh mode only)` after its summary, and a
  * partial or outdated pack has indented detail lines under its row), then,
  * when some pack is not installed, a blank line and how to add one to
- * `targetDir` as typed, and last, after a blank line, every undetermined
+ * `targetDir` (escaped, then single-quoted for a POSIX shell by `shellQuote`
+ * unless it is only safe characters, so the line can be pasted), and last, after a blank line, every undetermined
  * note as a `note:` line. The origin evidence, the notes, the directory and
  * the ledger's CLI version can carry project-controlled text, so each is
  * escaped: no control character reaches the terminal raw, and none can break
@@ -184,7 +185,7 @@ export function formatPackStatus(
   const addOne = packs.some((p) => p.status.status === "not-installed")
     ? [
         "",
-        `Add one:  npx @monte3l/groundwork ${escapeInline(targetDir)} --add-pack <name>`,
+        `Add one:  npx @monte3l/groundwork ${shellQuote(escapeInline(targetDir))} --add-pack <name>`,
       ]
     : [];
   const notes =

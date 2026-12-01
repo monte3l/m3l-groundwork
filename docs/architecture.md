@@ -133,7 +133,10 @@ date.
   lock, or `inferred from your files`), and says how many comparisons were skipped when any were, so a CI script reading only
   the exit code can still be told to look at the notes. `0` is up to date, `3`
   is an update available. `main()` returns that code and
-  `bin/m3l-groundwork.mjs` sets `process.exitCode` from it.
+  `bin/m3l-groundwork.mjs` sets `process.exitCode` from it. With `--json` the
+  same report is printed as one JSON document by `json-output.ts` (which also
+  builds the `--list-packs` documents); the shapes are public, documented in
+  the README's `Scripting` section.
 - **`update-classify.ts`, `theirs-tree.ts`, `merge-json3.ts` and
   `migrations.ts`** turn "an update exists" into "what it would do to this
   project's files". `theirs-tree.ts` builds the project the running CLI would
