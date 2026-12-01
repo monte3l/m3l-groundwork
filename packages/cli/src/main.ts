@@ -100,6 +100,7 @@ import { runAddPack } from "./add-pack.js";
 import { runCheckUpdate } from "./check-update.js";
 import { runUpdate } from "./update.js";
 import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
+import { packCatalogueJson, packStatusJson } from "./json-output.js";
 import { outputWidth } from "./text-layout.js";
 
 export { assertAdoptWriteScope } from "./write-scope.js";
@@ -133,6 +134,8 @@ export interface CliOptions {
   fetchBase: boolean;
   /** `--verbose`: with `--check-update`, list every file and every note subject. */
   verbose: boolean;
+  /** `--json`: with `--list-packs` or `--check-update`, print one JSON document instead of the text. */
+  json: boolean;
 }
 
 // --name and --base-version take a single value; --pack and --add-pack are
@@ -157,6 +160,7 @@ const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
   "--update",
   "--fetch-base",
   "--verbose",
+  "--json",
   ...LIST_PACKS_FLAGS,
   ...HELP_FLAGS,
   ...VERSION_FLAGS,
@@ -242,8 +246,9 @@ function packNamesOf(
  * Rejects what `--check-update` and `--update` cannot honor, as usage errors
  * (exit 2): the two together, either with any flag that installs, stages,
  * lists or names (naming both flags), `--base-version` or `--fetch-base`
- * without either, `--verbose` without `--check-update`, and a
- * `--base-version` that is not a plain `x.y.z`.
+ * without either, `--verbose` without `--check-update`, `--json` without
+ * `--list-packs` or `--check-update`, and a `--base-version` that is not a
+ * plain `x.y.z`.
  */
 function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   const { flags, values, repeatableValues } = tokenized;
@@ -265,6 +270,15 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   if (flags.has("--verbose") && !checkUpdate) {
     throw new CliUsageError(
       "--verbose only applies to --check-update -- add it, or drop --verbose",
+    );
+  }
+  if (
+    flags.has("--json") &&
+    !checkUpdate &&
+    ![...LIST_PACKS_FLAGS].some((listFlag) => flags.has(listFlag))
+  ) {
+    throw new CliUsageError(
+      "--json only applies to --list-packs or --check-update -- add one of them, or drop --json",
     );
   }
   if (!checkUpdate && !update) return;
@@ -339,6 +353,7 @@ export function parseArgs(argv: string[]): CliOptions {
       baseVersion: undefined,
       fetchBase: false,
       verbose: false,
+      json: listPacks && flags.has("--json"),
     };
   }
 
@@ -389,6 +404,7 @@ export function parseArgs(argv: string[]): CliOptions {
     baseVersion: values.get("--base-version"),
     fetchBase: flags.has("--fetch-base"),
     verbose: flags.has("--verbose"),
+    json: flags.has("--json"),
   };
 }
 
@@ -1158,9 +1174,10 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
  * usage error naming the path, and so is one that cannot be checked at all,
  * naming the path and the errno with the original failure as `cause`.
  * Project-controlled text (origin evidence, notes, the directory) is escaped
- * by `formatPackStatus`.
+ * by `formatPackStatus`. With `json`, prints {@link packStatusJson}'s one
+ * document instead (raw text; JSON escapes control characters).
  */
-function listPackStatus(targetDir: string): void {
+function listPackStatus(targetDir: string, json: boolean): void {
   let isDirectory = false;
   try {
     isDirectory = statSync(targetDir).isDirectory();
@@ -1180,7 +1197,11 @@ function listPackStatus(targetDir: string): void {
   }
   const report = inspectPackInstallations(targetDir);
   console.log(
-    formatPackStatus(report, targetDir, outputWidth(process.stdout)).join("\n"),
+    json
+      ? packStatusJson(report, resolveCliVersion())
+      : formatPackStatus(report, targetDir, outputWidth(process.stdout)).join(
+          "\n",
+        ),
   );
 }
 
@@ -1196,6 +1217,9 @@ function listPackStatus(targetDir: string): void {
  * modes and one-line summary ({@link formatPackCatalog}), and with a
  * directory a table of their status in that project
  * ({@link formatPackStatus}), both wrapped to the terminal's width; neither sets an exit code.
+ * With `--json`, both `--list-packs` forms and `--check-update` print one
+ * JSON document instead (`json-output.ts`); `--help` and `--version` still
+ * print their text.
  */
 export function main(
   argv: string[],
@@ -1212,12 +1236,15 @@ export function main(
     return undefined;
   }
   if (options.listPacks && options.targetDir !== "") {
-    listPackStatus(options.targetDir);
+    listPackStatus(options.targetDir, options.json);
     return undefined;
   }
   if (options.listPacks) {
     const names = listPackNames();
-    if (names.length === 0) {
+    if (options.json) {
+      const manifests = names.map((name) => loadPack(name).manifest);
+      console.log(packCatalogueJson(manifests, resolveCliVersion()));
+    } else if (names.length === 0) {
       console.log("no packs available");
     } else {
       const packs = names.map((name) => loadPack(name).manifest);
@@ -1234,6 +1261,7 @@ export function main(
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
       verbose: options.verbose,
+      json: options.json,
     });
   }
 

@@ -77,10 +77,6 @@ describe("USAGE", () => {
     expect(USAGE).toContain(flag);
   });
 
-  it("does not mention --json, which does not exist yet", () => {
-    expect(USAGE).not.toContain("--json");
-  });
-
   it("does not leak the repo-internal templates/packs path", () => {
     expect(USAGE).not.toContain("templates/packs");
   });

@@ -282,12 +282,148 @@ matches the recorded hash, and `plan.json` records whether a fetch ran
 | `--base-version <x.y.z>` | With `--check-update` or `--update`: use this release as the base instead of the one the lock records (or the closest match, when the project has no lock).                                                                                                                                  |
 | `--fetch-base`           | With `--check-update` or `--update`: when a file's base is known only by its hash (or with `--base-version`), fetch that release with `npm pack` and compare against its files. The only network step of an update; needs `npm`.                                                             |
 | `--verbose`              | With `--check-update`: list every file an update would touch, with its reason, and every subject of a merged note.                                                                                                                                                                           |
+| `--json`                 | With `--list-packs` or `--check-update`: print one JSON document on stdout instead of the text (see [Scripting](#scripting)). With any other command it is a usage error (exit `2`); `--json --help` and `--json --version` still print the text.                                            |
 | `--update`               | Stage an update for a project that is already set up, under `.groundwork/update/`: the new files, three-way merge results, the new lock and a plan. Writes nothing else; `/customize update` applies it. Needs a directory.                                                                  |
 | `--help`, `--version`    | Print usage, or the CLI's version.                                                                                                                                                                                                                                                           |
 
 An unexpected failure (anything that is not a bad invocation) prints its
 error name before the message, for example `TypeError: ...`. Set `M3L_DEBUG`
 to any non-empty value to also print its stack trace.
+
+## Scripting
+
+Add `--json` to `--list-packs`, `--list-packs <dir>` or `--check-update` to get
+one pretty-printed JSON document on stdout instead of the text, for a script or
+a CI job to read. Stdout then holds exactly that document and nothing else;
+warnings and errors stay on stderr with the usual exit codes (`2` for a bad
+invocation, `1` for a runtime failure, in which case stdout is empty), and
+`--check-update --json` still exits `0` when up to date and `3` when an update
+is available. `--help` and `--version` print their text even with `--json`.
+Strings carry the project's raw text (JSON escapes control characters), and
+lists are complete: nothing is capped or truncated as in the text form.
+
+Every document starts with the same three fields: `schemaVersion` (`1`),
+`command` (`"list-packs"` or `"check-update"`) and `cliVersion` (the running
+CLI's version).
+
+`--list-packs --json` adds `packs`, every available pack in catalogue order:
+
+```json
+{
+  "schemaVersion": 1,
+  "command": "list-packs",
+  "cliVersion": "1.6.1",
+  "packs": [
+    {
+      "name": "quality",
+      "modes": ["fresh", "adopt"],
+      "summary": "File-size ratchet gate and a type-design review agent",
+      "description": "..."
+    }
+  ]
+}
+```
+
+`--list-packs <dir> --json` adds `project` (`origin`: `adopted`,
+`bootstrapped`, `interrupted-adopt` or `unknown`, and the `evidence` for it),
+`packs` (each with the four catalogue fields, then `status`: `installed`,
+`outdated`, `partial`, `not-installed` or `undetermined`; `source`: `ledger` or
+`detected`; `ledgerVersion`, present only for an `outdated` pack: the CLI
+version its ledger entry records; every
+file under `files.present`, `files.absent` and `files.modified`; and `wiring`:
+`complete`, `partial`, `absent`, `not-applicable` or `unknown`) and `notes`, the
+sentences the text form prints as `note:` lines:
+
+```json
+{
+  "schemaVersion": 1,
+  "command": "list-packs",
+  "cliVersion": "1.6.1",
+  "project": { "origin": "bootstrapped", "evidence": ["..."] },
+  "packs": [
+    {
+      "name": "quality",
+      "modes": ["fresh", "adopt"],
+      "summary": "...",
+      "description": "...",
+      "status": "installed",
+      "source": "ledger",
+      "files": { "present": ["..."], "absent": [], "modified": [] },
+      "wiring": "complete"
+    }
+  ],
+  "notes": []
+}
+```
+
+`--check-update --json` adds `status` (`update-available` exactly when the exit
+code is `3`, otherwise `up-to-date`), `base` (`version`, and `source`: `flag`,
+`lock` or `inferred`), `upstream` (`core` counts, or `null` when the core
+templates did not differ, and one entry per differing pack), `files` (every
+file an update would act on, in the order it was classified, with `path`,
+`action`: `take`, `merge`, `conflict`, `review`, `add`, `delete` or `rename`,
+`reason`, and `renamedTo` for a rename; `--verbose` changes nothing here),
+`notes` (each note on its own, never merged: `kind`, `subject` when it has one,
+and `text`; `kind` is `base-hash-only`, `base-snapshot-mismatch`,
+`unreadable-file`, `pack-not-ledgered`, `pack-unclassified`, or `other` for a
+plain note with no subject, and new kinds may be added without bumping
+`schemaVersion`; exact duplicates appear once),
+`skipped` and `changedUpstreamFiles` (counts), and `next`: `{ "command": ... }`,
+the same `--update` command the text prints under `Next`, or `null` when no
+update is available:
+
+```json
+{
+  "schemaVersion": 1,
+  "command": "check-update",
+  "cliVersion": "1.6.1",
+  "status": "update-available",
+  "base": { "version": "1.4.0", "source": "lock" },
+  "upstream": {
+    "core": { "changed": 3, "added": 1, "removed": 0 },
+    "packs": [
+      {
+        "name": "quality",
+        "changed": 1,
+        "added": 0,
+        "removed": 0,
+        "manifestChanged": false
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "lefthook.yml",
+      "action": "take",
+      "reason": "..."
+    }
+  ],
+  "notes": [],
+  "skipped": 0,
+  "changedUpstreamFiles": 5,
+  "next": { "command": "npx @monte3l/groundwork@1.6.1 ./my-project --update" }
+}
+```
+
+A few things a script should know:
+
+- Strings are the project's raw text. JSON escapes control characters, but once
+  a script decodes a string and prints it to a terminal, it should escape
+  control characters itself.
+- `skipped` counts every comparison that was skipped; it is not
+  `notes.length`. Exact duplicates are removed from `notes`, and several
+  skipped files of one kind each keep their own note there.
+- An `up-to-date` result with `skipped` above `0` means some comparisons did
+  not run, as the text form says in its verdict.
+- An error is never a JSON document: it is plain text on stderr, with exit `2`
+  for a usage error or `1` for a runtime failure, and stdout stays empty.
+- `--verbose` has no effect with `--json`: the document is always complete.
+
+The shapes are covered by the [Versioning policy](#versioning-policy).
+`schemaVersion` is `1`. Adding a field or a new value to a field that lists
+its values keeps it at `1`, so a reader should ignore fields it does not know.
+Renaming or removing a field, or changing what one means, bumps
+`schemaVersion` and ships as a breaking change.
 
 ## Requirements
 
@@ -452,32 +588,32 @@ Exit `2` is a bad invocation, raised before anything is written. Exit `1` is
 everything else that goes wrong at run time. Exit `3` is only ever returned by
 `--check-update`, and means an update is available; it is not a failure.
 
-| Situation                                                                                                                                                                                                                                                                                 | Exit | What happens / what to do                                                                                                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unrecognized flag, missing flag value, repeated `--name`, missing or extra target argument                                                                                                                                                                                                | 2    | Prints the error and a pointer to `--help`.                                                                                                                                                       |
-| `--adopt` with `--fresh`                                                                                                                                                                                                                                                                  | 2    | The two are mutually exclusive.                                                                                                                                                                   |
-| `--name` is not a valid npm package name, or a `--pack` value is not a valid pack name                                                                                                                                                                                                    | 2    | Prints the rule it broke and a pointer to `--help`.                                                                                                                                               |
-| Unknown `--pack`                                                                                                                                                                                                                                                                          | 2    | Lists the available packs.                                                                                                                                                                        |
-| `--pack` for a pack without fresh mode                                                                                                                                                                                                                                                    | 2    | Says the pack does not support fresh mode and lists its modes.                                                                                                                                    |
-| Adopt mode with `--adopt` and a missing target directory, `--force` or `--pack`                                                                                                                                                                                                           | 2    | Adopt never overwrites project files and surveys every pack itself; run `/customize` to install a pack.                                                                                           |
-| Windows, fresh mode                                                                                                                                                                                                                                                                       | 1    | Refuses before writing anything: Linux and macOS only. Adopt mode, `--help`, `--version` and `--list-packs` still run.                                                                            |
-| Fresh target is not empty and `--force` is absent                                                                                                                                                                                                                                         | 1    | Refuses; pass `--force` to overwrite, or `--adopt` to survey it.                                                                                                                                  |
-| Fresh mode, `/customize` skill install fails                                                                                                                                                                                                                                              | 1    | The project is already written and `git init` and `pnpm install` did not run. Re-run with `--fresh --force` plus your original `--name`, `--pack` and `--skip-install`; a plain re-run adopts it. |
-| Fresh mode, `git init` fails                                                                                                                                                                                                                                                              | 1    | The project is left written. Run `git init` (and `pnpm install` unless `--skip-install`) yourself.                                                                                                |
-| Fresh mode, `pnpm install` fails                                                                                                                                                                                                                                                          | 1    | The project is left written without dependencies. Run `pnpm install` there yourself.                                                                                                              |
-| Adopt mode fails after it starts deleting the previous run's files                                                                                                                                                                                                                        | 1    | The message names which of `inventory.json`, `adoption-report.md` and `adoption-decisions.json` were removed; fix the cause and re-run. A removed `adoption-decisions.json` is not recreated.     |
-| `--add-pack` with `--pack`, `--adopt`, `--fresh`, `--force` or `--skip-install`, or `--reinstall` without `--add-pack`                                                                                                                                                                    | 2    | Names the conflicting flags.                                                                                                                                                                      |
-| `--add-pack` on a missing, empty, unrecognised or half-adopted directory                                                                                                                                                                                                                  | 2    | Says what to run first: bootstrap with `--pack`, or `m3l-groundwork <dir>` to adopt.                                                                                                              |
-| `--add-pack` for an unknown pack, a fresh-only pack on an adopted project, an installed pack without `--reinstall`, or a pack whose required path is missing from a bootstrapped project                                                                                                  | 2    | Nothing is staged, for any of the named packs.                                                                                                                                                    |
-| `--add-pack` fails while staging                                                                                                                                                                                                                                                          | 1    | Packs staged before the failure stay staged; the message names which were staged and which were not. Re-run for the rest.                                                                         |
-| A pack's manifest fails to load                                                                                                                                                                                                                                                           | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
-| `--check-update` with `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install` or `--list-packs`; `--base-version` or `--fetch-base` without `--check-update` or `--update`; `--verbose` without `--check-update`; a `--base-version` that is not `x.y.z` | 2    | Names the conflicting flags.                                                                                                                                                                      |
-| `--check-update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, or a base release it cannot find                                                                         | 2    | Nothing is written. The message says what to do: re-run adopt, pass `--base-version`, or run a newer CLI.                                                                                         |
-| `--check-update` cannot read the CLI's own template history                                                                                                                                                                                                                               | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
-| `--update` with `--check-update`, `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install`, `--list-packs` or `--name`; `--base-version` without `--check-update` or `--update`                                                                           | 2    | Names the conflicting flags.                                                                                                                                                                      |
-| `--update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, a base release it cannot find, or a `.groundwork` or `.groundwork/update` that is a symlink or not a directory | 2    | Nothing is written. The message says what to do.                                                                                                                                                  |
-| `--check-update --fetch-base` or `--update --fetch-base` cannot fetch the base release: `npm` is missing, the registry is unreachable, the release was never published, or its tarball is corrupt or holds an unsafe entry                                                                | 2    | Nothing is written. Re-run without `--fetch-base` (files whose base is known only by hash stay for review), or pass the right `--base-version`.                                                   |
-| `--update` fails while staging                                                                                                                                                                                                                                                            | 1    | The previous `.groundwork/update/`, if any, is left exactly as it was; the message names the cause.                                                                                               |
+| Situation                                                                                                                                                                                                                                                                                                                                      | Exit | What happens / what to do                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unrecognized flag, missing flag value, repeated `--name`, missing or extra target argument                                                                                                                                                                                                                                                     | 2    | Prints the error and a pointer to `--help`.                                                                                                                                                       |
+| `--adopt` with `--fresh`                                                                                                                                                                                                                                                                                                                       | 2    | The two are mutually exclusive.                                                                                                                                                                   |
+| `--name` is not a valid npm package name, or a `--pack` value is not a valid pack name                                                                                                                                                                                                                                                         | 2    | Prints the rule it broke and a pointer to `--help`.                                                                                                                                               |
+| Unknown `--pack`                                                                                                                                                                                                                                                                                                                               | 2    | Lists the available packs.                                                                                                                                                                        |
+| `--pack` for a pack without fresh mode                                                                                                                                                                                                                                                                                                         | 2    | Says the pack does not support fresh mode and lists its modes.                                                                                                                                    |
+| Adopt mode with `--adopt` and a missing target directory, `--force` or `--pack`                                                                                                                                                                                                                                                                | 2    | Adopt never overwrites project files and surveys every pack itself; run `/customize` to install a pack.                                                                                           |
+| Windows, fresh mode                                                                                                                                                                                                                                                                                                                            | 1    | Refuses before writing anything: Linux and macOS only. Adopt mode, `--help`, `--version` and `--list-packs` still run.                                                                            |
+| Fresh target is not empty and `--force` is absent                                                                                                                                                                                                                                                                                              | 1    | Refuses; pass `--force` to overwrite, or `--adopt` to survey it.                                                                                                                                  |
+| Fresh mode, `/customize` skill install fails                                                                                                                                                                                                                                                                                                   | 1    | The project is already written and `git init` and `pnpm install` did not run. Re-run with `--fresh --force` plus your original `--name`, `--pack` and `--skip-install`; a plain re-run adopts it. |
+| Fresh mode, `git init` fails                                                                                                                                                                                                                                                                                                                   | 1    | The project is left written. Run `git init` (and `pnpm install` unless `--skip-install`) yourself.                                                                                                |
+| Fresh mode, `pnpm install` fails                                                                                                                                                                                                                                                                                                               | 1    | The project is left written without dependencies. Run `pnpm install` there yourself.                                                                                                              |
+| Adopt mode fails after it starts deleting the previous run's files                                                                                                                                                                                                                                                                             | 1    | The message names which of `inventory.json`, `adoption-report.md` and `adoption-decisions.json` were removed; fix the cause and re-run. A removed `adoption-decisions.json` is not recreated.     |
+| `--add-pack` with `--pack`, `--adopt`, `--fresh`, `--force` or `--skip-install`, or `--reinstall` without `--add-pack`                                                                                                                                                                                                                         | 2    | Names the conflicting flags.                                                                                                                                                                      |
+| `--add-pack` on a missing, empty, unrecognised or half-adopted directory                                                                                                                                                                                                                                                                       | 2    | Says what to run first: bootstrap with `--pack`, or `m3l-groundwork <dir>` to adopt.                                                                                                              |
+| `--add-pack` for an unknown pack, a fresh-only pack on an adopted project, an installed pack without `--reinstall`, or a pack whose required path is missing from a bootstrapped project                                                                                                                                                       | 2    | Nothing is staged, for any of the named packs.                                                                                                                                                    |
+| `--add-pack` fails while staging                                                                                                                                                                                                                                                                                                               | 1    | Packs staged before the failure stay staged; the message names which were staged and which were not. Re-run for the rest.                                                                         |
+| A pack's manifest fails to load                                                                                                                                                                                                                                                                                                                | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
+| `--check-update` with `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install` or `--list-packs`; `--base-version` or `--fetch-base` without `--check-update` or `--update`; `--verbose` without `--check-update`; `--json` without `--list-packs` or `--check-update`; a `--base-version` that is not `x.y.z` | 2    | Names the conflicting flags.                                                                                                                                                                      |
+| `--check-update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, or a base release it cannot find                                                                                                                              | 2    | Nothing is written. The message says what to do: re-run adopt, pass `--base-version`, or run a newer CLI.                                                                                         |
+| `--check-update` cannot read the CLI's own template history                                                                                                                                                                                                                                                                                    | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
+| `--update` with `--check-update`, `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install`, `--list-packs` or `--name`; `--base-version` without `--check-update` or `--update`                                                                                                                                | 2    | Names the conflicting flags.                                                                                                                                                                      |
+| `--update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, a base release it cannot find, or a `.groundwork` or `.groundwork/update` that is a symlink or not a directory                                                      | 2    | Nothing is written. The message says what to do.                                                                                                                                                  |
+| `--check-update --fetch-base` or `--update --fetch-base` cannot fetch the base release: `npm` is missing, the registry is unreachable, the release was never published, or its tarball is corrupt or holds an unsafe entry                                                                                                                     | 2    | Nothing is written. Re-run without `--fetch-base` (files whose base is known only by hash stay for review), or pass the right `--base-version`.                                                   |
+| `--update` fails while staging                                                                                                                                                                                                                                                                                                                 | 1    | The previous `.groundwork/update/`, if any, is left exactly as it was; the message names the cause.                                                                                               |
 
 A flag value that starts with `-` counts as missing, and `--pack` and `--add-pack`
 are the only value flags you can repeat. `--help`, `--version`, `--list-packs` and `--update` exit `0` (and `--check-update` exits `0` or `3`), but an
@@ -535,6 +671,8 @@ examples. From 1.0.0, the public API is:
    `0` is success, `1` is a runtime failure, `2` is a bad invocation, `3` is
    "an update is available" from `--check-update` (see
    [Exit codes and failure behaviour](#exit-codes-and-failure-behaviour)).
+   The `--json` documents of `--list-packs` and `--check-update` are covered
+   too, under the `schemaVersion` rules in [Scripting](#scripting).
    The mode is announced on stdout as `adopt mode: <signal>` (adopt only)
    and in the report as `**Mode:** adopt -- <signal>`; the signals are
    listed under [Mode signals](#mode-signals).

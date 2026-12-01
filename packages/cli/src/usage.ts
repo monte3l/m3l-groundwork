@@ -47,6 +47,7 @@ export const USAGE: string = [
   "  --verbose               With --check-update: list every file and every note subject",
   "",
   "Other",
+  "  --json                  With --list-packs or --check-update: print one JSON document",
   "  -h, --help              Print this message",
   "  -v, --version           Print the CLI's version",
   "",

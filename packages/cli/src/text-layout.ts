@@ -93,6 +93,30 @@ export function wrap(text: string, width: number): string[] {
   return lines;
 }
 
+/** The characters a POSIX shell reads literally: a word of only these needs no quotes. */
+const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/**
+ * `text` as one POSIX shell word, for a command the user is meant to paste:
+ * as is when it is non-empty and every character is in
+ * `[A-Za-z0-9_@%+=:,./-]`, otherwise single-quoted with each `'` written as
+ * `'\''` (the empty string becomes `''`), so a pasted command cannot expand
+ * or run anything in it. Quoting is all it does: a caller printing to a
+ * terminal escapes control characters first.
+ *
+ * @example
+ * ```ts
+ * import { shellQuote } from "./text-layout.js";
+ *
+ * shellQuote("/work/my-app"); // "/work/my-app"
+ * shellQuote("/work/it's"); // "'/work/it'\\''s'"
+ * ```
+ */
+export function shellQuote(text: string): string {
+  if (SHELL_SAFE.test(text)) return text;
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 /**
  * An aligned table: every column but the last padded to its widest cell
  * (header included) plus two spaces, and the last column wrapped with
