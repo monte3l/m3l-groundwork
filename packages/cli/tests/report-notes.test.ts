@@ -308,3 +308,27 @@ describe("formatNotes", () => {
     },
   );
 });
+
+describe("formatNotes verbose", () => {
+  const many = Array.from({ length: 7 }, (_, i) => ({
+    kind: "unreadable-file" as const,
+    subject: `f${String(i + 1)}.ts`,
+    text: `f${String(i + 1)}.ts unreadable`,
+  }));
+
+  it("keeps the five-subject cap by default", () => {
+    const text = formatNotes(many, { width: 200, fetchBase: false }).join("\n");
+    expect(text).toContain("(+2 more)");
+    expect(text).not.toContain("f7.ts");
+  });
+
+  it("lists every subject without '(+N more)' when verbose", () => {
+    const text = formatNotes(many, {
+      width: 200,
+      fetchBase: false,
+      verbose: true,
+    }).join("\n");
+    expect(text).not.toContain("more)");
+    expect(text).toContain("f6.ts, f7.ts");
+  });
+});

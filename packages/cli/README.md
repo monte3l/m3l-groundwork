@@ -193,26 +193,45 @@ closest release, or you pass `--base-version`) with the ones the running CLI
 ships, and counts what changed, was added or was removed upstream, plus any
 outdated packs. A project installed by the running release reads as up to date.
 It writes nothing to your project and needs no network unless you add
-`--fetch-base` (see below). When your project is
-behind, it also says what an update would do to your own files, for example
-`if you update: 4 update cleanly, 2 need a merge, 1 conflict`: files you never
-touched update cleanly, files you changed and groundwork changed too need a
-merge, a `package.json` or settings file that both sides changed is merged key
-by key (a dependency bump no longer conflicts with the rest of
-`devDependencies`) and only conflicts on a key both sides changed, and files you
-changed but groundwork did not are left alone. Files that `/customize` tailored
-for you, such as a `pnpm` command rewritten to `npm`, stay yours unless groundwork
-also changed them. It lists every comparison that could not run (including the
-preview of what an update would do) under a `Notes` heading. Repeated notes of
-the same kind (files with no usable base copy, saved base copies that do not
-match the lock, files that could not be read, packs that are not in the ledger,
-packs that could not be classified) merge into one counted entry that names the
-first five and says how many more; every other note is its own entry. It also
-says how many comparisons were skipped in the final line, so a bare "up to date" never hides a skipped check. In
-the rare case where the templates are unchanged but your own files would still
-change, the last line says so and the exit code stays `0`. Exit `0` means up to
-date and exit `3` means an update is available, so a CI job or a hook can act on
-it. Run it with `@latest` to compare against the newest release.
+`--fetch-base` (see below).
+
+The first line is the verdict, for example
+`Update available: 1.4.0 -> 1.6.1 (base from .groundwork/groundwork.lock.json)`
+or `Up to date: base 1.6.1 (from .groundwork/groundwork.lock.json), CLI 1.6.1`;
+a base matched to the closest release reads `(base inferred from your files)`.
+Then come up to four sections, each printed only when it has something to say:
+
+- `Upstream changes`: how many files changed, were added or were removed in the
+  core templates and in each installed pack.
+- `What an update would do to your files`: the files grouped by what an update
+  would do to them, for example `update cleanly (4)`, `need a merge (2)` and
+  `conflict (1)`, each followed by up to ten paths. Files you never touched
+  update cleanly, files you changed and groundwork changed too need a merge, a
+  `package.json` or settings file that both sides changed is merged key by key (a
+  dependency bump no longer conflicts with the rest of `devDependencies`) and only
+  conflicts on a key both sides changed, and files you changed but groundwork did
+  not are left alone and not listed. Files that `/customize` tailored for you,
+  such as a `pnpm` command rewritten to `npm`, stay yours unless groundwork also
+  changed them. Add `--verbose` to list every file with the reason for its group.
+- `Notes`: every comparison that could not run, including the preview of what an
+  update would do. Repeated notes of the same kind (files with no usable base
+  copy, saved base copies that do not match the lock, files that could not be
+  read, packs that are not in the ledger, packs that could not be classified)
+  merge into one counted entry that names the first five and says how many more
+  (`--verbose` names them all); every other note is its own entry.
+- `Next`: only when an update is available, the exact `--update` command to run,
+  pinned to the release that ran the check
+  (`npx @monte3l/groundwork@1.6.1 ./my-project --update`), with the directory
+  single-quoted when it holds a space or another shell character, repeating
+  `--base-version`, and adding `--fetch-base` when you passed it or when some
+  file's base is known only by its hash; then `/customize update`.
+
+When comparisons were skipped the verdict says so
+(`Up to date, but 2 comparison(s) were skipped -- see Notes`), so a bare "up to
+date" never hides a skipped check. When the templates changed upstream but your
+files already match or keep them, the verdict says that too and the exit code
+stays `0`. Exit `0` means up to date and exit `3` means an update is available,
+so a CI job or a hook can act on it. Run it with `@latest` to compare against the newest release.
 
 To stage the update, run `npx @monte3l/groundwork <dir> --update`, the same
 two-step shape as adding a pack: the CLI stages and `/customize update` applies.
@@ -268,6 +287,7 @@ matches the recorded hash, and `plan.json` records whether a fetch ran
 | `--check-update`         | Report whether the running CLI's templates differ from the release this project was installed from, without writing anything. Exit `0` when up to date, `3` when an update is available. Needs a directory. Works offline unless `--fetch-base` is given.                                    |
 | `--base-version <x.y.z>` | With `--check-update` or `--update`: use this release as the base instead of the one the lock records (or the closest match, when the project has no lock).                                                                                                                                  |
 | `--fetch-base`           | With `--check-update` or `--update`: when a file's base is known only by its hash (or with `--base-version`), fetch that release with `npm pack` and compare against its files. The only network step of an update; needs `npm`.                                                             |
+| `--verbose`              | With `--check-update`: list every file an update would touch, with its reason, and every subject of a merged note.                                                                                                                                                                           |
 | `--update`               | Stage an update for a project that is already set up, under `.groundwork/update/`: the new files, three-way merge results, the new lock and a plan. Writes nothing else; `/customize update` applies it. Needs a directory.                                                                  |
 | `--help`, `--version`    | Print usage, or the CLI's version.                                                                                                                                                                                                                                                           |
 
@@ -457,7 +477,7 @@ everything else that goes wrong at run time. Exit `3` is only ever returned by
 | `--add-pack` for an unknown pack, a fresh-only pack on an adopted project, an installed pack without `--reinstall`, or a pack whose required path is missing from a bootstrapped project                                                                                                  | 2    | Nothing is staged, for any of the named packs.                                                                                                                                                    |
 | `--add-pack` fails while staging                                                                                                                                                                                                                                                          | 1    | Packs staged before the failure stay staged; the message names which were staged and which were not. Re-run for the rest.                                                                         |
 | A pack's manifest fails to load                                                                                                                                                                                                                                                           | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
-| `--check-update` with `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install` or `--list-packs`; `--base-version` or `--fetch-base` without `--check-update` or `--update`; a `--base-version` that is not `x.y.z`                                       | 2    | Names the conflicting flags.                                                                                                                                                                      |
+| `--check-update` with `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install` or `--list-packs`; `--base-version` or `--fetch-base` without `--check-update` or `--update`; `--verbose` without `--check-update`; a `--base-version` that is not `x.y.z` | 2    | Names the conflicting flags.                                                                                                                                                                      |
 | `--check-update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, or a base release it cannot find                                                                         | 2    | Nothing is written. The message says what to do: re-run adopt, pass `--base-version`, or run a newer CLI.                                                                                         |
 | `--check-update` cannot read the CLI's own template history                                                                                                                                                                                                                               | 1    | A broken install, not a bad invocation.                                                                                                                                                           |
 | `--update` with `--check-update`, `--pack`, `--add-pack`, `--reinstall`, `--adopt`, `--fresh`, `--force`, `--skip-install`, `--list-packs` or `--name`; `--base-version` without `--check-update` or `--update`                                                                           | 2    | Names the conflicting flags.                                                                                                                                                                      |

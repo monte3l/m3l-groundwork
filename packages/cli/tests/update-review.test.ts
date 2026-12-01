@@ -734,7 +734,7 @@ describe("packaging defects and notes", () => {
 
 describe("--update and --check-update agree on whether an update is available", () => {
   const FINAL =
-    "up to date (base 1.0.0 (lock), CLI 99.0.0): 1 file(s) changed upstream, but your project already matches or keeps them";
+    "Up to date: 1 file(s) changed upstream, but your project already matches or keeps them (base 1.0.0, CLI 99.0.0)";
 
   /** Upstream changed TAKE since 1.0.0, yet nothing would change here. */
   const NOTHING_TO_DO: readonly [string, () => { history: TemplateHistory }][] =
@@ -779,9 +779,9 @@ describe("--update and --check-update agree on whether an update is available", 
 
       expect(runCheckUpdate({ targetDir: project }, deps)).toBe(0);
       const lines = output().split("\n");
-      expect(lines).toContain("1 file(s) changed upstream, 0 added, 0 removed");
-      expect(lines.at(-1)).toBe(FINAL);
-      expect(output()).not.toContain("update available");
+      expect(lines).toContain("  core: 1 changed, 0 added, 0 removed");
+      expect(lines[0]).toBe(FINAL);
+      expect(output()).not.toContain("Update available");
 
       log.mockClear();
       expect(runUpdate({ targetDir: project }, deps)).toBe(0);
@@ -795,7 +795,7 @@ describe("--update and --check-update agree on whether an update is available", 
     olderProject(project, pristine);
     const deps = updateDeps();
     expect(runCheckUpdate({ targetDir: project }, deps)).toBe(3);
-    expect(output()).toContain("update available");
+    expect(output()).toContain("Update available:");
     log.mockClear();
     expect(runUpdate({ targetDir: project }, deps)).toBe(0);
     expect(output()).toContain("staged update");

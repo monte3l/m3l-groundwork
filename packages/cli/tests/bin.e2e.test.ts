@@ -190,7 +190,7 @@ describe("bin/m3l-groundwork.mjs --check-update exit codes", () => {
         bootstrap(dir);
         const upToDate = checkUpdate(dir);
         expect(upToDate.status).toBe(0);
-        expect(upToDate.stdout).toContain("up to date");
+        expect(upToDate.stdout).toMatch(/up to date/i);
 
         const lockPath = join(dir, ".groundwork", "groundwork.lock.json");
         const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
@@ -216,7 +216,7 @@ describe("bin/m3l-groundwork.mjs --check-update exit codes", () => {
         writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
         const outdated = checkUpdate(dir);
         expect(outdated.status).toBe(3);
-        expect(outdated.stdout).toContain("update available");
+        expect(outdated.stdout).toContain("Update available:");
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

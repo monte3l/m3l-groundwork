@@ -80,8 +80,9 @@ export function noteText(note: ReportNote): string {
 /**
  * How {@link formatNotes} lays the block out: the line width, whether
  * `--fetch-base` was passed (a merged base-hash-only or base-snapshot-mismatch
- * entry suggests it when not), the base release that flag would fetch, and how to paint the `!`
- * marker (unpainted by default).
+ * entry suggests it when not), the base release that flag would fetch, how to paint the `!`
+ * marker (unpainted by default), and whether a merged entry names every
+ * subject (`verbose`) rather than the first five and `(+N more)`.
  *
  * @example
  * ```ts
@@ -95,6 +96,7 @@ export interface FormatNotesOptions {
   readonly fetchBase: boolean;
   readonly baseVersion?: string | undefined;
   readonly warn?: ((text: string) => string) | undefined;
+  readonly verbose?: boolean | undefined;
 }
 
 /** The most subjects a merged entry names before `(+N more)`. */
@@ -102,8 +104,9 @@ const MAX_SUBJECTS = 5;
 /** The width of an entry's `  ! ` lead and its continuation indent. */
 const LEAD_WIDTH = 4;
 
-/** `subjects` joined, the first five only, then `(+N more)`. */
-function subjectList(subjects: readonly string[]): string {
+/** `subjects` joined: every one when `verbose`, else the first five then `(+N more)`. */
+function subjectList(subjects: readonly string[], verbose: boolean): string {
+  if (verbose) return subjects.join(", ");
   const shown = subjects.slice(0, MAX_SUBJECTS).join(", ");
   const more = subjects.length - MAX_SUBJECTS;
   return more > 0 ? `${shown} (+${String(more)} more)` : shown;
@@ -129,7 +132,7 @@ function mergedText(
   options: FormatNotesOptions,
 ): string {
   const count = String(subjects.length);
-  const list = subjectList(subjects);
+  const list = subjectList(subjects, options.verbose === true);
   switch (kind) {
     case "base-hash-only":
       return `${count} files have no usable saved copy of their base, so they are compared by hash only: ${list}.${fetchBaseRemedy(options)}`;
@@ -191,7 +194,7 @@ function entriesOf(notes: readonly ReportNote[]): Entry[] {
  * `options.width` with continuation lines indented four spaces. Identical
  * plain notes, and groupable notes of the same kind and subject, print once;
  * two or more distinct subjects of one kind merge into one counted entry
- * naming at most five of them; entries keep first-occurrence order. Only
+ * naming at most five of them (every one when `options.verbose`); entries keep first-occurrence order. Only
  * the `!` marker goes through `options.warn`. Does not escape anything:
  * callers escape project-controlled text first.
  *

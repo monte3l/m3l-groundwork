@@ -122,7 +122,7 @@ function lockText(baseVersion: string): string {
 }
 
 describe("runCheckUpdate", () => {
-  it("exits 0 with 'up to date (base X, CLI Y)' when the base equals the running version", () => {
+  it("exits 0 with 'Up to date: base X (from source), CLI Y' when the base equals the running version", () => {
     bootstrapInto(project);
     const before = snapshotTree(project);
     const code = runCheckUpdate(
@@ -130,7 +130,9 @@ describe("runCheckUpdate", () => {
       { history: historyWith({}, "1.1.0"), runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output()).toContain("up to date (base 1.1.0 (flag), CLI 1.1.0)");
+    expect(output()).toContain(
+      "Up to date: base 1.1.0 (from --base-version), CLI 1.1.0",
+    );
     expect(snapshotTree(project)).toEqual(before);
   });
 
@@ -141,7 +143,9 @@ describe("runCheckUpdate", () => {
       { history: historyWith({}, "1.1.0"), runningVersion: "1.0.0" },
     );
     expect(code).toBe(0);
-    expect(output()).toContain("up to date (base 1.1.0 (flag), CLI 1.0.0)");
+    expect(output()).toContain(
+      "Up to date: base 1.1.0 (from --base-version), CLI 1.0.0",
+    );
   });
 
   it("exits 0 and prints 'up to date' when an older base recorded identical templates", () => {
@@ -151,9 +155,10 @@ describe("runCheckUpdate", () => {
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output().split("\n")[0]).toBe("base 1.0.0 (flag), CLI 1.1.0");
-    expect(output()).toContain("up to date");
-    expect(output()).not.toContain("update available");
+    expect(output().split("\n")[0]).toBe(
+      "Up to date: base 1.0.0 (from --base-version), CLI 1.1.0",
+    );
+    expect(output()).not.toContain("Update available");
   });
 
   it("exits 3 and counts the skill files as added when the /customize skill is not installed", () => {
@@ -167,11 +172,11 @@ describe("runCheckUpdate", () => {
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
     expect(code).toBe(3);
-    expect(output()).toContain("update available");
-    expect(output()).toContain("if you update: 10 new");
+    expect(output()).toContain("Update available:");
+    expect(output()).toContain("  new (10)");
   });
 
-  it("exits 3 with the counts and 'update available' for a seeded difference", () => {
+  it("exits 3 with the counts and 'Update available' for a seeded difference", () => {
     bootstrapInto(project);
     writeTree(project, { "only-in-base.txt": "x" });
     const before = snapshotTree(project);
@@ -188,10 +193,11 @@ describe("runCheckUpdate", () => {
     );
     expect(code).toBe(3);
     const text = output();
-    expect(text.split("\n")[0]).toBe("base 1.0.0 (flag), CLI 1.1.0");
-    expect(text).toContain("1 file(s) changed upstream, 0 added, 1 removed");
-    expect(text).toContain("update available");
-    expect(text).not.toContain("--update");
+    expect(text.split("\n")[0]).toBe(
+      "Update available: 1.0.0 -> 1.1.0 (base from --base-version)",
+    );
+    expect(text).toContain("Upstream changes");
+    expect(text).toContain("  core: 1 changed, 0 added, 1 removed");
     expect(snapshotTree(project)).toEqual(before);
   });
 
@@ -201,14 +207,19 @@ describe("runCheckUpdate", () => {
     const code = runCheckUpdate(
       { targetDir: project },
       {
-        history: historyWith({ "package.json": sha("older") }),
+        history: historyWith({
+          ...currentCoreHashes(),
+          "package.json": sha("older"),
+        }),
         runningVersion: "1.1.0",
       },
     );
     // The project already holds the CLI's package.json, so an update would
     // change nothing: upstream differs, yet the verdict is up to date.
     expect(code).toBe(0);
-    expect(output().split("\n")[0]).toBe("base 1.0.0 (lock), CLI 1.1.0");
+    expect(output().split("\n")[0]).toBe(
+      "Up to date: 1 file(s) changed upstream, but your project already matches or keeps them (base 1.0.0, CLI 1.1.0)",
+    );
   });
 
   it("lets --base-version override the lock", () => {
@@ -227,7 +238,9 @@ describe("runCheckUpdate", () => {
       { history: { history }, runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output().split("\n")[0]).toBe("base 1.0.5 (flag), CLI 1.1.0");
+    expect(output().split("\n")[0]).toBe(
+      "Up to date: base 1.0.5 (from --base-version), CLI 1.1.0",
+    );
   });
 
   it("prints a 'note:' line for a ledger pack the history cannot compare", () => {
@@ -245,8 +258,8 @@ describe("runCheckUpdate", () => {
     expect(output()).not.toContain("note: ");
     expect(output()).not.toContain("outdated: quality");
     // A skipped comparison is never reported as a bare "up to date".
-    expect(output()).toMatch(
-      /up to date \(\d+ comparison\(s\) skipped -- see notes\)/,
+    expect(output().split("\n")[0]).toMatch(
+      /^Up to date, but \d+ comparison\(s\) were skipped -- see Notes \(base .*, CLI .*\)$/,
     );
   });
 });
@@ -386,7 +399,9 @@ describe("runCheckUpdate: the running version is not in the history", () => {
       { history: historyWith({}, "1.0.0"), runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output()).toContain("up to date (base 1.1.0 (lock), CLI 1.1.0)");
+    expect(output()).toContain(
+      "Up to date: base 1.1.0 (from .groundwork/groundwork.lock.json), CLI 1.1.0",
+    );
   });
 
   it("infers the running version when the live templates match the project best", () => {
@@ -399,7 +414,9 @@ describe("runCheckUpdate: the running version is not in the history", () => {
       },
     );
     expect(code).toBe(0);
-    expect(output()).toContain("up to date (base 1.1.0 (inferred), CLI 1.1.0)");
+    expect(output()).toContain(
+      "Up to date: base 1.1.0 (inferred from your files), CLI 1.1.0",
+    );
   });
 });
 
@@ -432,7 +449,7 @@ describe("runCheckUpdate: ledger packs under the up-to-date shortcut", () => {
     );
     expect(code).toBe(3);
     expect(output()).toMatch(/pack "quality": /);
-    expect(output()).toContain("update available");
+    expect(output()).toContain("Update available:");
   });
 
   it("prints ', manifest changed' on the pack line when the manifest hash differs", () => {
@@ -454,13 +471,15 @@ describe("runCheckUpdate: ledger packs under the up-to-date shortcut", () => {
       { history, runningVersion: "1.1.0" },
     );
     expect(code).toBe(0);
-    expect(output()).toContain("up to date (base 1.1.0 (lock), CLI 1.1.0)");
-    expect(output()).not.toContain("update available");
+    expect(output()).toContain(
+      "Up to date: base 1.1.0 (from .groundwork/groundwork.lock.json), CLI 1.1.0",
+    );
+    expect(output()).not.toContain("Update available");
   });
 });
 
 describe("runCheckUpdate: honest verdicts and notes", () => {
-  it("reports 'up to date (N comparison(s) skipped -- see notes)' with exit 0 for a pack the history cannot compare", () => {
+  it("reports 'Up to date, but N comparison(s) were skipped' with exit 0 for a pack the history cannot compare", () => {
     bootstrapInto(project, ["quality"]);
     writeTree(project, { [LEDGER_PATH]: ledgerText("0.5.0") });
     const code = runCheckUpdate(
@@ -469,12 +488,12 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
     );
     expect(code).toBe(0);
     expect(flatOutput()).toMatch(/ {2}! .*quality/);
-    expect(output()).toMatch(
-      /up to date \(\d+ comparison\(s\) skipped -- see notes\)/,
+    expect(output().split("\n")[0]).toMatch(
+      /^Up to date, but \d+ comparison\(s\) were skipped -- see Notes \(base .*, CLI .*\)$/,
     );
   });
 
-  it("keeps 'update available' and exit 3 when a comparison was skipped but a change exists", () => {
+  it("keeps 'Update available' and exit 3 when a comparison was skipped but a change exists", () => {
     bootstrapInto(project, ["quality"]);
     writeTree(project, {
       [LEDGER_PATH]: ledgerText("0.5.0"),
@@ -491,7 +510,7 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       },
     );
     expect(code).toBe(3);
-    expect(output()).toContain("update available");
+    expect(output()).toContain("Update available:");
   });
 
   it("notes a pack installed by file evidence but missing from the ledger", () => {
@@ -541,8 +560,8 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
     expect(notesAt).toBeGreaterThanOrEqual(0);
     expect(flat.indexOf(sixFiles)).toBeGreaterThan(notesAt);
     expect(flat).not.toContain("note: ");
-    expect(output().split("\n").at(-1)).toBe(
-      "up to date (8 comparison(s) skipped -- see notes)",
+    expect(output().split("\n")[0]).toMatch(
+      /^Up to date, but 8 comparison\(s\) were skipped -- see Notes /,
     );
   });
 
@@ -580,7 +599,9 @@ describe("runCheckUpdate: honest verdicts and notes", () => {
       { targetDir: project },
       { history: { history }, runningVersion: "1.1.0" },
     );
-    expect(output().split("\n")[0]).toBe("base 1.0.0 (inferred), CLI 1.1.0");
+    expect(output().split("\n")[0]).toBe(
+      "Up to date: base 1.0.0 (inferred from your files), CLI 1.1.0",
+    );
     expect(flatOutput()).toMatch(/ {2}! .*tie/i);
   });
 });
@@ -642,7 +663,7 @@ describe("runCheckUpdate: damaged inputs", () => {
 });
 
 describe.skipIf(process.platform === "win32")(
-  "runCheckUpdate: 'if you update' preview",
+  "runCheckUpdate: 'What an update would do' preview",
   () => {
     let scratch: string;
     beforeEach(() => {
@@ -677,7 +698,7 @@ describe.skipIf(process.platform === "win32")(
       };
     }
 
-    it("prints one 'if you update:' line with the non-zero counts, after the count lines", () => {
+    it("lists the changed files under 'What an update would do', after 'Upstream changes' and before Notes", () => {
       const { history } = olderProject();
       const code = runCheckUpdate(
         { targetDir: project },
@@ -685,12 +706,14 @@ describe.skipIf(process.platform === "win32")(
       );
       expect(code).toBe(3);
       const lines = output().split("\n");
-      const preview = lines.filter((l) => l.startsWith("if you update:"));
-      expect(preview).toEqual([
-        "if you update: 1 update cleanly, 1 need a merge",
+      const heading = lines.indexOf("What an update would do to your files");
+      expect(heading).toBeGreaterThan(lines.indexOf("Upstream changes"));
+      expect(lines.slice(heading + 1, heading + 5)).toEqual([
+        "  update cleanly (1)",
+        "    lefthook.yml",
+        "  need a merge (1)",
+        "    eslint.config.js",
       ]);
-      const countIndex = lines.findIndex((l) => l.includes("changed upstream"));
-      expect(lines.indexOf(preview[0] as string)).toBeGreaterThan(countIndex);
       expect(theirsLeftovers()).toEqual([]);
     });
 
@@ -704,7 +727,7 @@ describe.skipIf(process.platform === "win32")(
       expect(snapshotTree(project)).toEqual(before);
     });
 
-    it("omits the line when nothing would change locally, and reports up to date with exit 0", () => {
+    it("omits the file section when nothing would change locally, and reports up to date with exit 0", () => {
       bootstrapFresh(project);
       const base = readLockOrThrow(project).baseVersion;
       const code = runCheckUpdate(
@@ -720,18 +743,18 @@ describe.skipIf(process.platform === "win32")(
       // Upstream changed lefthook.yml, but the project already holds the
       // CLI's copy: the preview ran and found nothing actionable.
       expect(code).toBe(0);
-      expect(output()).not.toContain("if you update:");
-      expect(output()).not.toContain("update available");
+      expect(output()).not.toContain("What an update would do");
+      expect(output()).not.toContain("Update available");
       expect(output().split("\n")).toContain(
-        "1 file(s) changed upstream, 0 added, 0 removed",
+        "  core: 1 changed, 0 added, 0 removed",
       );
-      expect(output().split("\n").at(-1)).toBe(
-        `up to date (base ${base} (lock), CLI 99.0.0): 1 file(s) changed upstream, but your project already matches or keeps them`,
+      expect(output().split("\n")[0]).toBe(
+        `Up to date: 1 file(s) changed upstream, but your project already matches or keeps them (base ${base}, CLI 99.0.0)`,
       );
       expect(theirsLeftovers()).toEqual([]);
     });
 
-    it("omits the line and builds no tree when the base is not older than the CLI", () => {
+    it("omits the file section and builds no tree when the base is not older than the CLI", () => {
       bootstrapFresh(project);
       const base = readLockOrThrow(project).baseVersion;
       const code = runCheckUpdate(
@@ -742,7 +765,7 @@ describe.skipIf(process.platform === "win32")(
         },
       );
       expect(code).toBe(0);
-      expect(output()).not.toContain("if you update:");
+      expect(output()).not.toContain("What an update would do");
     });
 
     it("cleans the temp tree even when printing throws", () => {
@@ -759,10 +782,10 @@ describe.skipIf(process.platform === "win32")(
       expect(theirsLeftovers()).toEqual([]);
     });
 
-    /** The final line printed. */
-    const lastLine = (): string => output().split("\n").at(-1) ?? "";
+    /** The verdict: the first line printed. */
+    const lastLine = (): string => output().split("\n")[0] ?? "";
     const SKIPPED =
-      /^up to date \([1-9]\d* comparison\(s\) skipped -- see notes\)$/;
+      /^Up to date, but [1-9]\d* comparison\(s\) were skipped -- see Notes \(base /;
 
     /** A project whose base is older than the CLI but whose templates are unchanged. */
     function unchangedProject(): { history: { history: TemplateHistory } } {
@@ -807,7 +830,7 @@ describe.skipIf(process.platform === "win32")(
       expect(lastLine()).toMatch(SKIPPED);
     });
 
-    it("never closes with a bare 'up to date (base ...' when a preview note was printed", () => {
+    it("never opens with a bare 'Up to date: base ...' verdict when a preview note was printed", () => {
       const { history } = unchangedProject();
       const migrationsPath = join(root, "migrations.json");
       writeFileSync(migrationsPath, "{ not json");
@@ -816,10 +839,10 @@ describe.skipIf(process.platform === "win32")(
         { history, runningVersion: "99.0.0", migrationsPath },
       );
       expect(output()).toContain("\nNotes\n");
-      expect(lastLine()).not.toMatch(/^up to date \(base /);
+      expect(lastLine()).not.toMatch(/^Up to date: base /);
     });
 
-    it("never closes with a bare 'up to date (base ...' after printing 'if you update:'", () => {
+    it("never opens with a bare 'Up to date: base ...' verdict when the preview lists files", () => {
       bootstrapFresh(project);
       // The history says nothing changed upstream, yet the project's own
       // base snapshot is older, so the preview has something to report.
@@ -829,8 +852,8 @@ describe.skipIf(process.platform === "win32")(
         { targetDir: project },
         { history, runningVersion: "99.0.0" },
       );
-      expect(output()).toContain("if you update:");
-      expect(lastLine()).not.toMatch(/^up to date \(base /);
+      expect(output()).toContain("What an update would do");
+      expect(lastLine()).not.toMatch(/^Up to date: base /);
     });
 
     it("notes a ledger pack the CLI no longer ships, saying its files are left alone", () => {
@@ -876,8 +899,8 @@ describe.skipIf(process.platform === "win32")(
         expect(output()).toContain(
           "  ! update preview skipped: classifier exploded",
         );
-        expect(output()).toContain("update available");
-        expect(output()).not.toContain("if you update:");
+        expect(output()).toContain("Update available:");
+        expect(output()).not.toContain("What an update would do");
         expect(theirsLeftovers()).toEqual([]);
       });
 
@@ -903,8 +926,8 @@ describe.skipIf(process.platform === "win32")(
         );
         rmSync(leftover, { recursive: true, force: true });
         expect(code).toBe(3);
-        expect(output()).toContain("if you update:");
-        expect(output()).toContain("update available");
+        expect(output()).toContain("What an update would do");
+        expect(output()).toContain("Update available:");
         // The path may be hard-split by wrapping, so compare without whitespace.
         const squash = (text: string): string => text.replaceAll(/\s+/g, "");
         const notesBlock = output().slice(output().indexOf("\nNotes\n"));

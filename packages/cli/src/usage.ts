@@ -44,6 +44,7 @@ export const USAGE: string = [
   "  --update                Stage an update under .groundwork/update/ for /customize update",
   "  --base-version <x.y.z>  With --check-update or --update: compare against this release",
   "  --fetch-base            With --check-update or --update: download the base release (needs npm)",
+  "  --verbose               With --check-update: list every file and every note subject",
   "",
   "Other",
   "  -h, --help              Print this message",

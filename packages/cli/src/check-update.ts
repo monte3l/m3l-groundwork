@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `m3l-groundwork <dir> --check-update [--base-version <x.y.z>]`: offline and
- * read-only, reports whether the running CLI's templates differ from the
- * release the project was installed from. Exit code 0 when up to date, 3
+ * `m3l-groundwork <dir> --check-update [--base-version <x.y.z>] [--verbose]`:
+ * offline and read-only, reports whether the running CLI's templates differ
+ * from the release the project was installed from, which of the project's
+ * files an update would touch, and the exact command that applies it. Exit code 0 when up to date, 3
  * when an update is available; a bad invocation or an unsuitable target is a
  * `CliUsageError` (exit 2), anything else an `Error` (exit 1).
  */
+import process from "node:process";
 import type { FetchedBase, RunNpm } from "./fetch-base.js";
 import { resolveCliVersion } from "./inventory.js";
+import { LOCK_FILE } from "./lock.js";
 import type { Lock } from "./lock.js";
 import { loadMigrations } from "./migrations.js";
 import {
@@ -23,17 +26,21 @@ import {
 import { packsRootDir } from "./packs.js";
 import type { ReportNote } from "./report-notes.js";
 import type { TemplateHistory } from "./template-history.js";
+import { paint } from "./term.js";
 import { buildTheirsTree } from "./theirs-tree.js";
 import { buildTokens } from "./tokens.js";
 import { diffAgainstHistory, resolveUpdateBase } from "./update-base.js";
-import type { FileDiff } from "./update-base.js";
+import type { FileDiff, UpdateBase } from "./update-base.js";
 import { classifyProject } from "./update-classify.js";
+import type { UpdateFileEntry } from "./update-classify.js";
 import {
+  ACTION_WORDING,
   assertUpdatableOrigin,
   assertUpdateTarget,
+  escapeInline,
   fetchedBaseFor,
-  formatUpdateCounts,
   installedCoreDir,
+  isActionable,
   isUpdateAvailable,
   ledgerPackVersions,
   messageOf,
@@ -44,17 +51,19 @@ import {
 
 /**
  * `--check-update`'s options: the project directory, the `--base-version`
- * override when given, and `--fetch-base`.
+ * override when given, `--fetch-base`, and `--verbose` (list every file with
+ * its reason, and every note subject).
  *
  * @example
  * ```ts
- * const options: CheckUpdateOptions = { targetDir: "/path/to/project", baseVersion: "1.4.0", fetchBase: true };
+ * const options: CheckUpdateOptions = { targetDir: "/path/to/project", baseVersion: "1.4.0", fetchBase: true, verbose: true };
  * ```
  */
 export interface CheckUpdateOptions {
   readonly targetDir: string;
   readonly baseVersion?: string | undefined;
   readonly fetchBase?: boolean | undefined;
+  readonly verbose?: boolean | undefined;
 }
 
 /**
@@ -62,7 +71,8 @@ export interface CheckUpdateOptions {
  * (default: `loadTemplateHistory()`), the running CLI version (default:
  * `resolveCliVersion()`) and the running CLI's `templates/core` (default:
  * the installed one, which must be readable; an explicit directory that is
- * absent is compared as an empty tree); for the `if you update:` preview,
+ * absent is compared as an empty tree); for the preview of what an update
+ * would do,
  * the classifier (default: `classifyProject`), the theirs-tree builder
  * (default: `buildTheirsTree`) and the migrations file (default: the
  * shipped one); for `--fetch-base`, how `npm` runs (default: spawned with
@@ -97,13 +107,17 @@ function assertDirectory(targetDir: string): void {
   );
 }
 
-/** `<n> file(s) changed upstream, <a> added, <r> removed`. */
-function countLine(diff: FileDiff): string {
-  return `${String(diff.changed.length)} file(s) changed upstream, ${String(diff.added.length)} added, ${String(diff.removed.length)} removed`;
-}
-
 function fileCount(diff: FileDiff): number {
   return diff.changed.length + diff.added.length + diff.removed.length;
+}
+
+/** `diff`'s changed, added and removed counts. */
+function countsOf(diff: FileDiff): UpstreamCounts {
+  return {
+    changed: diff.changed.length,
+    added: diff.added.length,
+    removed: diff.removed.length,
+  };
 }
 
 function hasChanges(diff: FileDiff): boolean {
@@ -118,20 +132,20 @@ interface PreviewDeps {
 }
 
 /**
- * The `if you update:` line, its notes, how many comparisons it skipped,
- * and whether an update would change the project (`undefined` when the
- * classifier did not run).
+ * The entries an update would act on (empty when the classifier did not
+ * run), the preview's notes, how many comparisons it skipped, and whether
+ * an update would change the project (`undefined` when the classifier did
+ * not run).
  */
 interface UpdatePreview {
-  readonly line: string | undefined;
+  readonly files: readonly UpdateFileEntry[];
   readonly notes: readonly ReportNote[];
   readonly skipped: number;
   readonly available: boolean | undefined;
 }
 
 /**
- * The `if you update: ...` line (or none when nothing would change) and its
- * notes: builds the running CLI's theirs tree, classifies the project
+ * The classifier's actionable entries (in its order) and its notes: builds the running CLI's theirs tree, classifies the project
  * against it, and removes the tree before returning. Never throws for a
  * preview failure: a tree that cannot be built, damaged migrations, a
  * classifier failure or a ledger pack this CLI no longer ships is a note
@@ -173,13 +187,13 @@ function updatePreview(
   } catch (error) {
     notes.push(`update preview skipped: ${messageOf(error)}`);
     return {
-      line: undefined,
+      files: [],
       notes,
       skipped: skipped + 1,
       available: undefined,
     };
   }
-  let line: string | undefined;
+  let files: readonly UpdateFileEntry[] = [];
   let available: boolean | undefined;
   try {
     for (const name of theirs.missingPacks) {
@@ -207,8 +221,7 @@ function updatePreview(
     notes.push(...result.notes);
     skipped += result.notes.length;
     available = isUpdateAvailable(result.entries, input.outdatedPacks);
-    const parts = formatUpdateCounts(result.summary);
-    if (parts.length > 0) line = `if you update: ${parts.join(", ")}`;
+    files = result.entries.filter(({ action }) => isActionable(action));
   } catch (error) {
     notes.push(`update preview skipped: ${messageOf(error)}`);
     skipped += 1;
@@ -223,13 +236,274 @@ function updatePreview(
       );
     }
   }
-  return { line, notes, skipped, available };
+  return { files, notes, skipped, available };
 }
 
-/** The lines `--check-update` prints, computed before any is printed. */
-interface CheckUpdateReport {
-  readonly lines: readonly string[];
+/**
+ * The verdict `--check-update` opens with: an update would change the
+ * project; up to date with nothing changed upstream; up to date although
+ * upstream changed (the project already matches or keeps those files); or
+ * up to date only as far as the comparisons that ran go.
+ *
+ * @example
+ * ```ts
+ * const verdict: CheckUpdateVerdict = "update-available";
+ * ```
+ */
+type CheckUpdateVerdict =
+  | "update-available"
+  | "up-to-date"
+  | "up-to-date-upstream-changed"
+  | "up-to-date-skipped";
+
+/**
+ * How many files changed, were added and were removed upstream.
+ *
+ * @example
+ * ```ts
+ * const counts: UpstreamCounts = { changed: 3, added: 1, removed: 0 };
+ * ```
+ */
+interface UpstreamCounts {
+  readonly changed: number;
+  readonly added: number;
+  readonly removed: number;
+}
+
+/**
+ * Everything `--check-update` found, before any of it is rendered: the
+ * verdict, the base (version and where it came from) and the running CLI
+ * version, the upstream counts (core only when it differs, each ledger pack
+ * that differs), the files an update would act on (actionable entries only,
+ * in the classifier's order), the notes, how many comparisons were
+ * skipped, how many files changed upstream in total, and whether an update
+ * is available (the exit code). {@link renderCheckUpdate} turns it into
+ * lines.
+ *
+ * @example
+ * ```ts
+ * const report: CheckUpdateReport = {
+ *   verdict: "up-to-date",
+ *   base: { version: "1.6.1", source: "lock" },
+ *   cliVersion: "1.6.1",
+ *   upstream: { core: undefined, packs: [] },
+ *   files: [],
+ *   notes: [],
+ *   skipped: 0,
+ *   changedUpstreamFiles: 0,
+ *   available: false,
+ * };
+ * ```
+ */
+export interface CheckUpdateReport {
+  readonly verdict: CheckUpdateVerdict;
+  readonly base: {
+    readonly version: string;
+    readonly source: UpdateBase["source"];
+  };
+  readonly cliVersion: string;
+  readonly upstream: {
+    readonly core: UpstreamCounts | undefined;
+    readonly packs: readonly (UpstreamCounts & {
+      readonly name: string;
+      readonly manifestChanged: boolean;
+    })[];
+  };
+  readonly files: readonly UpdateFileEntry[];
+  readonly notes: readonly ReportNote[];
+  readonly skipped: number;
+  readonly changedUpstreamFiles: number;
   readonly available: boolean;
+}
+
+/**
+ * How the verdict names each base source: `(base <label>)` when an update is
+ * available, `(<label>)` when up to date.
+ */
+const SOURCE_LABELS: Readonly<Record<UpdateBase["source"], string>> = {
+  flag: "from --base-version",
+  lock: `from ${LOCK_FILE}`,
+  inferred: "inferred from your files",
+};
+
+/** The most files a group lists before `+N more`, unless verbose. */
+const MAX_LISTED_FILES = 10;
+
+/** The verdict line, unpainted, every version escaped. */
+function verdictText(report: CheckUpdateReport): string {
+  const base = escapeInline(report.base.version);
+  const cli = escapeInline(report.cliVersion);
+  const label = SOURCE_LABELS[report.base.source];
+  switch (report.verdict) {
+    case "update-available":
+      return `Update available: ${base} -> ${cli} (base ${label})`;
+    case "up-to-date":
+      return `Up to date: base ${base} (${label}), CLI ${cli}`;
+    case "up-to-date-upstream-changed":
+      return `Up to date: ${String(report.changedUpstreamFiles)} file(s) changed upstream, but your project already matches or keeps them (base ${base}, CLI ${cli})`;
+    case "up-to-date-skipped":
+      return `Up to date, but ${String(report.skipped)} comparison(s) were skipped -- see Notes (base ${base}, CLI ${cli})`;
+    default: {
+      const exhaustive: never = report.verdict;
+      throw new Error(`unhandled verdict ${String(exhaustive)}`);
+    }
+  }
+}
+
+/** `<c> changed, <a> added, <r> removed`. */
+function countsText(counts: UpstreamCounts): string {
+  return `${String(counts.changed)} changed, ${String(counts.added)} added, ${String(counts.removed)} removed`;
+}
+
+/** The `Upstream changes` section, or `[]` when nothing differs. */
+function upstreamSection(report: CheckUpdateReport): string[] {
+  const { core, packs } = report.upstream;
+  if (core === undefined && packs.length === 0) return [];
+  const lines = ["", "Upstream changes"];
+  if (core !== undefined) lines.push(`  core: ${countsText(core)}`);
+  for (const pack of packs) {
+    const manifest = pack.manifestChanged ? ", manifest changed" : "";
+    lines.push(
+      `  pack "${escapeInline(pack.name)}": ${countsText(pack)}${manifest}`,
+    );
+  }
+  return lines;
+}
+
+/** One file line: `path` (or `old -> new`), with ` -- reason` when verbose. */
+function fileLine(entry: UpdateFileEntry, verbose: boolean): string {
+  const renamed =
+    entry.renamedTo === undefined ? "" : ` -> ${escapeInline(entry.renamedTo)}`;
+  const reason = verbose ? ` -- ${escapeInline(entry.reason)}` : "";
+  return `    ${escapeInline(entry.path)}${renamed}${reason}`;
+}
+
+/**
+ * The `What an update would do to your files` section, one group per
+ * action in {@link ACTION_WORDING} order, or `[]` when no file would change.
+ */
+function filesSection(report: CheckUpdateReport, verbose: boolean): string[] {
+  if (report.files.length === 0) return [];
+  const lines = ["", "What an update would do to your files"];
+  for (const [action, label] of ACTION_WORDING) {
+    const group = report.files.filter((entry) => entry.action === action);
+    if (group.length === 0) continue;
+    lines.push(`  ${label} (${String(group.length)})`);
+    const shown = verbose ? group : group.slice(0, MAX_LISTED_FILES);
+    for (const entry of shown) lines.push(fileLine(entry, verbose));
+    const more = group.length - shown.length;
+    if (more > 0) {
+      lines.push(`    +${String(more)} more (run with --verbose to list them)`);
+    }
+  }
+  return lines;
+}
+
+/**
+ * Whether a note says some base is known only by its hash, so `--update`
+ * should fetch the base release to merge those files properly.
+ */
+function needsFetchBase(notes: readonly ReportNote[]): boolean {
+  return notes.some(
+    (note) =>
+      typeof note !== "string" &&
+      (note.kind === "base-hash-only" ||
+        note.kind === "base-snapshot-mismatch"),
+  );
+}
+
+/** The characters a POSIX shell reads literally: a word of only these needs no quotes. */
+const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/**
+ * `text` as one POSIX shell word: as is when every character is
+ * {@link SHELL_SAFE}, otherwise single-quoted with each `'` written as
+ * `'\''`, so a pasted command cannot expand or run anything in it.
+ */
+function shellQuote(text: string): string {
+  if (SHELL_SAFE.test(text)) return text;
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
+/** The `Next` section, or `[]` when no update is available. */
+function nextSection(
+  report: CheckUpdateReport,
+  options: { readonly targetDir: string; readonly fetchBase: boolean },
+): string[] {
+  if (!report.available) return [];
+  const baseFlag =
+    report.base.source === "flag"
+      ? ` --base-version ${escapeInline(report.base.version)}`
+      : "";
+  const fetchFlag =
+    options.fetchBase || needsFetchBase(report.notes) ? " --fetch-base" : "";
+  return [
+    "",
+    "Next",
+    `  npx @monte3l/groundwork@${escapeInline(report.cliVersion)} ${shellQuote(escapeInline(options.targetDir))} --update${baseFlag}${fetchFlag}`,
+    "  then run /customize update in Claude Code",
+  ];
+}
+
+/**
+ * The lines `--check-update` prints for `report`, without printing them.
+ * The verdict comes first (painted as a warning when an update is available
+ * or comparisons were skipped, as a success otherwise, and plain when
+ * `options.stream` -- default `process.stdout` -- is not a TTY), then, each
+ * only when non-empty and after a blank line: `Upstream changes` (core and
+ * per-pack counts); `What an update would do to your files` (one group per
+ * action -- update cleanly, need a merge, conflict, need review, new,
+ * removed, renamed -- headed `label (count)`, at most ten paths per group
+ * then `+N more`, or with `options.verbose` every path with its reason);
+ * the `Notes` block (with `options.verbose`, a merged note names every
+ * subject); and, only when an update is available, `Next`: the exact
+ * `--update` command, pinned to `report.cliVersion`
+ * (`npx @monte3l/groundwork@<cli> <dir> --update`), for `options.targetDir`
+ * (single-quoted for a POSIX shell unless it is only safe characters;
+ * repeating `--base-version` when the base came from it, and `--fetch-base`
+ * when it was passed or a note says some base is known only by its hash),
+ * then `/customize update`.
+ * Every project-controlled string is escaped. Never changes `report`.
+ *
+ * @example
+ * ```ts
+ * import { renderCheckUpdate } from "./check-update.js";
+ *
+ * const lines = renderCheckUpdate(report, {
+ *   targetDir: "./my-project",
+ *   fetchBase: false,
+ *   verbose: false,
+ * });
+ * for (const line of lines) console.log(line);
+ * ```
+ */
+export function renderCheckUpdate(
+  report: CheckUpdateReport,
+  options: {
+    readonly targetDir: string;
+    readonly fetchBase: boolean;
+    readonly verbose: boolean;
+    readonly stream?: { readonly columns?: number; readonly isTTY?: boolean };
+  },
+): string[] {
+  const stream = options.stream ?? process.stdout;
+  const role =
+    report.verdict === "update-available" ||
+    report.verdict === "up-to-date-skipped"
+      ? "warning"
+      : "success";
+  return [
+    paint(stream, role, verdictText(report)),
+    ...upstreamSection(report),
+    ...filesSection(report, options.verbose),
+    ...notesBlock(report.notes, {
+      fetchBase: options.fetchBase,
+      baseVersion: report.base.version,
+      verbose: options.verbose,
+      stream,
+    }),
+    ...nextSection(report, options),
+  ];
 }
 
 /**
@@ -237,29 +511,26 @@ interface CheckUpdateReport {
  * code: 0 when up to date, 3 when an update is available -- the test
  * `--update` shares (`isUpdateAvailable`): when the preview ran, an entry
  * an update would act on or an outdated ledger pack; when it could not,
- * any upstream difference. Everything is
- * computed before anything is printed. Prints, through `console.log`,
- * `base <X> (<flag|lock|inferred>), CLI <Y>`, then a count line for the
- * core templates and for each ledger pack that differs, then -- when the
- * base is older than the running CLI -- `if you update: <counts>` (what an
- * update would do to this project's files: update cleanly, need a merge,
- * conflict, need review, new, removed, renamed; omitted when all are zero;
- * the temporary theirs tree it is computed from is always removed), any
- * a `Notes` block (migrations or packs the preview could not use,
- * a tie in inference, the project inspection's notes, a ledger pack that
- * could not be compared, a pack whose files show it installed -- or could
- * not be classified -- without a ledger entry; repeated notes of one kind
- * grouped into one counted entry, see `formatNotes`), and finally
- * `update available`, `up to date (N comparison(s) skipped -- see notes)`
- * when any comparison was skipped,
- * `up to date (base X (<source>), CLI Y): N file(s) changed upstream, but your project already matches or keeps them`
- * when upstream differs but nothing here would change, or `up to date (base X (<source>), CLI Y)`. A
- * base at or above the running version skips the core comparison; ledger
- * packs recorded at an older version are still compared. With
- * `options.fetchBase`, and only when the preview runs, the base release is
- * fetched from npm (the one network step) when `--base-version` was given
- * or some base is known only by its hash, and the preview compares against
- * its files. Never writes anything.
+ * any upstream difference. Everything is computed before anything is
+ * printed, then {@link renderCheckUpdate} lays it out and each line goes
+ * through `console.log`: the verdict first (`Update available: <base> -> <cli> (base from <source>)`,
+ * or `(base inferred from your files)`,
+ * or one of three `Up to date` forms -- plain,
+ * upstream changed but the project already matches or keeps those files, or
+ * comparisons were skipped), then the upstream counts, the files an update
+ * would touch (with `options.verbose`, every one and its reason), the
+ * `Notes` block (migrations or packs the preview could not use, a tie in
+ * inference, the project inspection's notes, a ledger pack that could not
+ * be compared, a pack whose files show it installed -- or could not be
+ * classified -- without a ledger entry; repeated notes of one kind grouped,
+ * see `formatNotes`), and, when an update is available, the `Next`
+ * command. A base at or above the running version skips the core
+ * comparison and the preview; ledger packs recorded at an older version are
+ * still compared. The preview's temporary theirs tree is always removed.
+ * With `options.fetchBase`, and only when the preview runs, the base
+ * release is fetched from npm (the one network step) when `--base-version`
+ * was given or some base is known only by its hash, and the preview
+ * compares against its files. Never writes anything.
  *
  * @throws `CliUsageError` (exit 2) when the target is missing or not a
  * directory, holds an unfinished adopt run, is of unknown origin with no
@@ -300,13 +571,20 @@ export function runCheckUpdate(
       migrationsPath: deps.migrationsPath,
     },
   });
-  for (const line of report.lines) console.log(line);
+  const lines = renderCheckUpdate(report, {
+    targetDir,
+    fetchBase: options.fetchBase === true,
+    verbose: options.verbose === true,
+  });
+  for (const line of lines) console.log(line);
   return report.available ? UPDATE_AVAILABLE : UP_TO_DATE;
 }
 
 /**
- * Every line {@link runCheckUpdate} prints, and whether any comparison
- * found a change. Prints nothing itself.
+ * The structured {@link CheckUpdateReport} {@link runCheckUpdate} renders:
+ * resolves the base, diffs the history, inspects the packs, runs the
+ * preview when the base is older than the CLI, and decides the verdict.
+ * Prints nothing itself.
  */
 function buildReport(
   targetDir: string,
@@ -390,22 +668,24 @@ function buildReport(
       }
     });
 
-  const lines = [
-    `base ${base.version} (${base.source}), CLI ${runningVersion}`,
-  ];
   let changed = false;
-  let upstreamFiles = 0;
+  let changedUpstreamFiles = 0;
+  let core: UpstreamCounts | undefined;
   if (hasChanges(diff.core)) {
     changed = true;
-    upstreamFiles += fileCount(diff.core);
-    lines.push(countLine(diff.core));
+    changedUpstreamFiles += fileCount(diff.core);
+    core = countsOf(diff.core);
   }
+  const packs: CheckUpdateReport["upstream"]["packs"][number][] = [];
   for (const pack of diff.packs) {
     if (!hasChanges(pack) && !pack.manifestChanged) continue;
     changed = true;
-    upstreamFiles += fileCount(pack);
-    const manifest = pack.manifestChanged ? ", manifest changed" : "";
-    lines.push(`pack "${pack.name}": ${countLine(pack)}${manifest}`);
+    changedUpstreamFiles += fileCount(pack);
+    packs.push({
+      name: pack.name,
+      ...countsOf(pack),
+      manifestChanged: pack.manifestChanged,
+    });
   }
   const tokens = base.lock?.tokens ?? buildTokens(projectNameOf(targetDir));
   const packVersions = ledgerPackVersions(ledger.entries);
@@ -430,7 +710,7 @@ function buildReport(
         },
       );
   const preview: UpdatePreview = coreUpToDate
-    ? { line: undefined, notes: [], skipped: 0, available: undefined }
+    ? { files: [], notes: [], skipped: 0, available: undefined }
     : updatePreview(
         targetDir,
         history,
@@ -450,37 +730,34 @@ function buildReport(
         },
         settings.preview,
       );
-  if (preview.line !== undefined) lines.push(preview.line);
-  lines.push(
-    ...notesBlock(
-      [
-        ...base.notes,
-        ...inspection.undetermined,
-        ...ledger.undetermined,
-        ...diff.notes,
-        ...unledgered,
-        ...preview.notes,
-      ],
-      { fetchBase: settings.fetchBase === true, baseVersion: base.version },
-    ),
-  );
-
+  const notes: ReportNote[] = [
+    ...base.notes,
+    ...inspection.undetermined,
+    ...ledger.undetermined,
+    ...diff.notes,
+    ...unledgered,
+    ...preview.notes,
+  ];
   const skipped = diff.notes.length + unledgered.length + preview.skipped;
   // The preview, when it ran, decides as --update would; otherwise any
   // upstream difference counts.
   const available = preview.available ?? changed;
-  const upToDate = `up to date (base ${base.version} (${base.source}), CLI ${runningVersion})`;
-  if (available) lines.push("update available");
-  else if (skipped > 0) {
-    lines.push(
-      `up to date (${String(skipped)} comparison(s) skipped -- see notes)`,
-    );
-  } else if (changed) {
-    lines.push(
-      `${upToDate}: ${String(upstreamFiles)} file(s) changed upstream, but your project already matches or keeps them`,
-    );
-  } else {
-    lines.push(upToDate);
-  }
-  return { lines, available };
+  const verdict: CheckUpdateVerdict = available
+    ? "update-available"
+    : skipped > 0
+      ? "up-to-date-skipped"
+      : changed
+        ? "up-to-date-upstream-changed"
+        : "up-to-date";
+  return {
+    verdict,
+    base: { version: base.version, source: base.source },
+    cliVersion: runningVersion,
+    upstream: { core, packs },
+    files: preview.files,
+    notes,
+    skipped,
+    changedUpstreamFiles,
+    available,
+  };
 }
