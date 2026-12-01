@@ -730,10 +730,113 @@ function hashOnly(path: string, text: string): ReportNote {
   return { kind: "base-hash-only", subject: path, text };
 }
 
+/** The history's blob for the raw template hash `sha256`, tokens applied, or `undefined` when not stored. */
+function historyBlob(input: BaseInput, sha256: string): Uint8Array | undefined {
+  const { blobs } = input.history;
+  const blob = Object.hasOwn(blobs, sha256) ? blobs[sha256] : undefined;
+  return blob === undefined
+    ? undefined
+    : Buffer.from(applyTokens(blob, input.tokens), "utf8");
+}
+
 /**
- * The base of `path`: the snapshot when the lock's hash verifies it, else
- * the history's blob (tokens applied), else -- when only a hash is known --
- * the `--fetch-base` bytes that hash to it, else the hash.
+ * Every raw template hash the history records for `path`, in any release,
+ * as core or as any pack's file: the candidates a lost base could be. Not an
+ * index: a linear scan over releases x packs, run only on the failure path
+ * (a lock base whose snapshot does not verify).
+ */
+function historyHashesOf(input: BaseInput, path: string): Set<string> {
+  const out = new Set<string>();
+  const add = (files: Readonly<Record<string, string>>): void => {
+    const hash = Object.hasOwn(files, path) ? files[path] : undefined;
+    if (hash !== undefined) out.add(hash);
+  };
+  for (const version of Object.values(input.history.versions)) {
+    add(version.core);
+    for (const pack of Object.values(version.packs)) add(pack.files);
+  }
+  return out;
+}
+
+/**
+ * The lock's base of `path` recovered offline from the history: a blob the
+ * history records for `path` in some release whose token-applied bytes hash
+ * to `recorded`, or `undefined` when none does.
+ */
+function lockBaseFromHistory(
+  input: BaseInput,
+  path: string,
+  recorded: string,
+): UpdateBaseContent | undefined {
+  for (const sha256 of historyHashesOf(input, path)) {
+    const bytes = historyBlob(input, sha256);
+    if (bytes !== undefined && hashOf(bytes) === recorded) {
+      return { kind: "content", bytes, from: "history" };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The base of a `path` the lock records `recorded` for: the snapshot when
+ * that hash verifies it; else a history blob whose token-applied bytes hash
+ * to it, which never produces a note, whether the snapshot was missing,
+ * unreadable or mismatched; else, with a note (`base-hash-only`, or
+ * `base-snapshot-mismatch` for a mismatched snapshot), the `--fetch-base`
+ * bytes that hash to it, else the hash.
+ */
+function lockBase(
+  input: BaseInput,
+  path: string,
+  source: FileSource,
+  recorded: string,
+  notes: ReportNote[],
+): UpdateBaseContent {
+  const rel = `${BASE_DIR}/${path}${BASE_SUFFIX}`;
+  const snapshot = readGuarded(input.targetDir, rel);
+  if (snapshot.kind === "bytes" && hashOf(snapshot.bytes) === recorded) {
+    return { kind: "content", bytes: snapshot.bytes, from: "snapshot" };
+  }
+  // Hash-verified against the lock, so whatever was wrong with the snapshot
+  // cannot affect the result: no note, hence no `--fetch-base` suggestion.
+  const recovered = lockBaseFromHistory(input, path, recorded);
+  if (recovered !== undefined) return recovered;
+  if (snapshot.kind === "bytes") {
+    notes.push({
+      kind: "base-snapshot-mismatch",
+      subject: path,
+      text: `${rel} does not match the lock's hash for ${path} -- only the hash is used`,
+    });
+  } else if (snapshot.kind === "unreadable") {
+    notes.push(
+      hashOnly(path, `${snapshot.reason} -- only the lock's hash is used`),
+    );
+  } else {
+    notes.push(
+      hashOnly(
+        path,
+        `${rel} is missing, though the lock records a base for ${path} -- only the lock's hash is used`,
+      ),
+    );
+  }
+  const known = { sha256: recorded, from: "lock" } as const;
+  return (
+    fetchedContent(input, path, source, known, notes) ?? {
+      kind: "hash",
+      ...known,
+    }
+  );
+}
+
+/**
+ * The base of `path`. With a lock record: the snapshot when the lock's hash
+ * verifies it, else the history blob (tokens applied) that hashes to the
+ * lock's hash (a recovered base never produces a note, whatever was wrong
+ * with the snapshot), else the `--fetch-base` bytes that do, else the lock's
+ * hash.
+ * Without one: the base release's history blob (tokens applied), else --
+ * when the history holds only its hash -- the `--fetch-base` bytes that hash
+ * to it, else that hash.
  */
 function resolveBase(
   input: BaseInput,
@@ -745,44 +848,12 @@ function resolveBase(
 ): UpdateBaseContent {
   const recorded = lockFile?.baseSha256 ?? null;
   if (recorded !== null) {
-    const rel = `${BASE_DIR}/${path}${BASE_SUFFIX}`;
-    const snapshot = readGuarded(input.targetDir, rel);
-    if (snapshot.kind === "bytes") {
-      if (hashOf(snapshot.bytes) === recorded) {
-        return { kind: "content", bytes: snapshot.bytes, from: "snapshot" };
-      }
-      notes.push({
-        kind: "base-snapshot-mismatch",
-        subject: path,
-        text: `${rel} does not match the lock's hash for ${path} -- only the hash is used`,
-      });
-    } else if (snapshot.kind === "unreadable") {
-      notes.push(
-        hashOnly(path, `${snapshot.reason} -- only the lock's hash is used`),
-      );
-    } else {
-      notes.push(
-        hashOnly(
-          path,
-          `${rel} is missing, though the lock records a base for ${path} -- only the lock's hash is used`,
-        ),
-      );
-    }
-    const known = { sha256: recorded, from: "lock" } as const;
-    return (
-      fetchedContent(input, path, source, known, notes) ?? {
-        kind: "hash",
-        ...known,
-      }
-    );
+    return lockBase(input, path, source, recorded, notes);
   }
   const known = history.get(path);
   if (known === undefined) return { kind: "none" };
-  const { blobs } = input.history;
-  const blob = Object.hasOwn(blobs, known.sha256)
-    ? blobs[known.sha256]
-    : undefined;
-  if (blob === undefined) {
+  const bytes = historyBlob(input, known.sha256);
+  if (bytes === undefined) {
     const hashed = { sha256: known.sha256, from: "history" } as const;
     return (
       fetchedContent(input, path, source, hashed, notes) ?? {
@@ -791,11 +862,7 @@ function resolveBase(
       }
     );
   }
-  return {
-    kind: "content",
-    bytes: Buffer.from(applyTokens(blob, input.tokens), "utf8"),
-    from: "history",
-  };
+  return { kind: "content", bytes, from: "history" };
 }
 
 function emptySummary(): Record<UpdateAction, number> {
@@ -831,8 +898,9 @@ function asReview(entry: UpdateFileEntry, reason: string): UpdateFileEntry {
 /**
  * The base content {@link classifyProject} compares `path` against, with the
  * same precedence (a lock-verified `.groundwork/base/` snapshot, else the
- * history's blob with the tokens applied, else a matching `fetchedBase`
- * file), or `undefined` when only a hash or
+ * history's blob with the tokens applied -- for a lock base, only one that
+ * hashes to the lock's hash -- else a matching `fetchedBase` file), or
+ * `undefined` when only a hash or
  * nothing is known. Reads the snapshot; writes nothing.
  *
  * @example
@@ -857,8 +925,11 @@ export function resolveBaseBytes(
 /**
  * Whether `--fetch-base` could help: some path the lock or the base
  * release's history records, and the lock does not skip, has a base known
- * only by its hash (no verified snapshot, no history blob) and was
+ * only by its hash and was
  * installed from `baseVersion` itself -- the release a fetch would bring.
+ * A lock base counts as hash-only when its snapshot does not verify and no
+ * history blob's token-applied bytes hash to the lock's hash; a base with no
+ * lock record, when the base release's history keeps no blob for its hash.
  * Ignores `input.fetchedBase`. Reads the snapshots; writes nothing.
  *
  * @example
@@ -895,8 +966,11 @@ export function hasHashOnlyBase(input: BaseInput): boolean {
  * `skip`-default entry becomes `review`. In an adopted project, the three
  * files pack wiring merges into are `review` whenever the entry would change
  * them, and every other `merge` or `add` defaults to `ask`. A lock base whose
- * `.groundwork/base/` snapshot is missing, unreadable or mismatched falls
- * back to the lock's hash, with a note. A project path that is a symlink, a
+ * `.groundwork/base/` snapshot is missing, unreadable or mismatched is
+ * recovered offline from a template history blob the history records for
+ * that path whose token-applied bytes hash to the lock's hash; a recovered
+ * base never produces a note, whatever was wrong with the snapshot. Failing
+ * that it falls back to the lock's hash, with a note. A project path that is a symlink, a
  * directory or unreadable is `review` with a note naming it, never an error
  * and never read as absent. The template history keeps a blob for every
  * `__TOKEN__` file, so a tokenized file always gets a content base with the

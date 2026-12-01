@@ -772,6 +772,77 @@ describe.skipIf(process.platform === "win32")(
       expect(snapshotTree(project)).toEqual(before);
     });
 
+    it("recovers a deleted base snapshot of a tokenized file from the template history: a merge, with no hash-only note", () => {
+      bootstrapFresh(project);
+      const blob = "export default [];\n// older for __PROJECT_NAME__\n";
+      const emitted = "export default [];\n// older for acme\n";
+      simulateOlder(
+        project,
+        "eslint.config.js",
+        emitted,
+        `${emitted}// mine\n`,
+      );
+      rmSync(join(project, ".groundwork", "base", "eslint.config.js.base"));
+      const base = historyWith({
+        ...currentCoreHashes(),
+        "eslint.config.js": sha(blob),
+      }).history;
+      const history = { ...base, blobs: { [sha(blob)]: blob } };
+      const code = runCheckUpdate(
+        { targetDir: project },
+        { history: { history }, runningVersion: "99.0.0" },
+      );
+      expect(code).toBe(3);
+      const lines = output().split("\n");
+      const heading = lines.indexOf("What an update would do to your files");
+      expect(lines.slice(heading + 1)).toContain("  need a merge (1)");
+      expect(lines.slice(heading + 1)).toContain("    eslint.config.js");
+      expect(flatOutput()).not.toContain("compared by hash only");
+      expect(flatOutput()).not.toContain("eslint.config.js is missing");
+    });
+
+    it("a corrupt snapshot that history recovers leaves no base note and no --fetch-base in Next or the JSON command", () => {
+      bootstrapFresh(project);
+      const blob = "export default [];\n// older for __PROJECT_NAME__\n";
+      const emitted = "export default [];\n// older for acme\n";
+      simulateOlder(
+        project,
+        "eslint.config.js",
+        emitted,
+        `${emitted}// mine\n`,
+      );
+      writeFileSync(
+        join(project, ".groundwork", "base", "eslint.config.js.base"),
+        "corrupt\n",
+      );
+      const base = historyWith({
+        ...currentCoreHashes(),
+        "eslint.config.js": sha(blob),
+      }).history;
+      const history = { ...base, blobs: { [sha(blob)]: blob } };
+      const deps = { history: { history }, runningVersion: "99.0.0" };
+      const code = runCheckUpdate({ targetDir: project }, deps);
+      expect(code).toBe(3);
+      const text = flatOutput();
+      expect(text).not.toContain("compared by hash only");
+      expect(text).not.toContain("does not match the lock");
+      expect(text).toContain("need a merge (1)");
+      const next = output().split("\n");
+      const command = next[next.indexOf("Next") + 1];
+      expect(command).toContain("--update");
+      expect(command).not.toContain("--fetch-base");
+
+      log.mockClear();
+      runCheckUpdate({ targetDir: project, json: true }, deps);
+      const json = JSON.parse(output()) as {
+        next?: { command?: string };
+        notes?: unknown[];
+      };
+      expect(json.next?.command).toContain("--update");
+      expect(json.next?.command).not.toContain("--fetch-base");
+      expect(json.notes ?? []).toEqual([]);
+    });
+
     it("omits the file section when nothing would change locally, and reports up to date with exit 0", () => {
       bootstrapFresh(project);
       const base = readLockOrThrow(project).baseVersion;
