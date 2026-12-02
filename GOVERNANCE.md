@@ -46,34 +46,37 @@ this project does not meet" below) rather than an aspirational one.
 
 ## Roles
 
-Two release-specific terms recur in the table below. The **`npm-publish`
-environment** is a GitHub-configured gate on the release workflow: it
-pauses the job that would publish until a required reviewer approves it.
+Two release-specific terms recur in the table below. The **`release`
+environment** is a GitHub-configured gate on the release workflow: every job
+that runs in it (opening the release pull request, publishing, recording the
+template history and telling the consumers) pauses until a required reviewer
+approves it. It also holds the release App's keys, and since 2026-12-02 it
+replaces the `npm-publish` environment, which paused only the publish job.
 **`npm stage approve`** is a separate, npm-side step (2FA-protected) that
 turns an already-staged package version into one people can actually
 install. Both exist so that publishing a release always needs a live,
 non-automatable human action -- see [`CLAUDE.md`](CLAUDE.md#releases) for
 the full mechanics.
 
-| Role                 | Held by                                                                                                           | Responsibilities                                                                                                                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Maintainer**       | [Enrico Lionello](https://github.com/enri3l), GitHub org owner                                                    | Reviews and merges PRs, triages issues, makes release and design decisions, is a required reviewer on the `npm-publish` environment and holds the `npm stage approve` 2FA step.                                |
-| **Security contact** | The maintainer                                                                                                    | Receives and triages reports via [private vulnerability reporting](SECURITY.md#reporting-a-vulnerability); follows the [response process](SECURITY.md#response-process).                                       |
-| **Release approver** | A required reviewer on `npm-publish` other than whoever triggered the run (the maintainer or giulmonte)           | Approves the `npm-publish` deployment gate (`prevent_self_review` is on) and runs `npm stage approve` after a staged publish (see [`CLAUDE.md`](CLAUDE.md#releases)) -- neither step is automatable by design. |
-| **Contributor**      | Anyone opening an issue (pull requests are collaborators-only, see [`CONTRIBUTING.md`](CONTRIBUTING.md#workflow)) | Follows [`CONTRIBUTING.md`](CONTRIBUTING.md); has no merge or release authority.                                                                                                                               |
+| Role                 | Held by                                                                                                           | Responsibilities                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Maintainer**       | [Enrico Lionello](https://github.com/enri3l), GitHub org owner                                                    | Reviews and merges PRs, triages issues, makes release and design decisions, is a required reviewer on the `release` environment and holds the `npm stage approve` 2FA step.                                |
+| **Security contact** | The maintainer                                                                                                    | Receives and triages reports via [private vulnerability reporting](SECURITY.md#reporting-a-vulnerability); follows the [response process](SECURITY.md#response-process).                                   |
+| **Release approver** | A required reviewer on `release` other than whoever triggered the run (the maintainer or giulmonte)               | Approves the `release` deployment gate (`prevent_self_review` is on) and runs `npm stage approve` after a staged publish (see [`CLAUDE.md`](CLAUDE.md#releases)) -- neither step is automatable by design. |
+| **Contributor**      | Anyone opening an issue (pull requests are collaborators-only, see [`CONTRIBUTING.md`](CONTRIBUTING.md#workflow)) | Follows [`CONTRIBUTING.md`](CONTRIBUTING.md); has no merge or release authority.                                                                                                                           |
 
 Adding a second maintainer means, at minimum: a GitHub org owner invite, npm
 package-maintainer access on `@monte3l/groundwork`, and a reviewer seat on
-the `npm-publish` GitHub environment. The first and third are done:
+the `release` GitHub environment. The first and third are done:
 [giulmonte](https://github.com/giulmonte) is a `monte3l` org owner and a
-required reviewer on `npm-publish` alongside the maintainer. npm
+required reviewer on `release` alongside the maintainer. npm
 package-maintainer access is not -- see "Bus factor" below.
 
 ## Granting access
 
 This is the policy for giving anyone more than read access. It covers
 **write or admin access to this repository, membership of the `monte3l`
-organization, a seat as a required reviewer on the `npm-publish`
+organization, a seat as a required reviewer on the `release`
 environment, and npm package-maintainer access**. Write access is treated as
 access to secrets, because a workflow run from a branch can reach a
 repository-level secret.
@@ -91,7 +94,7 @@ repository-level secret.
     a call. An owner records which check was used in the issue that proposes
     the access.
 - **Least privilege.** Access starts at `triage`. It moves to `write` after
-  accepted contributions, and to `admin`, org ownership, the `npm-publish`
+  accepted contributions, and to `admin`, org ownership, the `release`
   reviewer seat or npm access only for a co-maintainer, which needs both
   checks above to be repeated for the wider scope.
 - **Secrets.** No credential is shared with a collaborator, in a message or
@@ -133,9 +136,10 @@ triage issues, merge PRs, and cut a release within about a week. What that
 depends on, concretely:
 
 - **GitHub org ownership** -- controls the `main` branch ruleset, repo
-  secrets (repo: `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`; `docs-cloudflare`
-  environment: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; org:
-  `GITLEAKS_LICENSE`, `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`), the `npm-publish`
+  secrets (`release` environment: `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`;
+  `docs-cloudflare` environment: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`;
+  `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`; org:
+  `GITLEAKS_LICENSE`), the `release`
   environment's reviewer list, and the two GitHub App installations
   (the release workflow's `version` job, and the environment-cleanup
   workflow -- see `docs/environment-janitor.md`). A second org owner
@@ -174,7 +178,7 @@ rather than requiring a second active maintainer.
 Today's bus factor is **1** -- this is a single-maintainer project, stated
 plainly rather than inflated. A second person already holds real GitHub
 access (see "Roles" above), and has merged pull requests (the merges of
-#198 to #209 in the git history) and approved `npm-publish` deployments, but
+#198 to #209 in the git history) and approved release deployments (at the `npm-publish` environment, now `release`), but
 holds no npm access at all. That person approves and merges the
 maintainer's pull requests, and the ruleset now requires it, but access and
 review alone don't make an active co-maintainer. Growing past 1 is on the [roadmap](ROADMAP.md).

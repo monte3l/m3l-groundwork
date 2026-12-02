@@ -162,9 +162,11 @@ workflow's permissions at the caller job's, and the older shared
 `release-finalize.yml` declares `id-token: write` and `attestations: write`
 statically on its job, so a caller granting less failed when the run started.
 The fix was the split in `monte3l/.github`, a publish-only file with no
-attestation step. Running `finalize` in the `npm-publish` environment is not
-needed: it would only add a second required-reviewer approval, and no OIDC
-token is minted in this job, so there is nothing for the environment to scope.
+attestation step. The `finalize` job itself needs no environment: no OIDC
+token is minted in it, so there is nothing for an environment to scope. Only
+its `notify` job, which makes the release App token to tell `m3l-plugins`,
+declares the `release` environment, because that environment holds the App's
+keys, and so it waits for the environment's required reviewer too.
 The standing condition: re-read this when `release-publish.yml` changes, since
 a pin bump could widen what the shared job does or declares. Not exercised: the
 next real release is the proof, and a dry run of the shared workflow is not

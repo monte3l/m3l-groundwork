@@ -88,11 +88,11 @@ id instead.
 
 ### Environments (L3)
 
-| Environment       | Protection                                                                                                       | Holds                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `npm-publish`     | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/npm-publish` | No secrets (npm trusted publishing uses OIDC)   |
-| `docs-cloudflare` | `main` only                                                                                                      | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
-| `env-janitor`     | `main` only                                                                                                      | `JANITOR_APP_*` secrets                         |
+| Environment       | Protection                                                                                                   | Holds                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `release`         | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/release` | `RELEASE_APP_*` secrets (npm trusted publishing uses OIDC) |
+| `docs-cloudflare` | `main` only                                                                                                  | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`            |
+| `env-janitor`     | `main` only                                                                                                  | `JANITOR_APP_*` secrets                                    |
 
 ### Actions and security (L3, L4)
 
@@ -231,7 +231,7 @@ covers.
 | 11  | Labels the automation applies                                          | The labels are defined in the org blueprint's `blueprint/labels.json` (`monte3l/.github`), and `.github/bin/apply-repo-baseline.sh monte3l/REPO` creates them, so there are no colours to copy here. Dependabot applies `dependencies` to every update PR. A repository bootstrapped from `templates/core` also needs `security`: the baseline's scheduled audit opens its failure issue with that label. This repository's `security-audit.yml` does the same, so the `security` label exists here. |
 | 12  | Tag ruleset                                                            | `gh api -X POST repos/monte3l/REPO/rulesets --input tag-ruleset.json`, with the file below                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 13  | Add Gitleaks to the required checks                                    | Fetch the ruleset, append the check, send it back, see below                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 14  | Stop self-approval of npm publishes                                    | `gh api -X PUT repos/monte3l/REPO/environments/npm-publish --input npm-publish-env.json`, with the file below                                                                                                                                                                                                                                                                                                                                                                                        |
+| 14  | Stop self-approval of releases                                         | `gh api -X PUT repos/monte3l/REPO/environments/release --input release-env.json`, with the file below                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `bin/apply-repo-baseline.sh` in `monte3l/.github` covers rows 9 to 13: the
 blueprint's `main` ruleset already requires Gitleaks, so row 13 only matters
@@ -271,7 +271,7 @@ gh api -X PUT repos/monte3l/REPO/rulesets/ID --input ruleset.json
 Gitleaks has to pass on `main` at least once first, and the check name must
 match the workflow's job name exactly. Check it in the last run on `main`.
 
-Row 14, `npm-publish-env.json`. A `PUT` replaces the environment's rules, so
+Row 14, `release-env.json`. A `PUT` replaces the environment's rules, so
 the reviewers must be listed again or they are removed. The ids below are
 the two current reviewers:
 
@@ -289,9 +289,9 @@ the two current reviewers:
 }
 ```
 
-With `prevent_self_review` on, whoever triggers a publish cannot approve it,
-so the other reviewer must. That is the point, and it means a publish waits
-whenever the second reviewer is away.
+With `prevent_self_review` on, whoever triggers a release run cannot approve it,
+so the other reviewer must. That is the point, and it means a release run waits,
+at `Prepare` and again at `publish`, whenever the second reviewer is away.
 
 For the applied state, see "Known gaps" in [`CLAUDE.md`](../CLAUDE.md).
 

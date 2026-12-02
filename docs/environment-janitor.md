@@ -53,7 +53,7 @@ integration` under a Secrets-only grant).
 5. **First run:** trigger `workflow_dispatch` with `dry_run: true` (the
    default) and read the job summary -- it lists exactly what a real run
    would deactivate, delete, and flag as drift or refused. Confirm the plan
-   looks right (in particular: that `npm-publish`, and any other real
+   looks right (in particular: that `release`, and any other real
    protected environment, is never in the "Delete environments" section)
    before ever dispatching with `dry_run: false` or waiting for the
    schedule.
