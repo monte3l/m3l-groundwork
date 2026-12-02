@@ -463,6 +463,60 @@ export const MAGENTA = PALETTES.default.accentStrong;
 export const DIM = PALETTES.default.muted;
 export const RESET = PALETTES.default.reset;
 
+// The sanitizing patterns below are used only through `.replace()`, which
+// resets `lastIndex` itself, so their `/g` flag carries no state across calls.
+
+// An OSC, DCS, SOS, PM or APC string, payload included, opened by ESC plus
+// `]`, `P`, `X`, `^` or `_` or by the 8-bit C1 opener of each. It ends at BEL,
+// ST (`ESC \` or 8-bit `\x9c`), just before any other ESC (which aborts the
+// string and is removed by a later pass), or at the end of the text.
+const STRING_SEQUENCE_RE =
+  // eslint-disable-next-line no-control-regex -- intentionally matches the ESC, BEL and C1 control characters that open and close a string sequence
+  /(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c|(?=\x1b)|$)/g;
+
+// A CSI opened by `ESC [` or 8-bit `\x9b`; an unterminated one runs to the end.
+// eslint-disable-next-line no-control-regex -- intentionally matches the ESC (\x1b) and C1 CSI (\x9b) that open a CSI sequence
+const CSI_SEQUENCE_RE = /(?:\x1b\[|\x9b)[0-?]*[ -/]*(?:[@-~]|$)/g;
+
+// `/u` so the pair never splits a surrogate pair, `[\s\S]` so it also takes a
+// newline or U+2028/U+2029.
+// eslint-disable-next-line no-control-regex -- intentionally matches ESC (\x1b) plus the one character any other escape sequence pairs it with
+const OTHER_ESCAPE_RE = /\x1b[\s\S]/gu;
+
+// eslint-disable-next-line no-control-regex -- intentionally matches the C0, DEL and C1 control characters a display string must not carry
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f]/g;
+
+/**
+ * Makes untrusted text safe to draw. It removes, in order: whole OSC, DCS,
+ * SOS, PM and APC strings with their payload (7-bit or 8-bit opener; ended by
+ * BEL, ST or another ESC, else by the end of the text); whole CSI sequences
+ * (`ESC [` or 8-bit `\x9b`, an unterminated one with its parameter tail);
+ * any other ESC with the one character after it; then every remaining C0, DEL
+ * or C1 control character. So no part of the input can move the cursor, clear
+ * the screen, open a link or restyle the row. Printable text, wide glyphs and
+ * emoji are kept unchanged. Pure: no I/O.
+ *
+ * Known limits: Unicode bidi controls and zero-width characters are not
+ * stripped, so they can still reorder or hide printable text.
+ *
+ * @param {string} text untrusted display text, e.g. an agent's name.
+ * @returns {string} `text` with no escape sequence or control character.
+ *
+ * @example
+ * ```js
+ * import { sanitizeDisplayText } from "./statusline-layout.mjs";
+ *
+ * sanitizeDisplayText("ev\x1b[2Jil\x07"); // "evil"
+ * ```
+ */
+export function sanitizeDisplayText(text) {
+  return text
+    .replace(STRING_SEQUENCE_RE, "")
+    .replace(CSI_SEQUENCE_RE, "")
+    .replace(OTHER_ESCAPE_RE, "")
+    .replace(CONTROL_CHAR_RE, "");
+}
+
 /**
  * @param {Readonly<Palette>} palette
  * @returns {string} the dim ` · ` between two segments of a row.

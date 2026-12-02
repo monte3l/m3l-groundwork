@@ -54,9 +54,14 @@ import {
   formatTokenCount,
   placeholder,
   resolvePalette,
+  sanitizeDisplayText,
   segmentSeparator,
   terminalColumns,
 } from "./statusline-layout.mjs";
+
+// Re-exported so this module's public API keeps `sanitizeDisplayText`; the
+// one implementation lives in `statusline-layout.mjs`.
+export { sanitizeDisplayText };
 
 export const WARN_THRESHOLD_PERCENT = 70;
 export const HIGH_THRESHOLD_PERCENT = 90;
@@ -100,30 +105,6 @@ function isFiniteNumber(value) {
  */
 function isNonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
-}
-
-/**
- * Strips C0/C1 control characters and DEL from a payload string before it is
- * rendered. Branch names, session names, and repo names are user- or
- * remote-controlled text; an embedded escape sequence must not be able to
- * repaint the terminal or forge a segment of its own.
- *
- * @param {string} text
- * @returns {string}
- */
-export function sanitizeDisplayText(text) {
-  const controlChars = new RegExp(
-    "[" +
-      String.fromCharCode(0) +
-      "-" +
-      String.fromCharCode(31) +
-      String.fromCharCode(127) +
-      "-" +
-      String.fromCharCode(159) +
-      "]",
-    "g",
-  );
-  return text.replace(controlChars, "");
 }
 
 /**

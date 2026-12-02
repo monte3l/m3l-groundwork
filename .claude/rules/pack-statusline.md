@@ -31,9 +31,12 @@ with its own status line can take that pack's hooks without a collision, and
   identically. It needs Claude Code 2.1.326+ (the `AgentRow` render site),
   loads as `subagent-rows@skills-dir` only in a trusted folder, and its hook
   stays advisory: any error passes the event on with `next(e)`. Agent `name`,
-  `type` and string `effort` pass through `sanitizeDisplayText` (also vendored
-  in `row-format.mjs`) before the palette codes are added, so the only escapes
-  in a row are the mod's own SGR codes.
+  `type` and string `effort` pass through `sanitizeDisplayText` before the
+  palette codes are added, so the only escapes in a row are the mod's own SGR
+  codes. `sanitizeDisplayText` lives in `statusline-layout.mjs`, and both
+  renderers use it: `statusline.mjs` imports and re-exports it, and the
+  vendored copy in `row-format.mjs` is held to the same behaviour by the
+  parity test in `statusline-pack.test.ts` (shared cases, pinned by hand).
 - **A plugin directory under `.claude/skills/` is not a skill.** Both graders
   skip a `.claude/skills/<x>/` that holds `.claude-plugin/plugin.json`
   (`rules.ts` and `harness-rules.mjs`, proved by `harness-parity.test.ts`).

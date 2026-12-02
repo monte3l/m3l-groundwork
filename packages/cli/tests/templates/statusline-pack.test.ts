@@ -77,6 +77,7 @@ const ANSI = /\x1b\[[0-9;]*m/g;
 
 let statusline: Statusline;
 let layout: {
+  sanitizeDisplayText: (text: string) => string;
   displayWidth: (text: string) => number;
   truncateToWidth: (text: string, maxWidth: number) => string;
   fitRow: (
@@ -178,12 +179,42 @@ describe("resolveMemory (identical behaviour on macOS and Linux)", () => {
   });
 });
 
+const SANITIZE_CASES: [string, string, string][] = [
+  ["a CSI sequence", "a\x1b[31mb", "ab"],
+  ["a CSI sequence with parameters", "x\x1b[1;38;5;196my", "xy"],
+  [
+    "an OSC-8 link terminated by BEL",
+    "\x1b]8;;http://x\x07lbl\x1b]8;;\x07",
+    "lbl",
+  ],
+  [
+    "an OSC-8 link terminated by ST",
+    "\x1b]8;;http://x\x1b\\lbl\x1b]8;;\x1b\\",
+    "lbl",
+  ],
+  ["BEL", "a\x07b", "ab"],
+  ["DEL", "a\x7fb", "ab"],
+  ["a C1 control", "a\x85b", "ab"],
+  ["a newline", "a\nb", "ab"],
+  ["an APC string, payload included", "\x1b_apc\x1b\\ok", "ok"],
+  ["a DCS string, payload included", "\x1bPq#0;2;0\x1b\\ok", "ok"],
+  ["a SOS string, payload included", "\x1bXsos\x1b\\ok", "ok"],
+  ["a PM string, payload included", "\x1b^pm\x1b\\ok", "ok"],
+  ["an 8-bit CSI", "\x9b31mok", "ok"],
+  ["a complete 8-bit CSI with a bare final byte", "a\x9bbc", "ac"],
+  ["an 8-bit OSC-8 link", "\x9d8;;http://x\x07lbl\x9d8;;\x07", "lbl"],
+  ["an unterminated OSC tail", "ok\x1b]8;;http://x", "ok"],
+  ["an unterminated CSI tail", "ok\x1b[31", "ok"],
+  ["an ESC before U+2028", "a\x1b\u2028b", "ab"],
+  ["an ESC before U+2029", "a\x1b\u2029b", "ab"],
+];
+
 describe("sanitizeDisplayText", () => {
   it("strips escape sequences and control characters a branch or session name could smuggle in", () => {
     expect(
       statusline.sanitizeDisplayText("feat/x\u001b[31mRED\u001b[0m\n"),
-    ).toBe("feat/x[31mRED[0m");
-    expect(statusline.sanitizeDisplayText("a\u0007b\u007fc\u009bd")).toBe(
+    ).toBe("feat/xRED");
+    expect(statusline.sanitizeDisplayText("a\u0007b\u007fc\u0085d")).toBe(
       "abcd",
     );
   });
@@ -577,35 +608,7 @@ describe.each([
   });
 
   describe("rowFormat.sanitizeDisplayText", () => {
-    it.each([
-      ["a CSI sequence", "a\x1b[31mb", "ab"],
-      ["a CSI sequence with parameters", "x\x1b[1;38;5;196my", "xy"],
-      [
-        "an OSC-8 link terminated by BEL",
-        "\x1b]8;;http://x\x07lbl\x1b]8;;\x07",
-        "lbl",
-      ],
-      [
-        "an OSC-8 link terminated by ST",
-        "\x1b]8;;http://x\x1b\\lbl\x1b]8;;\x1b\\",
-        "lbl",
-      ],
-      ["BEL", "a\x07b", "ab"],
-      ["DEL", "a\x7fb", "ab"],
-      ["a C1 control", "a\x85b", "ab"],
-      ["a newline", "a\nb", "ab"],
-      ["an APC string, payload included", "\x1b_apc\x1b\\ok", "ok"],
-      ["a DCS string, payload included", "\x1bPq#0;2;0\x1b\\ok", "ok"],
-      ["a SOS string, payload included", "\x1bXsos\x1b\\ok", "ok"],
-      ["a PM string, payload included", "\x1b^pm\x1b\\ok", "ok"],
-      ["an 8-bit CSI", "\x9b31mok", "ok"],
-      ["a complete 8-bit CSI with a bare final byte", "a\x9bbc", "ac"],
-      ["an 8-bit OSC-8 link", "\x9d8;;http://x\x07lbl\x9d8;;\x07", "lbl"],
-      ["an unterminated OSC tail", "ok\x1b]8;;http://x", "ok"],
-      ["an unterminated CSI tail", "ok\x1b[31", "ok"],
-      ["an ESC before U+2028", "a\x1b\u2028b", "ab"],
-      ["an ESC before U+2029", "a\x1b\u2029b", "ab"],
-    ])("removes %s", (_n, input, expected) => {
+    it.each(SANITIZE_CASES)("removes %s", (_n, input, expected) => {
       expect(rowFormat.sanitizeDisplayText(input)).toBe(expected);
     });
 
@@ -728,6 +731,21 @@ describe.each([
         expect(rowFormat[name]).toBe(original[name]);
       },
     );
+
+    it.each(SANITIZE_CASES)(
+      "sanitizeDisplayText matches layout and the pinned value for %s",
+      (_n, input, expected) => {
+        expect(rowFormat.sanitizeDisplayText(input)).toBe(expected);
+        expect(layout.sanitizeDisplayText(input)).toBe(expected);
+        expect(rowFormat.sanitizeDisplayText(input)).toBe(
+          layout.sanitizeDisplayText(input),
+        );
+      },
+    );
+
+    it("statusline.mjs re-exports layout's sanitizeDisplayText (one owner)", () => {
+      expect(statusline.sanitizeDisplayText).toBe(layout.sanitizeDisplayText);
+    });
 
     it.each([0, 1, 999, 1000, 12345, 200000, 1_000_000, 2_500_000])(
       "formatTokenCount(%i) matches",
