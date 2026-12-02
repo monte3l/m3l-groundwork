@@ -8,8 +8,10 @@
  * `startTime` in epoch milliseconds, `tokenCount`, `contextWindowSize`,
  * `columns`) and answers by setting `props.body`: the whole row text, which may
  * hold SGR styles. A row with no usable label is passed on untouched, so Claude
- * Code draws its default row. On an older Claude Code the hook never fires and
- * rows keep their default look.
+ * Code draws its default row. The agent's `name`, `type` and string `effort`
+ * are untrusted and pass through `sanitizeDisplayText` first, so the only
+ * escapes in a row are the mod's own palette codes. On an older Claude Code
+ * the hook never fires and rows keep their default look.
  *
  * A mod may import only files inside its own plugin directory, so the helpers
  * live in `row-format.mjs` rather than being imported from `.claude/hooks/`.
@@ -45,6 +47,7 @@ import {
   PALETTES,
   formatTokenCount,
   resolvePalette,
+  sanitizeDisplayText,
   truncateToWidth,
 } from "./row-format.mjs";
 
@@ -115,10 +118,14 @@ export function formatTokenFraction(tokenCount, contextWindowSize) {
 
 /**
  * @param {unknown} effort an effort level string, or a numeric token budget.
- * @returns {string | null}
+ * @returns {string | null} the sanitized string (`sanitizeDisplayText`), the
+ *   compact token count, or null when neither leaves anything to show.
  */
 export function formatEffort(effort) {
-  if (typeof effort === "string" && effort.length > 0) return effort;
+  if (typeof effort === "string") {
+    const text = sanitizeDisplayText(effort);
+    return text.length > 0 ? text : null;
+  }
   if (typeof effort === "number" && Number.isFinite(effort))
     return formatTokenCount(effort);
   return null;
@@ -134,7 +141,10 @@ export function formatEffort(effort) {
  * } | undefined} env `now` overrides `Date.now()` for deterministic tests;
  *   the other keys pick the palette (`resolvePalette`).
  * @returns {string | null} the row body, or null to leave Claude Code's own
- *   row (no usable `name` or `type`).
+ *   row (no usable `name` or `type`). `name`, `type` and a string `effort` are
+ *   sanitized (`sanitizeDisplayText`) before use, so a name that is only
+ *   control characters falls back to `type`, and the only escapes in the body
+ *   are the palette's own codes.
  */
 export function renderAgentRow(props, env) {
   if (typeof props !== "object" || props === null) return null;
@@ -147,12 +157,10 @@ export function renderAgentRow(props, env) {
     contextWindowSize,
     columns,
   } = /** @type {Record<string, unknown>} */ (props);
+  const safeName = typeof name === "string" ? sanitizeDisplayText(name) : "";
+  const safeType = typeof type === "string" ? sanitizeDisplayText(type) : "";
   const label =
-    typeof name === "string" && name.length > 0
-      ? name
-      : typeof type === "string" && type.length > 0
-        ? type
-        : null;
+    safeName.length > 0 ? safeName : safeType.length > 0 ? safeType : null;
   if (label === null) return null;
 
   const palette = resolvePalette(env);
