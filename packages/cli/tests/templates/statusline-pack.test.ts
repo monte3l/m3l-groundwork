@@ -373,11 +373,15 @@ describe.each([
   type Handler = (ctx: unknown, e: Event, next: Next) => unknown;
   type On = (event: string, matcher: unknown, handler: Handler) => unknown;
 
-  let render: (props: unknown, env?: { now?: number }) => string | null;
+  let render: (
+    props: unknown,
+    env?: { now?: number; NO_COLOR?: string },
+  ) => string | null;
   let register: (on: On) => void;
   let rowFormat: Record<string, unknown> & {
     formatTokenCount: (n: number) => string;
     truncateToWidth: (text: string, maxWidth: number) => string;
+    sanitizeDisplayText: (text: string) => string;
   };
 
   beforeAll(async () => {
@@ -569,6 +573,109 @@ describe.each([
       expect(() => handler(undefined, e, next)).not.toThrow();
       expect(next).toHaveBeenCalledTimes(1);
       expect(next.mock.calls[0]?.[0]).toBe(e);
+    });
+  });
+
+  describe("rowFormat.sanitizeDisplayText", () => {
+    it.each([
+      ["a CSI sequence", "a\x1b[31mb", "ab"],
+      ["a CSI sequence with parameters", "x\x1b[1;38;5;196my", "xy"],
+      [
+        "an OSC-8 link terminated by BEL",
+        "\x1b]8;;http://x\x07lbl\x1b]8;;\x07",
+        "lbl",
+      ],
+      [
+        "an OSC-8 link terminated by ST",
+        "\x1b]8;;http://x\x1b\\lbl\x1b]8;;\x1b\\",
+        "lbl",
+      ],
+      ["BEL", "a\x07b", "ab"],
+      ["DEL", "a\x7fb", "ab"],
+      ["a C1 control", "a\x85b", "ab"],
+      ["a newline", "a\nb", "ab"],
+      ["an APC string, payload included", "\x1b_apc\x1b\\ok", "ok"],
+      ["a DCS string, payload included", "\x1bPq#0;2;0\x1b\\ok", "ok"],
+      ["a SOS string, payload included", "\x1bXsos\x1b\\ok", "ok"],
+      ["a PM string, payload included", "\x1b^pm\x1b\\ok", "ok"],
+      ["an 8-bit CSI", "\x9b31mok", "ok"],
+      ["a complete 8-bit CSI with a bare final byte", "a\x9bbc", "ac"],
+      ["an 8-bit OSC-8 link", "\x9d8;;http://x\x07lbl\x9d8;;\x07", "lbl"],
+      ["an unterminated OSC tail", "ok\x1b]8;;http://x", "ok"],
+      ["an unterminated CSI tail", "ok\x1b[31", "ok"],
+      ["an ESC before U+2028", "a\x1b\u2028b", "ab"],
+      ["an ESC before U+2029", "a\x1b\u2029b", "ab"],
+    ])("removes %s", (_n, input, expected) => {
+      expect(rowFormat.sanitizeDisplayText(input)).toBe(expected);
+    });
+
+    it("drops an ESC pair without leaving a lone surrogate", () => {
+      const out = rowFormat.sanitizeDisplayText("a\x1b🎉b");
+      expect(out.isWellFormed()).toBe(true);
+      expect(out).toBe("ab");
+    });
+
+    it.each(["plain text", "日本語のテキスト", "ok 🎉 done", ""])(
+      "leaves %j unchanged",
+      (input) => {
+        expect(rowFormat.sanitizeDisplayText(input)).toBe(input);
+      },
+    );
+  });
+
+  describe("renderAgentRow escape sanitizing", () => {
+    const hostile = "ev\x1b[2Jil\x1b]8;;http://x\x07lnk\x1b]8;;\x07\x1b[31m";
+
+    it("emits only the palette's own SGR codes for a hostile name", () => {
+      const body = render({ name: hostile, effort: "high" }) ?? "";
+      expect(body).toContain("evillnk");
+      const { MAGENTA, DIM, RESET } = rowFormat as Record<string, string>;
+      expect(body).toBe(`evillnk${DIM} · ${RESET}${MAGENTA}high${RESET}`);
+    });
+
+    it("emits no escape at all under NO_COLOR for a hostile name", () => {
+      const body = render({ name: hostile }, { NO_COLOR: "1" }) ?? "";
+      expect(body).not.toContain("\x1b");
+      expect(body).toBe("evillnk");
+    });
+
+    it("sanitizes a hostile type used as the label", () => {
+      const body = render({ type: hostile }, { NO_COLOR: "1" }) ?? "";
+      expect(body).toBe("evillnk");
+    });
+
+    it("sanitizes a string effort", () => {
+      const body =
+        render({ name: "x", effort: "hi\x1b]8;;http://x\x07gh\x1b[2J" }) ?? "";
+      const { MAGENTA, DIM, RESET } = rowFormat as Record<string, string>;
+      expect(body).toBe(`x${DIM} · ${RESET}${MAGENTA}high${RESET}`);
+    });
+
+    it("sanitizes a hostile name before truncating to columns", () => {
+      const body =
+        render({ name: `ev\x1b[31mil${"x".repeat(30)}`, columns: 12 }) ?? "";
+      expect(body).toBe("evilxxxxxxx…");
+    });
+
+    it("resets an open palette colour when truncating a row with a hostile name", () => {
+      const { MAGENTA, DIM, RESET } = rowFormat as Record<string, string>;
+      const body =
+        render({
+          name: "a\x1b[31m",
+          effort: "highhighhighhigh",
+          columns: 12,
+        }) ?? "";
+      expect(body).toBe(`a${DIM} · ${RESET}${MAGENTA}highhig…${RESET}`);
+    });
+
+    it("falls back to type when the name is only control characters", () => {
+      expect(text(render({ name: "\x1b[31m\x07\x7f", type: "tester" }))).toBe(
+        "tester",
+      );
+    });
+
+    it("returns null when name and type are both only control characters", () => {
+      expect(render({ name: "\x1b[31m\x07", type: "\x7f\n" })).toBeNull();
     });
   });
 
