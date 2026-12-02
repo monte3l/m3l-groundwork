@@ -133,6 +133,23 @@ jobs:
     permissions:
       contents: read # actions/checkout
     steps:
+      # Fails closed before anything is built. A workflow that names an
+      # environment which does not exist makes GitHub create it with no
+      # reviewers and no branch policy, so the approval gate on `publish`
+      # would silently vanish. This reads the environment (read access is
+      # enough) and stops the run unless it has a required reviewer. If the
+      # call itself fails, the run stops too: an unreadable gate is not a gate.
+      - name: Require reviewers on the release environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          count=$(gh api "repos/$REPO/environments/release" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')
+          if [ "$count" -lt 1 ]; then
+            echo "::error::The release environment has no required reviewer. Create it as the pack's adoptNotes say, then re-run."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -169,7 +186,7 @@ jobs:
     # `gh api` -- see this pack's adoptNotes) has no branch restriction
     # beyond the release branch and no wait timer: it exists to require a
     # person, not to add a delay.
-    environment: npm-publish
+    environment: release
     permissions:
       contents: write # changesets/action/publish pushes tags and creates GitHub Releases
       id-token: write # npm trusted publishing (OIDC) and provenance
