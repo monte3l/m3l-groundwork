@@ -64,7 +64,7 @@ jobs:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
       contents: read
-    uses: monte3l/.github/.github/workflows/release-prepare.yml@093a05335fb357b3b40dc3845057183f5f340a3a # release-baseline
+    uses: monte3l/.github/.github/workflows/release-prepare.yml@c3c408a7a01c45e88b0d839080347bd2ede40e12 # release-baseline
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -184,13 +184,14 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Gates the staged publish behind a required reviewer (see CLAUDE.md,
-    # "Releases"). The draft release and its tag already exist at this point,
-    # but a draft is visible to writers only, so nothing is public until
-    # `finalize`. The environment (created once, by hand, via `gh api`) has no
-    # branch restriction beyond `main` and no wait timer -- it exists to
-    # require a person, not to add a delay.
-    environment: npm-publish
+    # The same `release` environment as every other job of this file that holds the
+    # release App's keys: limited to `main`, with no required reviewer and no wait
+    # timer. The `npm-publish` environment, which put a required reviewer in front of
+    # this job, was replaced by it. The staged publish still waits for
+    # `npm stage approve`, which takes a live 2FA code. The draft release and its tag
+    # already exist at this point, but a draft is visible to writers only, so nothing
+    # is public until `finalize`.
+    environment: release
     permissions:
       contents: write # gh release upload to the draft
       id-token: write # npm trusted publishing (OIDC), provenance and attestations
@@ -343,7 +344,7 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     permissions:
       contents: write
-    uses: monte3l/.github/.github/workflows/release-publish.yml@093a05335fb357b3b40dc3845057183f5f340a3a # release-baseline
+    uses: monte3l/.github/.github/workflows/release-publish.yml@c3c408a7a01c45e88b0d839080347bd2ede40e12 # release-baseline
     with:
       tag: ${{ needs.prepare.outputs.tag_name }}
       notify: '["m3l-plugins"]'
