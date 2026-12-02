@@ -169,7 +169,7 @@ jobs:
     # `gh api` -- see this pack's adoptNotes) has no branch restriction
     # beyond the release branch and no wait timer: it exists to require a
     # person, not to add a delay.
-    environment: npm-publish
+    environment: release
     permissions:
       contents: write # changesets/action/publish pushes tags and creates GitHub Releases
       id-token: write # npm trusted publishing (OIDC) and provenance
