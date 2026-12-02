@@ -19,6 +19,12 @@
       "expect": {
         "branches": ["main"]
       }
+    },
+    "release": {
+      "retain": 0,
+      "expect": {
+        "branches": ["main"]
+      }
     }
   }
 }
