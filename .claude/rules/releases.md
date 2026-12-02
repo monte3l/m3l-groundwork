@@ -45,7 +45,7 @@ committed as `chore` never ships. A push to `main` runs `release.yml`:
    points at the built commit, attests the tarball (provenance, whose Sigstore
    bundle is attached as `<tarball>.sigstore.json`) and its SBOM, attaches the
    three files to the draft, reads them back, and last stages the package on
-   npm with `bin/npm-stage-publish.mjs`. It sits behind the `npm-publish`
+   npm with `bin/npm-stage-publish.mjs`. It sits behind the `release`
    environment.
 4. `finalize` (the shared `release-publish.yml`, which needs only
    `contents: write` because step 3 already attested) publishes the draft, then dispatches
@@ -163,17 +163,22 @@ request before the next release PR, which fails `verify` until then. If the job
 failed, run the generator by hand after fetching the tags and land the same
 commit. Never edit the file by hand.
 
-**The `npm-publish` environment gates the staged publish.**
-`release.yml`'s `publish` job has `environment: npm-publish`, a GitHub
-environment (created once, by hand, via `gh api` -- not committed as JSON,
-same reasoning as the branch ruleset) with two required reviewers (the
-maintainer and a second org owner, see `GOVERNANCE.md`; self-review is
-currently allowed) and deployments restricted to `main`. This pauses the job
-before anything is attested, attached or staged, which is the second,
-independent approval this design accepts on top of npm's own staged-publish
-gate. The draft release and its tag already exist at that point, but a draft is
-visible to writers only. Read the live state with
-`gh api repos/monte3l/m3l-groundwork/environments/npm-publish`.
+**The `release` environment gates every job that holds the App keys, the staged
+publish included.** `release.yml`'s `publish` and `record-history` jobs have
+`environment: release`, and so do the jobs of the shared release workflows that
+make the App token (`Prepare`, and the `notify` job of `finalize`). It is a GitHub
+environment (created once, by hand, via `gh api` -- not committed as JSON, same
+reasoning as the branch ruleset) with two required reviewers (the maintainer and
+a second org owner, see `GOVERNANCE.md`; `prevent_self_review` is on) and
+deployments restricted to `main`, and it holds `RELEASE_APP_CLIENT_ID` and
+`RELEASE_APP_PRIVATE_KEY` as environment secrets. It replaced the `npm-publish`
+environment on 2026-12-02. For `publish` nothing changed: the job pauses before
+anything is attested, attached or staged, which is the second, independent
+approval this design accepts on top of npm's own staged-publish gate. What is new
+is that `Prepare` waits for an approver too, so every push to `main` waits before
+it opens or updates the release pull request. The draft release and its tag
+already exist when `publish` pauses, but a draft is visible to writers only. Read
+the live state with `gh api repos/monte3l/m3l-groundwork/environments/release`.
 
 **A red "Check that the release tag points at the commit that was built" step
 means the tag and the build disagree, and nothing was attested or staged.**
@@ -181,7 +186,7 @@ release-please creates the draft's tag at the commit the release pull request
 merged as. The `publish` job compares it with the commit it is running for
 before it attests anything. The history behind the check: under Changesets the
 tag was made after the staged publish, and `@monte3l/groundwork@1.0.3`, built
-from `2850f8e`, waited about 3.5 hours at the `npm-publish` gate while `main`
+from `2850f8e`, waited about 3.5 hours at the publish gate (then the `npm-publish` environment) while `main`
 moved, so its tag landed on `73af011`. Moving a tag is a maintainer action,
 because the `tags` ruleset blocks updating and deleting a tag with no bypass:
 set that ruleset's `enforcement` to `disabled`, point the tag at the built

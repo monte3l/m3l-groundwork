@@ -45,7 +45,7 @@ one has a command or a file that proves it.
    `docs/github-blueprint.md` still return the values that file states.
 
 The exit was: leaving Changesets' `pre` mode and a `patch` changeset in one PR,
-the version PR, the `npm-publish` environment approval and `npm stage
+the version PR, the `npm-publish` environment approval (now `release`) and `npm stage
 approve`. Once `latest` pointed at `1.0.0`, a docs PR dropped `@rc` from the
 README. Read the dist-tags with `npm view @monte3l/groundwork dist-tags` (on
 2026-10-16, after `1.0.3`: `latest`, `next` and `rc` all `1.0.3`). On
@@ -149,7 +149,7 @@ glob where it needs one file). To recover:
    ```
 2. Merge the fix with a merge commit. The new run recreates the draft and the tag,
    both on the **release pull request's** merge commit, then packs.
-3. While `publish` waits at the `npm-publish` gate, move the tag to the merge
+3. While `publish` waits at the `release` environment's gate, move the tag to the merge
    commit of the fix, which is the commit this run builds, again with the ruleset
    disabled for the moment it takes. The tag check in `publish` refuses to attest
    or stage anything while the tag is anywhere else.

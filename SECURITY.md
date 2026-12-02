@@ -214,13 +214,14 @@ no secret for them is listed or needed.
   replace or delete a secret. GitHub never shows a stored value back. The
   organization requires two-factor authentication, by authenticator app or
   hardware key (see [`CONTRIBUTING.md`](CONTRIBUTING.md#account-security)).
-- Environment secrets reach only jobs running on `main`. The Cloudflare and
-  `JANITOR_APP_*` secrets are environment secrets; an organization secret
+- Environment secrets reach only jobs running on `main`. The Cloudflare,
+  `JANITOR_APP_*` and `RELEASE_APP_*` secrets are environment secrets; an organization secret
   reaches every workflow of the repositories it is shared with, so
   `apply-repo-baseline.sh` reports any organization secret of those names still
   shared with this repository, and any other workflow that names them.
-  Publishing needs an approval at the `npm-publish` environment, and
-  `npm stage approve` takes a live 2FA code.
+  Publishing needs an approval at the `release` environment, which also
+  pauses the jobs that open the release pull request and record the template
+  history, and `npm stage approve` takes a live 2FA code.
 
 ### Rotating
 
@@ -396,7 +397,7 @@ standing bypass that undermines the design:
   `publish` job): that job holds `contents: write` because it pushes the
   release tag, creates the GitHub Release and uploads the tarball, bundle and
   SBOM to it. It cannot be read-only. The scope sits on that job alone, which
-  waits behind the `npm-publish` environment's required reviewer, and no
+  waits behind the `release` environment's required reviewer, and no
   other job in the repository holds it except the version PR job's separate
   GitHub App token.
 - **Contributors** (fewer than three contributing organizations):
