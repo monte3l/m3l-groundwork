@@ -39,7 +39,7 @@ states.
   are secrets of the `env-janitor` environment, limited to `main`.
   `GITLEAKS_LICENSE` is an organization secret shared with selected
   repositories. Also in scope: the `main`
-  branch ruleset and the `npm-publish` environment's approval gate.
+  branch ruleset and the `release` environment's approval gate.
 - The Cloudflare API token (`docs-cloudflare` environment, `main`-only)
   that deploys the docs site, and the docs site's own served content at
   `https://groundwork.monte3l.com` -- see
@@ -124,7 +124,7 @@ dependency -- there isn't one (`packages/cli/package.json`'s
   [hub-and-spoke](glossary.md#hub-and-spoke) model unconditionally.
 - **Separation of privilege.** Publishing a release needs two independent
   approvals from the same person acting in two different capacities: the
-  `npm-publish` GitHub environment's required-reviewer gate (before the git
+  `release` GitHub environment's required-reviewer gate (before the git
   tag or GitHub Release exist), and npm's own 2FA-gated `npm stage approve`
   (before the staged version becomes installable). Neither step is
   automatable, by design on both sides.

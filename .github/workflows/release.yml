@@ -185,12 +185,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The same `release` environment as every other job of this file that holds the
-    # release App's keys: limited to `main`, with no required reviewer and no wait
-    # timer. The `npm-publish` environment, which put a required reviewer in front of
-    # this job, was replaced by it. The staged publish still waits for
-    # `npm stage approve`, which takes a live 2FA code. The draft release and its tag
-    # already exist at this point, but a draft is visible to writers only, so nothing
-    # is public until `finalize`.
+    # release App's keys: limited to `main`, with two required reviewers and
+    # `prevent_self_review` on, the settings the `npm-publish` environment had before
+    # `release` replaced it (see CLAUDE.md, "Releases"). It pauses this job before
+    # anything is attested, attached or staged, and the staged publish still waits
+    # for `npm stage approve`, which takes a live 2FA code. The draft release and its
+    # tag already exist at this point, but a draft is visible to writers only, so
+    # nothing is public until `finalize`.
     environment: release
     permissions:
       contents: write # gh release upload to the draft
