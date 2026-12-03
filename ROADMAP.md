@@ -71,18 +71,20 @@ The detail behind each of these, and the other accepted gaps, is in
   significant contributors from outside the organization. No committed
   timeline. See
   [`GOVERNANCE.md`](GOVERNANCE.md#gold-level-criteria-this-project-does-not-meet).
+  (tracker: M3L-72)
 - **Adopt mode's post-merge cap counts are an estimate.** They assume no name
   overlap between the baseline's agents, skills and hooks and the project's
   own. That is enough to flag "you may go over budget", and `/customize`'s Step 0
-  confirmation settles it.
+  confirmation settles it. (tracker: M3L-73)
 - **Only a schema 1-4 adopt inventory still reads additions from an absolute
   `templateRoot`.** From schema 5 they are staged and hash-checked, and Step 0
-  reports a vanished path and asks for a re-run.
+  reports a vanished path and asks for a re-run. (tracker: M3L-74)
 - **This repository's harness does not enforce worktree-only development.** The
   `worktrees` pack ships that, and this repository has not installed it.
+  (tracker: M3L-75)
 - **GitHub settings live outside the repository.** Org-write and secret-write
   actions need a human, so they were applied by hand. The commands are in
-  [`docs/github-blueprint.md`](docs/github-blueprint.md).
+  [`docs/github-blueprint.md`](docs/github-blueprint.md). (tracker: M3L-76)
 - **This repository has no automated PR review.** See the candidate above. (tracker: M3L-48)
 
 ## Unverified
