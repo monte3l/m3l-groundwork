@@ -23,6 +23,8 @@
  *     - `sed -i SCRIPT`: BSD `sed` takes SCRIPT as the backup suffix
  *     - `cat -A`: BSD `cat` has no `-A`
  *     - `head -n 0` and `head -n -N`: BSD `head` rejects a count of 0 or less
+ *     - `gh` in a call with a command that is not `gh`, unless the call sets
+ *       `dangerouslyDisableSandbox`: the call stays sandboxed and gh's TLS fails
  *
  * Left out on purpose: an unquoted word that starts with `=` (`echo =====`).
  * It failed in every session until 19 November 2026 and ran fine after, so it
@@ -268,10 +270,10 @@ function plainVariable(word) {
  * the environment is neither zsh nor macOS, or when it cannot be read.
  *
  * @param {string} command
- * @param {{ shell?: string, platform?: string }} [env]
+ * @param {{ shell?: string, platform?: string, cwd?: string, unsandboxed?: boolean }} [env]
  * @returns {string[]}
  */
-export function findProblems(command, { shell = "", platform = "", cwd = "" } = {}) {
+export function findProblems(command, { shell = "", platform = "", cwd = "", unsandboxed = false } = {}) {
   const zsh = /(^|\/)zsh$/.test(shell);
   const mac = platform === "darwin";
   if (!zsh && !mac) return [];
@@ -372,6 +374,18 @@ export function findProblems(command, { shell = "", platform = "", cwd = "" } = 
           report("sed-i", "BSD `sed -i` takes the next word as the backup suffix, so `sed -i 's/a/b/' f` fails. Write `sed -i '' 's/a/b/' f`, or use the Edit tool.");
         }
       }
+      // `gh *` is in sandbox.excludedCommands, but an exclusion applies only when it covers every
+      // command of the call (Anthropic's settings reference), so `gh x | head` or `gh x && y` stays
+      // sandboxed, and Go's certificate check then fails on com.apple.trustd.agent (OSStatus -26276).
+      // A call that retries outside the sandbox is fine. A machine with the sandbox off would be
+      // blocked needlessly; the managed policy turns it on for this organization.
+      // A call made only of gh commands (`gh a | gh b`) is covered by the exclusion and works.
+      if (name === "gh" && !unsandboxed && commands.some((w) => w[headIndex(w)]?.value !== "gh")) {
+        report(
+          "gh-compound",
+          "`gh` in a call with other commands stays inside the sandbox, and its TLS check fails there on macOS (`x509: OSStatus -26276`). Run `gh` as its own Bash call and filter with `--jq` or `--template` instead of a pipe.",
+        );
+      }
       if (name === "cat" && args.some((w) => isBare(w) && /^-[A-Za-z]*A/.test(w.value))) {
         report("cat-A", "BSD `cat` has no `-A`. Use `cat -vet` (it shows tabs as `^I` and line ends as `$`).");
       }
@@ -434,6 +448,7 @@ if (isEntryPoint()) {
       shell: process.env.SHELL ?? "",
       platform: process.platform,
       cwd: typeof input.cwd === "string" ? input.cwd : "",
+      unsandboxed: input.tool_input?.dangerouslyDisableSandbox === true,
     });
   } catch {
     // A bug in the analysis must not block every Bash call.
