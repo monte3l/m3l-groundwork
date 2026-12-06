@@ -22,6 +22,8 @@ on:
   schedule:
     - cron: "0 5 * * 1" # every Monday, full-history scan
   workflow_dispatch:
+  # The merge queue runs the required checks again on its merge commit.
+  merge_group:
 
 permissions: {}
 
@@ -38,12 +40,20 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # In the merge queue this check passes at once: the queue takes a pull
+      # request only after this check passed on it, and adds nothing but the
+      # merge commit GitHub writes. It must still report, or the queue waits.
+      - name: Pass in the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "checked on the pull request before it entered the merge queue"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name != 'merge_group'
         with:
           persist-credentials: false
           fetch-depth: 0 # gitleaks needs full history to compute the commit range it scans
 
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        if: github.event_name != 'merge_group'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}

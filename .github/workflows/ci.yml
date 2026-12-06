@@ -12,6 +12,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The merge queue runs the required checks again on its merge commit.
+  merge_group:
 
 # Least privilege by default. No job here writes to the repository; a job
 # that ever needs more escalates in its own `permissions:` block.
@@ -354,7 +356,8 @@ jobs:
   # contributor's own assertion. It runs for every PR, a documentation-only
   # one included, and on a push to `main` it passes without checking: there
   # is no PR range there, and `verify` needs an explicit `success` from every
-  # lane. Merge commits are skipped (this repository merges with merge
+  # lane. A merge-queue run passes the same way: the queue takes a pull
+  # request only after this lane passed on it. Merge commits are skipped (this repository merges with merge
   # commits, and GitHub writes those). Dependabot is exempt, but only when
   # BOTH the pull request was opened by that bot (`pull_request.user.login`,
   # which GitHub sets and a commit author field cannot forge) AND the commit's

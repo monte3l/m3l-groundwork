@@ -11,6 +11,8 @@ name: Dependency Review
 on:
   pull_request:
     branches: [main]
+  # The merge queue runs the required checks again on its merge commit.
+  merge_group:
 
 permissions:
   contents: read
@@ -25,10 +27,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # In the merge queue this check passes at once: the queue takes a pull
+      # request only after this check passed on it, and adds nothing but the
+      # merge commit GitHub writes. It must still report, or the queue waits.
+      - name: Pass in the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "checked on the pull request before it entered the merge queue"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name != 'merge_group'
         with:
           persist-credentials: false
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5
+        if: github.event_name != 'merge_group'
         with:
           fail-on-severity: high
           # The default is `runtime` only, and this repository has no runtime
