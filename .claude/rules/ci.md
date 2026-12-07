@@ -43,6 +43,15 @@ paths:
   `git interpret-trailers` call: a Dependabot body holds a `---` line that the
   default reads as the end of the message. Pass the range through `env:`, as
   the step does, never inline in the script.
+- **The `main` ruleset merges through a merge queue**, so every workflow
+  behind a required check listens to `merge_group`. `ci.yml` runs in full
+  there (`dco` passes as on a push, and `bin/ci-docs-only.mjs` reads a
+  non-PR event as "run everything"); `Commit lint`, `Dependency Review` and
+  `Gitleaks` pass at once, because the queue takes a pull request only after
+  they passed on it. `dependabot-automerge.yml` is the org template
+  (monte3l/.github `workflow-templates/`), pinned to the shared
+  `dependabot-merge.yml`: it approves and queues a patch or minor Dependabot
+  PR and labels a major for a person. Keep it as the template has it.
 - **A documentation-only pull request skips the work of `e2e`, `e2e-macos`,
   `node-current`, `node-previous-lts` and `node-lts-2`, and nothing else.** Docs-only means every changed path
   is under `docs/` or is a root-level `*.md`. Each of the three jobs runs

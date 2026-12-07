@@ -21,6 +21,9 @@ updates:
     # default cooldown of 0 leaves open.
     cooldown:
       default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     labels:
       - "dependencies"
 
@@ -49,7 +52,13 @@ updates:
       prefix: "fix(deps)"
     cooldown:
       default-days: 7
+    # minor-and-patch comes first: Dependabot puts an update in the first
+    # group it matches, so patch and minor bumps form the pull request the
+    # org's auto-merge approves, and template-actions still batches the
+    # majors, which wait for a person.
     groups:
+      minor-and-patch:
+        update-types: [minor, patch]
       template-actions:
         patterns:
           - "*"
@@ -72,6 +81,9 @@ updates:
       default-days: 1
     commit-message:
       prefix: "ci"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     labels:
       - "dependencies"
 
@@ -90,6 +102,9 @@ updates:
       default-days: 1
     commit-message:
       prefix: "fix(deps)"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     labels:
       - "dependencies"
 
@@ -105,5 +120,8 @@ updates:
       default-days: 1
     commit-message:
       prefix: "ci"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
     labels:
       - "dependencies"

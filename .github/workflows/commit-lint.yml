@@ -18,6 +18,8 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
     branches: [main]
+  # The merge queue runs the required checks again on its merge commit.
+  merge_group:
 
 permissions:
   contents: read
@@ -32,11 +34,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # In the merge queue this check passes at once: the queue takes a pull
+      # request only after this check passed on it, and adds nothing but the
+      # merge commit GitHub writes. It must still report, or the queue waits.
+      - name: Pass in the merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "checked on the pull request before it entered the merge queue"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name != 'merge_group'
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Check the title and the commit subjects
+        if: github.event_name != 'merge_group'
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BASE: ${{ github.event.pull_request.base.sha }}
