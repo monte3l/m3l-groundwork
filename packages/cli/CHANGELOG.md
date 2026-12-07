@@ -1,5 +1,38 @@
 # @monte3l/groundwork
 
+## [1.7.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.6.2...@monte3l/groundwork@1.7.0) (2026-12-02)
+
+
+### Features
+
+* **cli:** add --json to --list-packs and --check-update ([b09c026](https://github.com/monte3l/m3l-groundwork/commit/b09c0263bee5518243a1aa6cb3b1e65eebb09fde))
+* **cli:** add --json to --list-packs and --check-update ([fb12cf2](https://github.com/monte3l/m3l-groundwork/commit/fb12cf23472a6382fed785ae3e0dffd8e3cdd654))
+* **cli:** report a ledger pack with missing files as damaged ([0628ec5](https://github.com/monte3l/m3l-groundwork/commit/0628ec556e414708d1082327143e379c404632b2))
+* **cli:** report a ledger pack with missing files as damaged ([760b565](https://github.com/monte3l/m3l-groundwork/commit/760b565c0a46d15a53cae41f66a2646dd69be318))
+* **packs:** replace Socket with OSV-Scanner supply-chain checks ([f03b31c](https://github.com/monte3l/m3l-groundwork/commit/f03b31c38810dc191c8ae5f150d107d2348d14ee))
+* **packs:** replace Socket with OSV-Scanner supply-chain checks ([c237f72](https://github.com/monte3l/m3l-groundwork/commit/c237f72ba0df61b9edac5f298eddcfa91b1b39c9))
+* support Node 22.13+ and test on the Maintenance LTS lines ([b3f0f4b](https://github.com/monte3l/m3l-groundwork/commit/b3f0f4b41fb7e7f841fdaa394a08dd32c483743c))
+* support Node 22.13+ and test on the Maintenance LTS lines ([2fdf741](https://github.com/monte3l/m3l-groundwork/commit/2fdf741051cd71daa75c34e04ccb2565c19e35b5))
+
+
+### Bug Fixes
+
+* **cli:** group --help and shorten usage errors ([c76b598](https://github.com/monte3l/m3l-groundwork/commit/c76b5988398e2a1f75cd223a1642d77c37f82717))
+* **cli:** group --help and shorten usage errors ([ec0b8b0](https://github.com/monte3l/m3l-groundwork/commit/ec0b8b02f09bc5b2bf423f599cef8602ca7cd68d))
+* **cli:** group repeated notes in --check-update and --update ([da9ac06](https://github.com/monte3l/m3l-groundwork/commit/da9ac0616172629a31de1c354c2f4a101e669313))
+* **cli:** group repeated notes in --check-update and --update ([ca90a5f](https://github.com/monte3l/m3l-groundwork/commit/ca90a5f8341e63a4ee75c9937a30681225879ff2))
+* **cli:** lead --check-update with the verdict and name the affected files ([824df3f](https://github.com/monte3l/m3l-groundwork/commit/824df3fdb2b44e5d24aea4591b45a756585014d4))
+* **cli:** lead --check-update with the verdict and name the affected files ([21abc43](https://github.com/monte3l/m3l-groundwork/commit/21abc43b799352d0c3dacaa508da047fb8ad9292))
+* **cli:** readable --list-packs tables with a pack summary ([7a28756](https://github.com/monte3l/m3l-groundwork/commit/7a287562a1fc649d64fb7e71014abae81e24359c))
+* **cli:** readable --list-packs tables with a pack summary ([f0dd8df](https://github.com/monte3l/m3l-groundwork/commit/f0dd8df9fb6d54b661ca240cc01263cef610ce05))
+* **cli:** recover a missing update base from the template history ([f3d6b97](https://github.com/monte3l/m3l-groundwork/commit/f3d6b978ec2b2200448131cf5d9c44fe289a1cab))
+* **cli:** recover a missing update base from the template history ([0a826bb](https://github.com/monte3l/m3l-groundwork/commit/0a826bb20ad2130a2f9fc3ea187d3c7cbd32c0a3))
+* **deps:** Bump cross-spawn from 7.0.6 to 7.1.2 ([#458](https://github.com/monte3l/m3l-groundwork/issues/458)) ([bceeb85](https://github.com/monte3l/m3l-groundwork/commit/bceeb85064fddabf88d118599d900868d6dd479c))
+* **deps:** Bump glob from 14.0.3 to 14.0.7 in /templates/packs/publishing/files/tools/release ([e57a187](https://github.com/monte3l/m3l-groundwork/commit/e57a1873bb98f5594a9d1ac5614e7e5ddd9558fc))
+* **deps:** Bump glob in /templates/packs/publishing/files/tools/release ([295ed58](https://github.com/monte3l/m3l-groundwork/commit/295ed58e9de0ae290cf734c8efeea4306c36df67))
+* **packs:** let ScanCode and the Actions allow-list accept OSV-Scanner ([38804af](https://github.com/monte3l/m3l-groundwork/commit/38804af20bcc095fea9c9089981d0abe1511c819))
+* **templates:** override minimatch to 11 in the baseline ([6fb55fd](https://github.com/monte3l/m3l-groundwork/commit/6fb55fd906c5a9a06cd41b0feac48b71200f57fc))
+
 ## [1.6.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.6.1...@monte3l/groundwork@1.6.2) (2026-11-30)
 
 
