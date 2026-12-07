@@ -2159,9 +2159,6 @@ describe("inspectPackInstallations: injected history and running version", () =>
 
 describe("inspectPackInstallations: the real committed history", () => {
   const LEDGER = ".groundwork/installed-packs.json";
-  const sha = (data: string | Buffer): string =>
-    createHash("sha256").update(data).digest("hex");
-
   it("reports every pack unchanged since the newest recorded release as installed, never outdated", () => {
     const loaded = loadTemplateHistory();
     if (!("history" in loaded)) throw new Error(loaded.note);
@@ -2181,11 +2178,11 @@ describe("inspectPackInstallations: the real committed history", () => {
     const unchanged = listPackNames().filter((name) => {
       const recorded = history.versions[newest]?.packs[name];
       if (recorded === undefined) return false;
-      const blob = history.blobs[recorded.manifest];
-      if (blob === undefined) return false;
-      const manifest = sha(`${JSON.stringify(JSON.parse(blob), null, 2)}\n`);
+      // History blobs are raw pack.json bytes; compare in the CLI's own
+      // canonical form (display-only keys such as `summary` dropped).
+      const manifest = comparableManifestHash(history, recorded.manifest);
       const current = packManifestSha256(loadPack(name).manifest);
-      if (manifest !== current) return false;
+      if (manifest.kind !== "hash" || manifest.hash !== current) return false;
       const files = realPackFiles(name);
       return (
         JSON.stringify(Object.entries(files).sort()) ===
