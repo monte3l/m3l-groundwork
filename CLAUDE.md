@@ -69,11 +69,13 @@ Single-maintainer project on GitHub (`monte3l/m3l-groundwork`, public).
 Conventional Commits, enforced by the `commit-msg` hook (`bin/lint-commit.mjs`);
 every commit needs a DCO `Signed-off-by:` trailer (`git commit -s`), a GPG
 or SSH signature, and a `Co-Authored-By:` trailer when Claude authored or substantially
-assisted it. Nobody can push to `main`: every change
-lands through a pull request with green `verify`, `Dependency Review`,
-`CodeQL` and `Gitleaks` checks, one approval from a code owner other than its
-author, resolved threads and signed commits (no rebase-merge; the branch must
-be up to date). Signing is machine-local: fix a missing `user.signingkey`,
+assisted it. Nobody can push to `main`: every change lands through a pull
+request with one approval, resolved threads, signed commits and green
+`verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off` and `Commit lint`
+checks; `CodeQL` gates through code-scanning merge protection. The merge
+queue squashes each pull request and tests it on top of `main`, so the
+branch need not be up to date and the title becomes the commit
+release-please reads. Signing is machine-local: fix a missing `user.signingkey`,
 never `commit.gpgsign=false`. Branch first (`feat/<slug>` or `fix/<slug>`);
 `guard-branch-isolation.mjs` blocks `packages/*/src/` and `packages/*/tests/`
 writes on `main`, and `guard-shared-checkout.mjs` blocks any edit, `git commit`
