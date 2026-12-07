@@ -48,3 +48,6 @@ templates/core/.claude/hooks/guard-git-push-signed.mjs
 templates/core/.claude/hooks/guard-secret-writes.mjs
 templates/core/bin/lib/signed-range.mjs
 templates/packs/harness-extras/files/.claude/hooks/guard-shell-portability.mjs
+# The working-tracker-items skill is a verbatim org starter too
+# (blueprint/files/working-tracker-items.md), for the same reason.
+.claude/skills/working-tracker-items/SKILL.md
