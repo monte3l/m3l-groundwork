@@ -18,6 +18,12 @@
       "expect": {
         "branches": ["main"]
       }
+    },
+    "slack-alerts": {
+      "retain": 0,
+      "expect": {
+        "branches": ["main"]
+      }
     }
   }
 }
