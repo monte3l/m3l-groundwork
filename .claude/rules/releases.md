@@ -194,15 +194,4 @@ commit (`gh api -X PATCH repos/monte3l/m3l-groundwork/git/refs/tags/<tag>
 -f sha=<built commit> -F force=true`), and set it back to `active`. It was used
 once, on 2026-10-19, to move the 1.0.3 tag from `73af011` to `2850f8e`.
 
-**Immutable releases are on.** The draft-first flow attaches every asset before
-the release is published, so immutable releases (which lock the tag and assets at
-publish) are compatible with it. `@monte3l/groundwork@1.1.1` was the first
-release published this way, and `gh release verify` passes on it.
-
-**A release run that fails before the staged publish cannot be re-run with the
-fix** (a re-run uses the original commit's workflow file, and release-please has
-already tagged the release). Nothing irreversible has happened before staging.
-The recovery steps, which toggle the `tags` ruleset, are in
-`.claude/rules/release-history.md`.
-
-Split-out detail: `.claude/rules/release-supply-chain.md` (Scorecard signals, SBOM, audit, OpenVEX) and `.claude/rules/release-history.md` (GA record, one-time setup, superseding versions, failed-run recovery).
+Split-out detail: `.claude/rules/release-supply-chain.md` (Scorecard signals, SBOM, audit, OpenVEX) and `.claude/rules/release-history.md` (GA record, one-time setup, superseding versions, immutable releases, which are on, and the recovery for a run that fails before the staged publish, which cannot be re-run with the fix and toggles the `tags` ruleset).

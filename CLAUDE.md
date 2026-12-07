@@ -68,12 +68,14 @@ Run any task with `pnpm <script>`.
 Single-maintainer project on GitHub (`monte3l/m3l-groundwork`, public).
 Conventional Commits, enforced by the `commit-msg` hook (`bin/lint-commit.mjs`);
 every commit needs a DCO `Signed-off-by:` trailer (`git commit -s`), a GPG
-signature, and a `Co-Authored-By:` trailer when Claude authored or substantially
-assisted it. Nobody can push to `main`: every change
-lands through a pull request with green `verify`, `Dependency Review`,
-`CodeQL` and `Gitleaks` checks, one approval from a code owner other than its
-author, resolved threads and signed commits (no rebase-merge; the branch must
-be up to date). Signing is machine-local: fix a missing `user.signingkey`,
+or SSH signature, and a `Co-Authored-By:` trailer when Claude authored or substantially
+assisted it. Nobody can push to `main`: every change lands through a pull
+request with one approval, resolved threads, signed commits and green
+`verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off` and `Commit lint`
+checks; `CodeQL` gates through code-scanning merge protection. The merge
+queue squashes each pull request and tests it on top of `main`, so the
+branch need not be up to date and the title becomes the commit
+release-please reads. Signing is machine-local: fix a missing `user.signingkey`,
 never `commit.gpgsign=false`. Branch first (`feat/<slug>` or `fix/<slug>`);
 `guard-branch-isolation.mjs` blocks `packages/*/src/` and `packages/*/tests/`
 writes on `main`, and `guard-shared-checkout.mjs` blocks any edit, `git commit`
@@ -130,18 +132,16 @@ so read the one for the area you edit. A pack
 cannot ship a rule of its own (`templates/packs/README.md`), so the pack rules
 live here; each names its trigger paths in its frontmatter.
 
-| Area                                         | Rule                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source, tests, refactors                     | `.claude/rules/src.md`, `.claude/rules/tests.md`, `.claude/rules/refactoring.md`                                                                                                                                                                                                                                                                                                                      |
-| Markdown (`templates/**` excluded)           | `.claude/rules/docs.md`                                                                                                                                                                                                                                                                                                                                                                               |
-| CLI internals, adopt mode, graders           | `.claude/rules/package-cli.md`, `.claude/rules/adopt-mode.md`, `.claude/rules/harness-graders.md` (two implementations that must not drift)                                                                                                                                                                                                                                                           |
-| `/customize`, `domain-map.ts`, `pack-map.ts` | `.claude/rules/package-plugin.md`                                                                                                                                                                                                                                                                                                                                                                     |
-| The baseline and its caps                    | `.claude/rules/baseline-core.md` (≤5 agents, ≤8 skills, ≤10 hooks, ≤3 workflows, ≤12 scripts)                                                                                                                                                                                                                                                                                                         |
-| This repo's harness                          | `.claude/rules/hub-and-spoke.md`, `.claude/rules/agent-dispatch.md`                                                                                                                                                                                                                                                                                                                                   |
-| Git, CI, definition of done                  | `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`                                                                                                                                                                                                                                                                        |
-| Releases                                     | `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`                                                                                                                                                                                                                                                                                              |
-| Design system, docs site, evals              | `.claude/rules/design-system.md`, `.claude/rules/docs-site.md`, `.claude/rules/evals.md`                                                                                                                                                                                                                                                                                                              |
-| Packs                                        | `.claude/rules/pack-claude-github.md`, `.claude/rules/pack-frontend.md`, `.claude/rules/pack-github.md`, `.claude/rules/pack-harness-extras.md`, `.claude/rules/pack-licensing.md`, `.claude/rules/pack-publishing.md`, `.claude/rules/pack-quality.md`, `.claude/rules/pack-service.md`, `.claude/rules/pack-statusline.md`, `.claude/rules/pack-supply-chain.md`, `.claude/rules/pack-worktrees.md` |
+- **Source, tests, refactors:** `.claude/rules/src.md`, `.claude/rules/tests.md`, `.claude/rules/refactoring.md`
+- **Markdown (`templates/**` excluded):** `.claude/rules/docs.md`
+- **CLI internals, adopt mode, graders:** `.claude/rules/package-cli.md`, `.claude/rules/adopt-mode.md`, `.claude/rules/harness-graders.md` (two implementations that must not drift)
+- **`/customize`, `domain-map.ts`, `pack-map.ts`:** `.claude/rules/package-plugin.md`
+- **The baseline and its caps:** `.claude/rules/baseline-core.md` (≤5 agents, ≤8 skills, ≤10 hooks, ≤3 workflows, ≤12 scripts)
+- **This repo's harness:** `.claude/rules/hub-and-spoke.md`, `.claude/rules/agent-dispatch.md`
+- **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
+- **Releases:** `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`
+- **Design system, docs site, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-site.md`, `.claude/rules/evals.md`
+- **Packs:** `pack-claude-github.md`, `pack-frontend.md`, `pack-github.md`, `pack-harness-extras.md`, `pack-licensing.md`, `pack-publishing.md`, `pack-quality.md`, `pack-service.md`, `pack-statusline.md`, `pack-supply-chain.md` and `pack-worktrees.md`, all in `.claude/rules/`
 
 ## Releases
 

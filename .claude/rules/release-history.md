@@ -127,6 +127,13 @@ App (`signoff` in `release-please-config.json`), which the `dco` lane needs.
 This replaced a repository-specific `m3l-groundwork-release` App that served
 the Changesets version PR.
 
+## Immutable releases
+
+**Immutable releases are on.** The draft-first flow attaches every asset before
+the release is published, so immutable releases (which lock the tag and assets at
+publish) are compatible with it. `@monte3l/groundwork@1.1.1` was the first
+release published this way, and `gh release verify` passes on it.
+
 ## Recovering from a release run that fails before the staged publish
 
 **A release run that fails before the staged publish cannot be re-run with the
