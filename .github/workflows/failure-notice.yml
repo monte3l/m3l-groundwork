@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+# SPDX-License-Identifier: MIT
+
+name: Failure notice
+
+# Posts one line to Slack when a workflow on the default branch fails or times
+# out. The GitHub app for Slack has no filter for a run's conclusion, so this is
+# how a channel gets failures without the successes.
+#
+# The message holds the repository, the workflow name, the event and the run
+# URL. Never add log text, a commit message or a pull request title to it: the
+# run URL is the way to the detail.
+#
+# Needs a `slack-alerts` environment (limited to the default branch) holding
+# the secret SLACK_ALERTS_WEBHOOK_URL, an incoming webhook of the channel. With
+# no secret the job does nothing, so a new repository is not noisy.
+#
+# zizmor's dangerous-triggers audit flags every workflow_run. Its risk is a
+# workflow that checks out or runs code from the triggering pull request with
+# secrets in scope. This one has no checkout and no action, takes event data only
+# through env and jq, and skips a run from a fork, so the finding is ignored.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["*"] # every workflow; the job below skips this one
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Failure notice
+    if: >-
+      github.event.workflow_run.name != github.workflow &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+      github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: slack-alerts
+    permissions: {}
+    steps:
+      - name: Post to Slack
+        # Event data goes through the environment and jq, never into the script
+        # text: a workflow name or branch is chosen by whoever edits the repository.
+        env:
+          WEBHOOK: ${{ secrets.SLACK_ALERTS_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "SLACK_ALERTS_WEBHOOK_URL is not set in the slack-alerts environment: nothing posted"
+            exit 0
+          fi
+          jq -n --arg text "${CONCLUSION}: ${REPO} / ${WORKFLOW} (${EVENT}) ${RUN_URL}" '{text: $text}' |
+            curl --fail --silent --show-error --max-time 20 \
+              --header 'Content-Type: application/json' --data @- "$WEBHOOK" >/dev/null
