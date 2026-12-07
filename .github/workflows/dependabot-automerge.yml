@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+# SPDX-License-Identifier: MIT
+
+name: Dependabot auto-merge
+
+# Approves a patch or minor Dependabot pull request and turns on auto-merge,
+# through the organization's shared workflow. GitHub then merges it only once
+# the `main` ruleset is satisfied (the required checks, through the merge
+# queue), so an update whose checks fail stays open. A major update gets the
+# `major-update` label and waits for a person.
+#
+# The shared workflow is pinned to a full commit SHA like any action. It decides
+# who counts as Dependabot and holds every rule; nothing here is specific to
+# this repository, so keep this file as the template has it.
+#
+# Adopting: nothing in this repository. The App's two keys are organization
+# Dependabot secrets with access for all repositories, because a run that
+# Dependabot starts reads Dependabot secrets only. They are passed by name,
+# never `secrets: inherit`, which would hand the shared workflow every secret
+# this repository can read. See "Dependabot auto-merge" in monte3l/.github
+# blueprint/README.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    name: Dependabot auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: read # the shared job's GITHUB_TOKEN reads the commit
+      pull-requests: read # and the pull request; every write uses the App token
+    uses: monte3l/.github/.github/workflows/dependabot-merge.yml@8ca2e8f9a94e295d5f6ae70ad914d31990ed42e2 # dependabot-merge
+    secrets:
+      DEPENDABOT_APP_CLIENT_ID: ${{ secrets.DEPENDABOT_APP_CLIENT_ID }}
+      DEPENDABOT_APP_PRIVATE_KEY: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
