@@ -99,6 +99,10 @@ export function reviewedOf(source) {
  *   `maxAgeDays` days ago. A page git has never seen and that has no usable
  *   `reviewed` has no age and is not reported.
  *
+ * A detail names only dates that stay put (the last-touched date, the reviewed
+ * date), never today or an age in days, so the same findings give the same text
+ * on any day.
+ *
  * @param {{ pages: PageDates[], today: string, maxAgeDays?: number }} input
  * @returns {Finding[]}
  */
@@ -111,7 +115,7 @@ export function freshnessFindings({ pages, today, maxAgeDays = DEFAULT_MAX_AGE_D
       findings.push({ src: page.src, kind: "INVALID", detail: `reviewed "${page.reviewed.raw}" is not a date written YYYY-MM-DD` });
     } else if (page.reviewed.state === "valid") {
       if (page.reviewed.date > today) {
-        findings.push({ src: page.src, kind: "FUTURE", detail: `reviewed ${page.reviewed.date} is after today (${today})` });
+        findings.push({ src: page.src, kind: "FUTURE", detail: `reviewed ${page.reviewed.date} is in the future` });
       } else {
         reviewed = page.reviewed.date;
       }
@@ -123,7 +127,7 @@ export function freshnessFindings({ pages, today, maxAgeDays = DEFAULT_MAX_AGE_D
     const age = daysBetween(touched, today);
     if (age > maxAgeDays) {
       const how = touched === reviewed ? "reviewed" : "last commit";
-      findings.push({ src: page.src, kind: "STALE", detail: `last touched ${touched} (${how}), ${age} days ago` });
+      findings.push({ src: page.src, kind: "STALE", detail: `last touched ${touched} (${how})` });
     }
   }
   const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

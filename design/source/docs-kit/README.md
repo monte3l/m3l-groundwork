@@ -6,7 +6,7 @@ payload, so `sync-design.sh` copies it into every consumer and `SHA256SUMS`
 covers it. A consumer keeps only a config file, its own parity checks and its
 deploy wiring.
 
-The kit has no dependencies. It needs Node 24 and `git`, and `git` 2.21 or later for page freshness.
+The kit has no dependencies. It needs Node 22 or later and `git`, and `git` 2.21 or later for page freshness.
 
 ## Use
 
@@ -108,6 +108,11 @@ is later than the commit date.
 
 A page git has never seen has no commit date and is not aged unless it has a
 `reviewed` date.
+
+The report names the limit and each page's last-touched date, never today's date
+or an age in days. The same findings print the same text on any day, so a
+workflow that updates an issue only when its body changed leaves it alone until
+a finding does.
 
 > [!WARNING]
 > A shallow clone has only the newest commits, so every date it gave would be
