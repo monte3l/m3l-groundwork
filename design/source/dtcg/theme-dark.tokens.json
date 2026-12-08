@@ -159,6 +159,72 @@
         }
       }
     },
+    "ansi": {
+      "black": {
+        "$value": "{color.neutral.800}",
+        "$description": "Terminal ANSI black. Sits on the background side: checked under color-text-primary at >=4.5:1, not on the terminal background. Never the only colour for readable text."
+      },
+      "red": {
+        "$value": "{color.red.300}",
+        "$description": "Terminal ANSI red. Same value as color-status-danger-text. >=4.5:1 on color-surface-default."
+      },
+      "green": {
+        "$value": "{color.green.300}",
+        "$description": "Terminal ANSI green. Same value as color-status-success-text. >=4.5:1 on color-surface-default."
+      },
+      "yellow": {
+        "$value": "{color.amber.300}",
+        "$description": "Terminal ANSI yellow. Same value as color-status-warning-text. >=4.5:1 on color-surface-default."
+      },
+      "blue": {
+        "$value": "{color.blue.300}",
+        "$description": "Terminal ANSI blue. Same value as color-status-info-text. >=4.5:1 on color-surface-default."
+      },
+      "magenta": {
+        "$value": "{color.wine.400}",
+        "$description": "Terminal ANSI magenta. Same value as color-accent-text. >=4.5:1 on color-surface-default."
+      },
+      "cyan": {
+        "$value": "{color.cyan.300}",
+        "$description": "Terminal ANSI cyan. From the cyan scale (OKLab midpoint of blue and green). >=4.5:1 on color-surface-default."
+      },
+      "white": {
+        "$value": "{color.neutral.300}",
+        "$description": "Terminal ANSI white. >=4.5:1 on color-surface-default."
+      },
+      "bright-black": {
+        "$value": "{color.neutral.400}",
+        "$description": "Terminal ANSI bright black. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-red": {
+        "$value": "{color.red.200}",
+        "$description": "Terminal ANSI bright red. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-green": {
+        "$value": "{color.green.200}",
+        "$description": "Terminal ANSI bright green. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-yellow": {
+        "$value": "{color.amber.200}",
+        "$description": "Terminal ANSI bright yellow. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-blue": {
+        "$value": "{color.blue.200}",
+        "$description": "Terminal ANSI bright blue. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-magenta": {
+        "$value": "{color.wine.300}",
+        "$description": "Terminal ANSI bright magenta. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      },
+      "bright-cyan": {
+        "$value": "{color.cyan.200}",
+        "$description": "Terminal ANSI bright cyan. From the cyan scale (OKLab midpoint of blue and green). >=4.5:1 on color-surface-default."
+      },
+      "bright-white": {
+        "$value": "{color.neutral.50}",
+        "$description": "Terminal ANSI bright white. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
+      }
+    },
     "overlay": {
       "scrim": {
         "$value": {

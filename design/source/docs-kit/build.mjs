@@ -47,6 +47,7 @@ import {
   markdownOutPath,
 } from "./lib/agent-docs.mjs";
 import { ConfigError, loadConfig } from "./lib/config.mjs";
+import { buildHighlightCss } from "./lib/highlight.mjs";
 import { MarkdownError, escapeHtml, extractHeadings, renderMarkdown, rewriteLinks } from "./lib/markdown.mjs";
 import { buildHeadersFile, externalImageHosts, hashInlineScript } from "./lib/site-headers.mjs";
 
@@ -135,7 +136,7 @@ function resolveHref(href, page, { config, mdPages, headingIndex, nonPageHeading
 }
 
 /** Renders every Markdown page; returns the HTML per page plus all findings. */
-async function renderMarkdownPages(config, mdPages, check) {
+async function renderMarkdownPages(config, mdPages, check, highlight = null) {
   const sources = new Map();
   const unreadable = [];
   for (const page of mdPages) {
@@ -154,12 +155,13 @@ async function renderMarkdownPages(config, mdPages, check) {
   const italics = [];
   const rendered = new Map();
   const files = new Set();
+  const colorPairs = new Map();
   for (const page of mdPages) {
     const resolveLink = (href) =>
       resolveHref(href, page, { config, mdPages, headingIndex, nonPageHeadingCache, problems, check, files });
     let result;
     try {
-      result = renderMarkdown(sources.get(page.src), { resolveLink });
+      result = renderMarkdown(sources.get(page.src), { resolveLink, highlight, colorPairs });
     } catch (cause) {
       if (cause instanceof MarkdownError) {
         throw new MarkdownError(`${page.src}: ${cause.message}`, { cause });
@@ -169,7 +171,25 @@ async function renderMarkdownPages(config, mdPages, check) {
     for (const span of new Set(result.italics)) italics.push(`${page.src}: ${span}`);
     rendered.set(page.src, result);
   }
-  return { sources, rendered, problems, italics, files };
+  return { sources, rendered, problems, italics, files, colorPairs };
+}
+
+/**
+ * Loads the config's `highlight` module. It default-exports
+ * `async ({ root, config }) => (code, lang) => lines | undefined`; the
+ * returned function's contract is in `lib/highlight.mjs`.
+ */
+async function loadHighlighter(config) {
+  if (config.highlight === undefined) return null;
+  const module = await import(pathToFileURL(path.join(config.root, config.highlight)).href);
+  if (typeof module.default !== "function") {
+    throw new Error(`${config.highlight} must default-export an async function ({ root, config }) => highlighter`);
+  }
+  const highlighter = await module.default({ root: config.root, config });
+  if (typeof highlighter !== "function") {
+    throw new Error(`${config.highlight} must resolve to a function (code, lang) => lines | undefined`);
+  }
+  return highlighter;
 }
 
 /**
@@ -495,7 +515,7 @@ function renderPage(config, allPages, localCss, page, rendered) {
 <title>${escapeHtml(documentTitle(title, config.title))}</title>${agentLinks}
 <link rel="stylesheet" href="${assetPrefix}/tokens.css">
 <link rel="stylesheet" href="${assetPrefix}/source/components/bundle.css">
-<link rel="stylesheet" href="${assetPrefix}/kit/site.css">${locals}${config.brand ? renderBrandHead(assetPrefix) : ""}
+<link rel="stylesheet" href="${assetPrefix}/kit/site.css">${config.highlight ? `\n<link rel="stylesheet" href="${assetPrefix}/kit/highlight.css">` : ""}${locals}${config.brand ? renderBrandHead(assetPrefix) : ""}
 </head>
 <body>
 <header class="m3l-site-header">
@@ -559,11 +579,14 @@ async function copyAssets(config, outDir, localCss) {
   }
 }
 
-async function writeSite(config, allPages, outDir, rendered, agent = null, files = new Set()) {
+async function writeSite(config, allPages, outDir, rendered, agent = null, files = new Set(), colorPairs = new Map()) {
   const localCss = await localCssFiles(config);
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   await copyAssets(config, outDir, localCss);
+  if (config.highlight) {
+    await writeFile(path.join(outDir, "assets/kit/highlight.css"), buildHighlightCss(colorPairs), "utf8");
+  }
   for (const src of [...files].sort()) {
     const target = path.join(outDir, FILES_DIR, src);
     await mkdir(path.dirname(target), { recursive: true });
@@ -695,14 +718,22 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  let highlight;
+  try {
+    highlight = await loadHighlighter(config);
+  } catch (error) {
+    console.error(`fail  highlight module: ${error.message}`);
+    process.exitCode = 1;
+    return;
+  }
   let pagesResult;
   try {
-    pagesResult = await renderMarkdownPages(config, mdPages, check);
+    pagesResult = await renderMarkdownPages(config, mdPages, check, highlight);
   } catch (error) {
     if (error instanceof ConfigError) return usage(error.message);
     throw error;
   }
-  const { sources, rendered, problems, italics, files } = pagesResult;
+  const { sources, rendered, problems, italics, files, colorPairs } = pagesResult;
   for (const page of generated) {
     rendered.set(page.src, { html: page.html, headings: headingsOfHtml(page.html), italics: [] });
   }
@@ -719,7 +750,7 @@ async function main() {
     const missing = brandProblems(config);
     if (missing.length > 0) return usage(missing.join("\n"));
     const outDir = path.resolve(config.root, requestedOut);
-    await writeSite(config, allPages, outDir, rendered, agent, files);
+    await writeSite(config, allPages, outDir, rendered, agent, files, colorPairs);
     const rel = path.relative(config.root, outDir);
     console.log(`wrote ${rel.startsWith("..") ? outDir : `${rel}/`}`);
     return;
@@ -741,7 +772,7 @@ async function main() {
   if (!failed) {
     const tmpDir = await mkdtemp(path.join(tmpdir(), "m3l-docs-check-"));
     try {
-      await writeSite(config, allPages, tmpDir, rendered, agent, files);
+      await writeSite(config, allPages, tmpDir, rendered, agent, files, colorPairs);
     } catch (error) {
       console.error("fail  the site does not build:");
       console.error(`      ${error.message}`);
