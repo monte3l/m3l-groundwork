@@ -12,8 +12,11 @@
  * is `--max-age`, else the config's `freshness.maxAgeDays`, else 180 days.
  *
  * It reads the repository and writes nothing. The report is Markdown on standard
- * output, so a workflow can use it as the body of an issue. It is a report, not a
- * gate: `build.mjs --check` never fails on a page being old.
+ * output, so a workflow can use it as the body of an issue. It names no date that
+ * moves on its own (not today, not an age in days), so the same findings print the
+ * same text on any day and a workflow that edits the issue only when the body
+ * changed stays quiet. It is a report, not a gate: `build.mjs --check` never fails
+ * on a page being old.
  *
  * Exit codes: 0 every page is fresh, 1 a page needs a look, 2 usage or config,
  * 3 git could not give the dates (a shallow clone is the usual cause: check out
@@ -93,11 +96,11 @@ export async function run(argv, io = {}) {
 
   const findings = freshnessFindings({ pages, today, maxAgeDays });
   if (findings.length === 0) {
-    out(`All ${pages.length} pages were committed or reviewed within ${maxAgeDays} days (today is ${today}).`);
+    out(`All ${pages.length} pages were committed or reviewed within ${maxAgeDays} days.`);
     return 0;
   }
   const flagged = new Set(findings.map((finding) => finding.src)).size;
-  out(`${flagged} of ${pages.length} pages need a look (limit ${maxAgeDays} days, today is ${today}).`);
+  out(`${flagged} of ${pages.length} pages need a look (limit ${maxAgeDays} days).`);
   out("");
   out("| Page | Finding | Detail |");
   out("| --- | --- | --- |");
