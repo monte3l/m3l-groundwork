@@ -1,0 +1,282 @@
+{
+  "grid": {
+    "size": 20,
+    "stroke": 2,
+    "live": [
+      2,
+      18
+    ]
+  },
+  "font": {
+    "family": "m3l-icons",
+    "file": "m3l-icons.woff"
+  },
+  "icons": [
+    {
+      "name": "info",
+      "group": "status",
+      "title": "Information",
+      "file": "info.svg",
+      "codepoint": "E000"
+    },
+    {
+      "name": "success",
+      "group": "status",
+      "title": "Success",
+      "file": "success.svg",
+      "codepoint": "E001"
+    },
+    {
+      "name": "warning",
+      "group": "status",
+      "title": "Warning",
+      "file": "warning.svg",
+      "codepoint": "E002"
+    },
+    {
+      "name": "danger",
+      "group": "status",
+      "title": "Danger",
+      "file": "danger.svg",
+      "codepoint": "E003"
+    },
+    {
+      "name": "file",
+      "group": "files",
+      "title": "File",
+      "file": "file.svg",
+      "codepoint": "E004"
+    },
+    {
+      "name": "folder",
+      "group": "files",
+      "title": "Folder",
+      "file": "folder.svg",
+      "codepoint": "E005"
+    },
+    {
+      "name": "folder-open",
+      "group": "files",
+      "title": "Open folder",
+      "file": "folder-open.svg",
+      "codepoint": "E006"
+    },
+    {
+      "name": "folder-root",
+      "group": "files",
+      "title": "Root folder",
+      "file": "folder-root.svg",
+      "codepoint": "E007"
+    },
+    {
+      "name": "folder-root-open",
+      "group": "files",
+      "title": "Open root folder",
+      "file": "folder-root-open.svg",
+      "codepoint": "E008"
+    },
+    {
+      "name": "file-code",
+      "group": "kinds",
+      "title": "Code",
+      "file": "file-code.svg",
+      "codepoint": "E009"
+    },
+    {
+      "name": "file-markup",
+      "group": "kinds",
+      "title": "Markup",
+      "file": "file-markup.svg",
+      "codepoint": "E00A"
+    },
+    {
+      "name": "file-data",
+      "group": "kinds",
+      "title": "Data",
+      "file": "file-data.svg",
+      "codepoint": "E00B"
+    },
+    {
+      "name": "file-docs",
+      "group": "kinds",
+      "title": "Documentation",
+      "file": "file-docs.svg",
+      "codepoint": "E00C"
+    },
+    {
+      "name": "file-image",
+      "group": "kinds",
+      "title": "Image",
+      "file": "file-image.svg",
+      "codepoint": "E00D"
+    },
+    {
+      "name": "file-config",
+      "group": "kinds",
+      "title": "Configuration",
+      "file": "file-config.svg",
+      "codepoint": "E00E"
+    },
+    {
+      "name": "file-lock",
+      "group": "kinds",
+      "title": "Lock file",
+      "file": "file-lock.svg",
+      "codepoint": "E00F"
+    },
+    {
+      "name": "file-test",
+      "group": "kinds",
+      "title": "Test",
+      "file": "file-test.svg",
+      "codepoint": "E010"
+    },
+    {
+      "name": "file-archive",
+      "group": "kinds",
+      "title": "Archive",
+      "file": "file-archive.svg",
+      "codepoint": "E011"
+    },
+    {
+      "name": "files",
+      "group": "workbench",
+      "title": "Explorer",
+      "file": "files.svg",
+      "codepoint": "E012"
+    },
+    {
+      "name": "search",
+      "group": "workbench",
+      "title": "Search",
+      "file": "search.svg",
+      "codepoint": "E013"
+    },
+    {
+      "name": "source-control",
+      "group": "workbench",
+      "title": "Source control",
+      "file": "source-control.svg",
+      "codepoint": "E014"
+    },
+    {
+      "name": "debug-alt",
+      "group": "workbench",
+      "title": "Run and debug",
+      "file": "debug-alt.svg",
+      "codepoint": "E015"
+    },
+    {
+      "name": "extensions",
+      "group": "workbench",
+      "title": "Extensions",
+      "file": "extensions.svg",
+      "codepoint": "E016"
+    },
+    {
+      "name": "account",
+      "group": "workbench",
+      "title": "Account",
+      "file": "account.svg",
+      "codepoint": "E017"
+    },
+    {
+      "name": "settings-gear",
+      "group": "workbench",
+      "title": "Settings",
+      "file": "settings-gear.svg",
+      "codepoint": "E018"
+    },
+    {
+      "name": "add",
+      "group": "workbench",
+      "title": "Add",
+      "file": "add.svg",
+      "codepoint": "E019"
+    },
+    {
+      "name": "close",
+      "group": "workbench",
+      "title": "Close",
+      "file": "close.svg",
+      "codepoint": "E01A"
+    },
+    {
+      "name": "ellipsis",
+      "group": "workbench",
+      "title": "More actions",
+      "file": "ellipsis.svg",
+      "codepoint": "E01B"
+    },
+    {
+      "name": "chevron-right",
+      "group": "workbench",
+      "title": "Chevron right",
+      "file": "chevron-right.svg",
+      "codepoint": "E01C"
+    },
+    {
+      "name": "chevron-down",
+      "group": "workbench",
+      "title": "Chevron down",
+      "file": "chevron-down.svg",
+      "codepoint": "E01D"
+    },
+    {
+      "name": "chevron-left",
+      "group": "workbench",
+      "title": "Chevron left",
+      "file": "chevron-left.svg",
+      "codepoint": "E01E"
+    },
+    {
+      "name": "chevron-up",
+      "group": "workbench",
+      "title": "Chevron up",
+      "file": "chevron-up.svg",
+      "codepoint": "E01F"
+    },
+    {
+      "name": "refresh",
+      "group": "workbench",
+      "title": "Refresh",
+      "file": "refresh.svg",
+      "codepoint": "E020"
+    },
+    {
+      "name": "collapse-all",
+      "group": "workbench",
+      "title": "Collapse all",
+      "file": "collapse-all.svg",
+      "codepoint": "E021"
+    },
+    {
+      "name": "filter",
+      "group": "workbench",
+      "title": "Filter",
+      "file": "filter.svg",
+      "codepoint": "E022"
+    },
+    {
+      "name": "check",
+      "group": "workbench",
+      "title": "Check",
+      "file": "check.svg",
+      "codepoint": "E023"
+    },
+    {
+      "name": "new-file",
+      "group": "workbench",
+      "title": "New file",
+      "file": "new-file.svg",
+      "codepoint": "E024"
+    },
+    {
+      "name": "new-folder",
+      "group": "workbench",
+      "title": "New folder",
+      "file": "new-folder.svg",
+      "codepoint": "E025"
+    }
+  ]
+}

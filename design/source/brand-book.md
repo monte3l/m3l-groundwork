@@ -94,6 +94,13 @@ practical target yet. Where the accent already clears AAA in light mode
   Their indicator/icon tokens are staggered in lightness so success vs danger
   still reads under red-green colour blindness. Status is never colour alone:
   callouts always carry an icon and a text label.
+- **Terminal palette:** `color-ansi-*` holds the 16 ANSI colours per theme.
+  Red, green, yellow, blue and magenta reuse the status and accent text
+  values. Cyan has its own scale, `color-cyan-*`, the OKLab midpoint of blue
+  and green at every step, so it moves with both. Bright colours sit one step
+  further from the background; in dark that is the `200` step, the OKLab
+  midpoint of 100 and 300. Every slot that carries text is at least 4.5:1 on
+  `color-surface-default`.
 - Every text/surface and UI/surface pairing, per theme, is in
   **Contrast** (`foundations/contrast.md`). All pass WCAG 2.2 AA.
 - Light-mode accent on `color-neutral-0` (`#fefcfd`, the warm page white) is
@@ -297,10 +304,29 @@ treated as canonical when the two disagree.
 
 ## Iconography
 
-- v1 has no icon set (out of scope; see "v1 — complete"). The four status
-  glyphs in the Callout README are simple 20×20 outline shapes (stroke 2,
-  `currentColor`), made only to carry status. If an icon set is adopted,
-  replace them and keep one distinct shape per status.
+- The icon glyph set lives in `source/icons/`: one SVG per glyph and
+  `icons.json`, the manifest a consumer reads. `bin/build-icons.mjs` writes
+  every file from one geometry module, so none is edited by hand. Its README
+  lists the glyphs and how to use them.
+- One grid for every glyph: a 20×20 viewBox, one stroke of 2 with round caps
+  and round joins, no fill, `currentColor` only. Every point of a stroke's
+  centre line sits inside 2 to 18 on both axes, so the stroke never leaves
+  the 1 to 19 box. Round caps and joins echo the rounded peaks of the logo.
+- The glyphs are original drawings made for this set, under the MIT licence
+  like the rest of the code and components. They are not brand assets and do
+  not borrow from another icon set.
+- The four status glyphs (circle-i, circle-check, triangle, octagon) were the
+  first in the set and keep their v1 shapes. Keep one distinct shape per
+  status.
+- The set grows in groups. Today it has the status glyphs, the file and
+  folder glyphs (root folders included), the file kinds a file icon theme
+  needs, and the workbench glyphs a product icon theme replaces. A file kind
+  is the file glyph with one mark inside the page. A workbench glyph is named
+  by its VS Code codicon ID.
+- The same generator builds `m3l-icons.woff`, an icon font of the whole set
+  for a VS Code product icon theme. Each glyph has a fixed code point in the
+  Private Use Area, and its outline is the stroke drawn as filled shapes, so
+  it matches the SVG.
 - Icons are decorative (`aria-hidden="true"`) whenever a text label next to
   them says the same thing.
 
@@ -397,7 +423,8 @@ none is urgent:
   `on-danger` text token.
 - No Input hover border. There is no hover-border token.
 - No syntax-highlighting tokens for CodeBlock.
-- No chosen icon set. The status glyphs cover status only.
+- No chosen icon set. The status glyphs covered status only. The icon
+  glyph set in `source/icons/` has since started to close this gap.
 
 **One token decision, since closed:**
 

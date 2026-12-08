@@ -20,6 +20,14 @@
         },
         "$description": "Status (warning) hue step 100. Primitive: use via color-status-warning-* semantics."
       },
+      "200": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.9608, 0.7922, 0.6039],
+          "hex": "#f5ca9a"
+        },
+        "$description": "Status (warning) hue step 200: the OKLab midpoint of steps 100 and 300. Primitive: use via color-ansi-* semantics."
+      },
       "300": {
         "$value": {
           "colorSpace": "srgb",
@@ -94,6 +102,14 @@
         },
         "$description": "Status (info) hue step 100. Primitive: use via color-status-info-* semantics."
       },
+      "200": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6941, 0.8431, 1.0],
+          "hex": "#b1d7ff"
+        },
+        "$description": "Status (info) hue step 200: the OKLab midpoint of steps 100 and 300. Primitive: use via color-ansi-* semantics."
+      },
       "300": {
         "$value": {
           "colorSpace": "srgb",
@@ -151,6 +167,88 @@
         "$description": "Status (info) hue step 950. Primitive: use via color-status-info-* semantics."
       }
     },
+    "cyan": {
+      "50": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.9137, 0.9686, 0.9608],
+          "hex": "#e9f7f5"
+        },
+        "$description": "Cyan hue step 50: the OKLab midpoint of blue-50 and green-50, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "100": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.8314, 0.9333, 0.9216],
+          "hex": "#d4eeeb"
+        },
+        "$description": "Cyan hue step 100: the OKLab midpoint of blue-100 and green-100, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6863, 0.8667, 0.8627],
+          "hex": "#afdddc"
+        },
+        "$description": "Cyan hue step 200: the OKLab midpoint of steps 100 and 300. Primitive: use via color-ansi-* semantics."
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.5333, 0.8, 0.8039],
+          "hex": "#88cccd"
+        },
+        "$description": "Cyan hue step 300: the OKLab midpoint of blue-300 and green-300, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "400": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.3922, 0.7647, 0.7647],
+          "hex": "#64c3c3"
+        },
+        "$description": "Cyan hue step 400: the OKLab midpoint of blue-400 and green-400, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0588, 0.5255, 0.5412],
+          "hex": "#0f868a"
+        },
+        "$description": "Cyan hue step 600: the OKLab midpoint of blue-600 and green-600, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0, 0.4078, 0.4314],
+          "hex": "#00686e"
+        },
+        "$description": "Cyan hue step 700: the OKLab midpoint of blue-700 and green-700, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0, 0.3255, 0.3412],
+          "hex": "#005357"
+        },
+        "$description": "Cyan hue step 800: the OKLab midpoint of blue-800 and green-800, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0392, 0.1725, 0.1804],
+          "hex": "#0a2c2e"
+        },
+        "$description": "Cyan hue step 900: the OKLab midpoint of blue-900 and green-900, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      },
+      "950": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.051, 0.1255, 0.1333],
+          "hex": "#0d2022"
+        },
+        "$description": "Cyan hue step 950: the OKLab midpoint of blue-950 and green-950, so it follows both scales. Primitive: use via color-ansi-* semantics."
+      }
+    },
     "green": {
       "50": {
         "$value": {
@@ -167,6 +265,14 @@
           "hex": "#d1f2d7"
         },
         "$description": "Status (success) hue step 100. Primitive: use via color-status-success-* semantics."
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6824, 0.8863, 0.7176],
+          "hex": "#aee2b7"
+        },
+        "$description": "Status (success) hue step 200: the OKLab midpoint of steps 100 and 300. Primitive: use via color-ansi-* semantics."
       },
       "300": {
         "$value": {
@@ -363,6 +469,14 @@
           "hex": "#ffe0dc"
         },
         "$description": "Status (danger) hue step 100. Primitive: use via color-status-danger-* semantics."
+      },
+      "200": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1.0, 0.7569, 0.7255],
+          "hex": "#ffc1b9"
+        },
+        "$description": "Status (danger) hue step 200: the OKLab midpoint of steps 100 and 300. Primitive: use via color-ansi-* semantics."
       },
       "300": {
         "$value": {

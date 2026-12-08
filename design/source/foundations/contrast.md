@@ -312,6 +312,58 @@ The focus ring is drawn at a 2px offset (`focus-ring-offset`), so it always sits
 - light: `color-text-tertiary` on `color-surface-sunken` at 4.51:1 (and `color-status-success-border` on sunken at 3.00:1, 0.0034 above its floor)
 - dark: `color-accent-text` on `color-surface-hover` at 4.66:1
 
+## Terminal (ANSI)
+
+The `color-ansi-*` group is the 16-colour terminal palette. A terminal paints it on `color-surface-default` with `color-text-primary` as the default foreground, so each slot is checked against that background only. The status, accent and text slots reuse those tokens' values. Cyan comes from the `color-cyan-*` scale, the OKLab midpoint of blue and green at each step. The `200` steps of red, green, amber, blue and cyan, the OKLab midpoint of 100 and 300, give the dark bright colours.
+
+Three slots sit on the background side: white and bright white in light, black in dark. Programs use them mostly as fills, such as status bars and selected rows, so they are checked as a fill under `color-text-primary`. Like `color-text-disabled`, they must never be the only colour of readable text on the terminal background.
+
+Red and yellow are the closest chromatic pair, with an OKLab distance of about 0.08 in the normal set and 0.055 for bright red and bright yellow in dark. They differ more by hue than by lightness.
+
+### Light
+
+| Foreground                  | Background                | Hex                | Ratio | Floor |
+| --------------------------- | ------------------------- | ------------------ | ----: | ----: |
+| `color-ansi-black`          | `color-surface-default`   | #1a1617 on #fefcfd | 17.55 |   4.5 |
+| `color-ansi-red`            | `color-surface-default`   | #963730 on #fefcfd |  7.12 |   4.5 |
+| `color-ansi-green`          | `color-surface-default`   | #086d31 on #fefcfd |  6.34 |   4.5 |
+| `color-ansi-yellow`         | `color-surface-default`   | #7d4f0a on #fefcfd |  6.86 |   4.5 |
+| `color-ansi-blue`           | `color-surface-default`   | #065da0 on #fefcfd |  6.67 |   4.5 |
+| `color-ansi-magenta`        | `color-surface-default`   | #692746 on #fefcfd | 10.39 |   4.5 |
+| `color-ansi-cyan`           | `color-surface-default`   | #00686e on #fefcfd |  6.41 |   4.5 |
+| `color-text-primary`        | `color-ansi-white`        | #1a1617 on #cdc5c8 | 10.60 |   4.5 |
+| `color-ansi-bright-black`   | `color-surface-default`   | #6f6669 on #fefcfd |  5.44 |   4.5 |
+| `color-ansi-bright-red`     | `color-surface-default`   | #782a25 on #fefcfd |  9.53 |   4.5 |
+| `color-ansi-bright-green`   | `color-surface-default`   | #005725 on #fefcfd |  8.60 |   4.5 |
+| `color-ansi-bright-yellow`  | `color-surface-default`   | #643e07 on #fefcfd |  9.20 |   4.5 |
+| `color-ansi-bright-blue`    | `color-surface-default`   | #054980 on #fefcfd |  9.05 |   4.5 |
+| `color-ansi-bright-magenta` | `color-surface-default`   | #4f1a33 on #fefcfd | 13.45 |   4.5 |
+| `color-ansi-bright-cyan`    | `color-surface-default`   | #005357 on #fefcfd |  8.66 |   4.5 |
+| `color-text-primary`        | `color-ansi-bright-white` | #1a1617 on #ece6e8 | 14.56 |   4.5 |
+
+### Dark
+
+| Foreground                  | Background              | Hex                | Ratio | Floor |
+| --------------------------- | ----------------------- | ------------------ | ----: | ----: |
+| `color-text-primary`        | `color-ansi-black`      | #faf5f7 on #3d3638 | 10.92 |   4.5 |
+| `color-ansi-red`            | `color-surface-default` | #fda297 on #120e10 |  9.85 |   4.5 |
+| `color-ansi-green`          | `color-surface-default` | #89d298 on #120e10 | 10.71 |   4.5 |
+| `color-ansi-yellow`         | `color-surface-default` | #ebb16c on #120e10 | 10.07 |   4.5 |
+| `color-ansi-blue`           | `color-surface-default` | #8ac3fe on #120e10 | 10.33 |   4.5 |
+| `color-ansi-magenta`        | `color-surface-default` | #d1789e on #120e10 |  6.29 |   4.5 |
+| `color-ansi-cyan`           | `color-surface-default` | #88cccd on #120e10 | 10.55 |   4.5 |
+| `color-ansi-white`          | `color-surface-default` | #cdc5c8 on #120e10 | 11.33 |   4.5 |
+| `color-ansi-bright-black`   | `color-surface-default` | #aba2a5 on #120e10 |  7.70 |   4.5 |
+| `color-ansi-bright-red`     | `color-surface-default` | #ffc1b9 on #120e10 | 12.39 |   4.5 |
+| `color-ansi-bright-green`   | `color-surface-default` | #aee2b7 on #120e10 | 13.10 |   4.5 |
+| `color-ansi-bright-yellow`  | `color-surface-default` | #f5ca9a on #120e10 | 12.59 |   4.5 |
+| `color-ansi-bright-blue`    | `color-surface-default` | #b1d7ff on #120e10 | 12.80 |   4.5 |
+| `color-ansi-bright-magenta` | `color-surface-default` | #e799b9 on #120e10 |  8.81 |   4.5 |
+| `color-ansi-bright-cyan`    | `color-surface-default` | #afdddc on #120e10 | 12.95 |   4.5 |
+| `color-ansi-bright-white`   | `color-surface-default` | #faf5f7 on #120e10 | 17.76 |   4.5 |
+
+The tightest slots are bright black in light (5.44, the same value as `color-text-tertiary`) and magenta in dark (6.29, the same as `color-accent-text`), so the palette does not move the tightest pairs above.
+
 ## Components
 
 Every text/surface and mark/surface pair the component previews paint, including the surfaces a component is likely to sit on (page, card, sidebar). Values are resolved from `tokens.json` per theme. axe-core's colour-contrast rule on the rendered previews also passed in both themes.

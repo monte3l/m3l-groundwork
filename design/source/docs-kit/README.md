@@ -50,6 +50,7 @@ named by `--config`. The directory that holds the config is the repository root.
 | `llms` | no | `{ description, optionalGroups, full }`. Adds a markdown copy of every page, `llms.txt`, and the head links that point to them. See [For agents](#for-agents). Default off |
 | `sitemap` | no | `true` to write `sitemap.xml`. Default `false` |
 | `freshness` | no | `{ maxAgeDays, exclude, lastmod }`. `maxAgeDays` is the age past which `freshness.mjs` reports a page, default 180. `exclude` is `{ glob, reason }` for pages the report skips. `lastmod: true` writes each page's last commit date into `sitemap.xml` and needs `sitemap: true`. See [Page freshness](#page-freshness) |
+| `highlight` | no | A module that highlights fenced code, such as a shiki adapter. See [Code highlighting](#code-highlighting). Default off |
 | `manifest` | no | The `package.json` or `plugin.json` that `--metadata` and the homepage gate read |
 
 A generator default-exports `async ({ root, config }) => [{ out, group, label, html }]`.
@@ -78,6 +79,7 @@ Every problem is listed in one run.
 | Agent copies | A link in a `.md` copy is not external, an anchor or a page of the site. This is how a link split across lines shows up, because the rewrite works line by line |
 | Homepage | The manifest `homepage` is not `siteUrl` |
 | Parity | A parity module reports a message |
+| Highlight | Only when `highlight` is set: the module does not load, does not return a highlighter, or returns tokens that do not spell out the code. A module that throws stops the build |
 
 ## Page freshness
 
@@ -167,6 +169,57 @@ before.
   then served as its copy exactly as returned, so it must use final links.
 - The kit sets no content type for these files. The host picks one from the
   extension.
+
+## Code highlighting
+
+The kit has no highlighter of its own, because a tokenizer and its grammars are
+a dependency. A site that wants coloured code blocks names a module in
+`highlight`, and that module brings the highlighter. The kit stays
+dependency-free, and so does every site that does not set the key.
+
+The module default-exports `async ({ root, config }) => highlighter`. The kit
+calls it once per build, then calls `highlighter(code, lang)` once per fenced
+block, synchronously. `lang` is the fence's language tag, or `text` for an
+untagged fence.
+
+| The highlighter returns | The block renders as |
+| --- | --- |
+| `undefined` | Plain text, as without `highlight` |
+| One array per line of `code`, each holding `{ text, light, dark }` tokens | One `<span>` per coloured token |
+
+- `light` and `dark` are the token's colour in each theme, written `#rrggbb`
+  or `#rrggbbaa`. Set both to `null` to keep the code block's own text colour.
+- The tokens must spell out `code` exactly, line by line. Anything else fails
+  the build, so a highlighter can never drop, add or reorder text.
+- Each colour pair becomes a class named from a hash of the pair, and the build
+  writes every pair the site uses to `assets/kit/highlight.css`, linked from
+  every page. The site's policy is `style-src 'self'`, which would block the
+  inline `style` attributes a highlighter emits on its own.
+- The dark colours follow the theme switch: the system setting unless the page
+  is switched to light, and always when it is switched to dark.
+- The code block keeps its background and its font. Check the theme's colours
+  against the code block's surface before adopting it.
+
+A shiki adapter, with shiki installed in the consumer:
+
+```js
+import { createHighlighter } from "shiki";
+import light from "@monte3l/themes/vscode/light.json" with { type: "json" };
+import dark from "@monte3l/themes/vscode/dark.json" with { type: "json" };
+
+export default async () => {
+  const themes = { light: { ...light, name: "m3l-light" }, dark: { ...dark, name: "m3l-dark" } };
+  const shiki = await createHighlighter({ themes: Object.values(themes), langs: ["sh", "json", "yaml"] });
+  const langs = new Set(shiki.getLoadedLanguages());
+  return (code, lang) => {
+    if (!langs.has(lang)) return undefined;
+    const lines = shiki.codeToTokensWithThemes(code, { lang, themes: { light: "m3l-light", dark: "m3l-dark" } });
+    return lines.map((line) =>
+      line.map((token) => ({ text: token.content, light: token.variants.light.color ?? null, dark: token.variants.dark.color ?? null })),
+    );
+  };
+};
+```
 
 ## Rules for the site
 

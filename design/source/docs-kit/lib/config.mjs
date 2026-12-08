@@ -86,6 +86,9 @@ export function configProblems(config) {
   if (c.brand !== undefined && typeof c.brand !== "boolean") {
     problems.push(`"brand" must be true or false`);
   }
+  if (c.highlight !== undefined && (typeof c.highlight !== "string" || c.highlight.trim() === "")) {
+    problems.push(`"highlight" must be a module path string`);
+  }
   if (c.manifest !== undefined && typeof c.manifest !== "string") {
     problems.push(`"manifest" must be a path string`);
   }
