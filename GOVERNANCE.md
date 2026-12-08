@@ -17,7 +17,7 @@ Here it means: one maintainer, no vote, no board. This document exists to
 satisfy the [OpenSSF Best Practices badge](https://www.bestpractices.dev/)'s
 Silver-level `governance`, `roles_responsibilities` and `access_continuity`
 criteria, and to give an honest account of the three Gold-level criteria
-this project cannot meet with one active maintainer (`bus_factor`,
+this project does not meet today (`bus_factor`,
 `contributors_unassociated`, `two_person_review` -- see "Gold-level criteria
 this project does not meet" below) rather than an aspirational one.
 
@@ -65,12 +65,13 @@ the full mechanics.
 | **Release approver** | A required reviewer on `release` other than whoever triggered the run (the maintainer or giulmonte)               | Approves the `release` deployment gate (`prevent_self_review` is on) and runs `npm stage approve` after a staged publish (see [`CLAUDE.md`](CLAUDE.md#releases)) -- neither step is automatable by design. |
 | **Contributor**      | Anyone opening an issue (pull requests are collaborators-only, see [`CONTRIBUTING.md`](CONTRIBUTING.md#workflow)) | Follows [`CONTRIBUTING.md`](CONTRIBUTING.md); has no merge or release authority.                                                                                                                           |
 
-Adding a second maintainer means, at minimum: a GitHub org owner invite, npm
+The `monte3l` organization has two members, the maintainer and
+[giulmonte](https://github.com/giulmonte), and will stay at two. Making the
+second owner a co-maintainer means, at minimum: a GitHub org owner seat, npm
 package-maintainer access on `@monte3l/groundwork`, and a reviewer seat on
-the `release` GitHub environment. The first and third are done:
-[giulmonte](https://github.com/giulmonte) is a `monte3l` org owner and a
-required reviewer on `release` alongside the maintainer. npm
-package-maintainer access is not -- see "Bus factor" below.
+the `release` GitHub environment. The first and third are done: giulmonte is
+a `monte3l` org owner and a required reviewer on `release` alongside the
+maintainer. npm package-maintainer access is not -- see "Bus factor" below.
 
 ## Granting access
 
@@ -185,9 +186,8 @@ review alone don't make an active co-maintainer. Growing past 1 is on the [roadm
 
 ## Gold-level criteria this project does not meet
 
-Three of the OpenSSF Best Practices badge's Gold-level criteria are
-structurally impossible to meet honestly with a single active maintainer, no
-matter how the project is otherwise run. Each is recorded as **Unmet** in
+Three of the OpenSSF Best Practices badge's Gold-level criteria are not met
+honestly today, no matter how the project is otherwise run. Each is recorded as **Unmet** in
 `.bestpractices.json` rather than argued around:
 
 - **`bus_factor` (MUST at Gold, requiring 2 or more).** See above -- today's
@@ -213,8 +213,8 @@ commits they point at are GPG-signed.
 
 Every other Gold-level criterion is met or is not applicable to this
 project -- see `.bestpractices.json` for the full, itemized self-assessment.
-These three do not close the same way, and a second active maintainer from
-inside the organization closes only two of them.
+These three do not close the same way, and the second owner becoming an
+active co-maintainer closes only two of them.
 
 - **`two_person_review`** closes with time. The ruleset requires one approval
   from a code owner other than the author, so every new change is reviewed, and
@@ -226,7 +226,7 @@ inside the organization closes only two of them.
   significant contributors who are not paid by the same organization, and both
   people who hold access here belong to the `monte3l` organization. They are
   treated as associated, so more contribution from either of them leaves it
-  **Unmet**. It needs a significant contributor from outside `monte3l`.
+  **Unmet**. The organization stays at its two members and no outside
+  contributor is planned, so it is not expected to close.
 
-Onboarding a genuine second maintainer and an outside contributor is what
-closes these (see [`ROADMAP.md`](ROADMAP.md)), not a code or process change.
+None of this is a code or process change (see [`ROADMAP.md`](ROADMAP.md)).

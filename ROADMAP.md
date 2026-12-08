@@ -61,15 +61,14 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
 The detail behind each of these, and the other accepted gaps, is in
 [`docs/known-gaps.md`](docs/known-gaps.md).
 
-- **Growing the bus factor past 1 needs people, not code.** See
-  [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor). A second org owner already
+- **Growing the bus factor past 1 needs the second owner, not code.** See
+  [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor). The second org owner already
   approves and merges every pull request, and the `main` ruleset requires it,
   so `two_person_review` closes on its own as reviewed changes outnumber older
-  ones. The other two criteria need people: `bus_factor` needs a second
-  maintainer who takes on release and security-response duties (and npm
-  access, which no one else holds), and `contributors_unassociated` needs
-  significant contributors from outside the organization. No committed
-  timeline. See
+  ones. `bus_factor` needs the second owner to take on release and
+  security-response duties (and npm access, which no one else holds). The
+  organization stays at two members, so `contributors_unassociated` is an
+  accepted limit. No committed timeline. See
   [`GOVERNANCE.md`](GOVERNANCE.md#gold-level-criteria-this-project-does-not-meet).
   (tracker: M3L-72)
 - **Adopt mode's post-merge cap counts are an estimate.** They assume no name
