@@ -404,7 +404,8 @@ standing bypass that undermines the design:
   Scorecard counts commit authors' GitHub `Company` field across the last 30
   commits. A single-maintainer project has one, and the check's own
   remediation says there is none beyond recruiting contributors from other
-  organizations. See [`ROADMAP.md`](ROADMAP.md) for how that grows.
+  organizations. The organization stays at its two members, so this is an
+  accepted limit.
 - **Maintained** (repository age): purely time-based (Scorecard checks
   whether a repo is older than 90 days); it self-resolves and needs no
   action.
@@ -413,7 +414,7 @@ One finding is a partial, external gap: this project registered for an
 [OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/14937)
 (project 14937) and has achieved Silver (Passing included), linked from the
 README and the docs site. The repository is intended to meet the Gold criteria, excluding
-the handful that inherently require more than one active contributor
+the handful that need more than one active author or an outside contributor
 (`bus_factor`, `contributors_unassociated`, `two_person_review` -- see
 [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor), stated honestly as unmet rather
 than worked around; `version_tags_signed`, a SUGGESTED rather than required
