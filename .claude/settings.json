@@ -34,6 +34,12 @@
         "hooks": [
           {
             "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/require-signoff.sh\"",
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-git-push-signed.mjs\"",
             "timeout": 30,
             "onFailure": "block"
@@ -47,6 +53,12 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-shell-portability.mjs\"",
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-secret-writes.mjs\"",
             "timeout": 30,
             "onFailure": "block"
           },
@@ -266,5 +278,8 @@
     "m3l-prompt-optimizer@monte3l": true,
     "plugin-dev@claude-plugins-official": true,
     "m3l-mentor@monte3l": true
+  },
+  "worktree": {
+    "baseRef": "fresh"
   }
 }
