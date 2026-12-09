@@ -141,6 +141,14 @@ export function assertUpdateTarget(
  * Refuses a project whose origin gives nothing to compare against: an adopt
  * run that did not finish, or an unknown origin with no lock.
  *
+ * An adopt run that looks unfinished (adopt leftovers under `.groundwork/` --
+ * `packs/`, `baseline/`, `adoption-report.md` or a `.packs-*`/`.baseline-*`
+ * entry -- but no valid `inventory.json`) is accepted when it holds a
+ * valid {@link LOCK_FILE} whose origin is `adopt`: that is a clone of an
+ * adopted project, since the recommended adopt `.gitignore` tracks the lock
+ * but not `inventory.json`, so a clone has the lock and the reports only. The
+ * lock is the update's real base.
+ *
  * @throws `CliUsageError` for either refusal.
  *
  * @example
@@ -151,10 +159,13 @@ export function assertUpdateTarget(
 export function assertUpdatableOrigin(targetDir: string): void {
   const origin = classifyProjectOrigin(targetDir);
   switch (origin.kind) {
-    case "interrupted-adopt":
+    case "interrupted-adopt": {
+      const read = readLock(targetDir);
+      if ("lock" in read && read.lock.origin === "adopt") return;
       throw new CliUsageError(
         `${targetDir} holds an adopt run that did not finish -- re-run adopt mode (npx @monte3l/groundwork ${targetDir}) first`,
       );
+    }
     case "unknown":
       if ("absent" in readLock(targetDir)) {
         throw new CliUsageError(

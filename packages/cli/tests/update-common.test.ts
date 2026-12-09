@@ -124,6 +124,53 @@ describe("assertUpdatableOrigin", () => {
     }).toThrowError(/did not finish -- re-run adopt/);
   });
 
+  describe("a clone of an adopted project (inventory.json is gitignored)", () => {
+    const lockFor = (origin: "fresh" | "adopt"): string =>
+      serializeLock(
+        buildLock({
+          baseVersion: "1.0.0",
+          origin,
+          tokens: { PROJECT_NAME: "acme" },
+          via: origin,
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          skip: [],
+          files: [],
+        }),
+      );
+    const tracked = {
+      ".groundwork/adoption-report.md": "report",
+      ".groundwork/customization-report.md": "report",
+      ".groundwork/installed-packs.json": "{}",
+    };
+
+    it("accepts an adopt-origin lock beside the tracked adopt files", () => {
+      writeTree(project, { ...tracked, [LOCK_FILE]: lockFor("adopt") });
+      expect(() => {
+        assertUpdatableOrigin(project);
+      }).not.toThrow();
+    });
+
+    it("still refuses when the lock is invalid", () => {
+      writeTree(project, { ...tracked, [LOCK_FILE]: "not json" });
+      expect(() => {
+        assertUpdatableOrigin(project);
+      }).toThrowError(CliUsageError);
+      expect(() => {
+        assertUpdatableOrigin(project);
+      }).toThrowError(/did not finish -- re-run adopt/);
+    });
+
+    it("still refuses when the lock's origin is fresh", () => {
+      writeTree(project, { ...tracked, [LOCK_FILE]: lockFor("fresh") });
+      expect(() => {
+        assertUpdatableOrigin(project);
+      }).toThrowError(CliUsageError);
+      expect(() => {
+        assertUpdatableOrigin(project);
+      }).toThrowError(/did not finish -- re-run adopt/);
+    });
+  });
+
   it("refuses an unknown origin with no lock", () => {
     writeTree(project, { "readme.txt": "hi" });
     expect(() => {

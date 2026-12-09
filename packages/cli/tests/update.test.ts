@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runUpdate } from "../src/update.js";
 import { CliUsageError } from "../src/usage.js";
-import { LOCK_FILE, parseLock } from "../src/lock.js";
+import { buildLock, LOCK_FILE, parseLock, serializeLock } from "../src/lock.js";
 import { loadPack, serializePackManifest } from "../src/packs.js";
 import { LEDGER_PATH, templateFileHashes } from "../src/pack-installation.js";
 import type { TemplateHistory } from "../src/template-history.js";
@@ -210,6 +210,31 @@ describe("runUpdate: refusals create nothing", () => {
         ),
       Error,
     );
+  });
+});
+
+describe("runUpdate: a clone of an adopted project", () => {
+  it("stages an update with an adopt lock, an adoption report and no inventory", () => {
+    olderProject(project, pristine);
+    const lock = readLockOrThrow(project);
+    writeFileSync(
+      join(project, LOCK_FILE),
+      serializeLock(
+        buildLock({
+          baseVersion: lock.baseVersion,
+          origin: "adopt",
+          tokens: lock.tokens,
+          via: lock.via,
+          updatedAt: lock.updatedAt,
+          skip: lock.skip,
+          files: lock.files,
+        }),
+      ),
+    );
+    rmSync(join(project, ".groundwork/inventory.json"), { force: true });
+    writeTree(project, { ".groundwork/adoption-report.md": "report" });
+    expect(run()).toBe(0);
+    expect(existsSync(join(project, UPDATE_DIR))).toBe(true);
   });
 });
 
