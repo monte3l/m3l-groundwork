@@ -1,13 +1,15 @@
 ---
 paths:
-  - ".github/workflows/claude.yml"
-  - ".github/workflows/claude-pr-review.yml"
+  - "templates/packs/claude-github/files/.github/workflows/claude.yml"
+  - "templates/packs/claude-github/files/.github/workflows/claude-pr-review.yml"
 ---
 
 # Retired CI workflows (`claude.yml`, `claude-pr-review.yml`)
 
-> Split out of `.claude/rules/ci.md` so it loads only when someone brings one
-> of these workflows back.
+> Split out of `.claude/rules/ci.md`. It loads when you edit the
+> `claude-github` pack's twins of these workflows, the only copies left in the
+> repo; `ci.md`, which loads on `.github/**`, points here if someone brings a
+> root copy back.
 
 - **There is deliberately no automated PR review workflow.** The root
   `claude-pr-review.yml` (Anthropic's documented "Run a skill" review, the

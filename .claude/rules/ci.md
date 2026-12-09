@@ -188,8 +188,9 @@ paths:
   Each matrix leg uploads `results.tsv` and `logs/` from `$RUNNER_TEMP/soak` as
   the artifact `soak-<os>`, kept 14 days (`if-no-files-found: warn`).
 - **Retired workflows** (`claude-pr-review.yml`, `claude.yml`): why they are
-  gone and how to restore them is in `.claude/rules/ci-retired-workflows.md`,
-  which loads when either file is created or edited.
+  gone and how to restore them is in `.claude/rules/ci-retired-workflows.md`.
+  Read it before re-adding either file; it auto-loads only with the
+  `claude-github` pack's twins of them.
 
 ## Design record
 

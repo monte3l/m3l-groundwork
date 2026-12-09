@@ -89,31 +89,17 @@ This repo runs on `templates/core`'s own harness, installed by adopting itself
 
 **Hub-and-spoke is mandatory and hook-enforced, deliberately, with no
 project-level opt-out.** The hub plans and dispatches to spokes, and never
-writes `packages/*/src/` or `packages/*/tests/` itself -- enforced
-unconditionally by `.claude/hooks/guard-hub-src-writes.mjs` (blocks any
-Write/Edit whose PreToolUse payload lacks a writer-spoke `agent_type` and an
-`agent_id`, so every direct top-level edit, even from a `--agent` session) and
-`guard-branch-isolation.mjs` (the same block on `main`), plus
-`disallowedTools: Agent` on every spoke. For work with a clear contract:
-
-1. `test-author` writes failing tests from the contract (RED phase), and
-   confirms they fail for the right reason.
-2. `code-implementer` makes them pass with the minimal correct
-   implementation, then refactors while green (GREEN phase).
-3. Read-only review spokes (`code-reviewer` always; `silent-failure-hunter`
-   when the diff has error-handling paths; `baseline-impact-reviewer` when
-   the diff touches `templates/core/` or `templates/packs/`) run in parallel
-   over the diff. Must-fix findings route back to `code-implementer`, and the
-   loop repeats until clean.
-
-The guard also screens `Bash`, only conservatively: a managed deployment, an
-installed mod, a fork subagent or an agent-teams teammate can get around it.
-`onFailure: "block"` (Claude Code 2.1.295 or later) makes the four invariant
-guards fail closed. `permissions.deny` blocks secret reads and lockfile and
-`.git/` edits. The hooks bound a spoke, not its `permissionMode`, which an
-auto, `acceptEdits` or `bypassPermissions` session overrides. Detail, the deny
-list and the root harness inventory: `.claude/rules/hub-and-spoke.md`;
-dispatch sizing and recovery: `.claude/rules/agent-dispatch.md`.
+writes `packages/*/src/` or `packages/*/tests/` itself
+(`guard-hub-src-writes.mjs`, `guard-branch-isolation.mjs`). For work with a
+clear contract: `test-author` writes failing tests (RED), `code-implementer`
+makes them pass and refactors while green (GREEN), then read-only reviewers
+run in parallel (`code-reviewer` always, `silent-failure-hunter` on
+error-handling paths, `baseline-impact-reviewer` on `templates/core/` or
+`templates/packs/`) and must-fix findings loop back until clean. The loop
+and dispatch sizing: `.claude/rules/agent-dispatch.md`. What each guard
+blocks, what gets around it (`Bash`, managed settings, mods, forks,
+teammates), `onFailure`, `permissions.deny`, `permissionMode` and the root
+harness inventory: `.claude/rules/hub-and-spoke.md`.
 
 **Forbidden patterns, hook-enforced:** `any` implied by CommonJS constructs,
 a missing `.js` extension on a relative import, a hand-edit to `dist/` or
