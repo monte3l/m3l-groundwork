@@ -297,6 +297,35 @@ describe("runCheckUpdate refusals", () => {
     expect(snapshotTree(project)).toEqual(before);
   });
 
+  it("works in a clone of an adopted project (adopt lock, adoption report, no inventory)", () => {
+    bootstrapFresh(project);
+    const lock = readLockOrThrow(project);
+    writeFileSync(
+      join(project, LOCK_FILE),
+      serializeLock(
+        buildLock({
+          baseVersion: lock.baseVersion,
+          origin: "adopt",
+          tokens: lock.tokens,
+          via: lock.via,
+          updatedAt: lock.updatedAt,
+          skip: lock.skip,
+          files: lock.files,
+        }),
+      ),
+    );
+    rmSync(join(project, ".groundwork/inventory.json"), { force: true });
+    writeTree(project, { ".groundwork/adoption-report.md": "report" });
+    const code = runCheckUpdate(
+      { targetDir: project },
+      {
+        history: historyWith(currentCoreHashes(), lock.baseVersion),
+        runningVersion: "99.0.0",
+      },
+    );
+    expect(code).toBe(0);
+  });
+
   it("refuses an unknown-origin project with no lock", () => {
     writeTree(project, { "readme.txt": "hello" });
     const before = snapshotTree(project);
