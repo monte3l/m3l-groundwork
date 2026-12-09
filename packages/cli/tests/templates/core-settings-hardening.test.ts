@@ -63,6 +63,15 @@ describe("settings.json hook failure modes", () => {
     for (const h of hs) expect(h.onFailure).toBe("block");
   });
 
+  it("guard-secret-writes.mjs is also registered for Bash, and fails closed there", () => {
+    const hs = (settings.hooks["PreToolUse"] ?? [])
+      .filter((g) => g.matcher === "Bash")
+      .flatMap((g) => g.hooks)
+      .filter((h) => (h.command ?? "").includes("guard-secret-writes.mjs"));
+    expect(hs).toHaveLength(1);
+    for (const h of hs) expect(h.onFailure).toBe("block");
+  });
+
   it("guard-hub-src-writes.mjs fails closed on both registrations", () => {
     const hs = handlersFor("PreToolUse", "guard-hub-src-writes.mjs");
     expect(hs).toHaveLength(2);

@@ -98,12 +98,12 @@ describe("harness-extras pack end-to-end", () => {
       const allCommands = Object.values(settings.hooks).flatMap((entries) =>
         entries.flatMap((e) => e.hooks.map((h) => h.command)),
       );
-      // The baseline registers 17 hook commands (1 UserPromptSubmit + 3
+      // The baseline registers 18 hook commands (1 UserPromptSubmit + 4
       // PreToolUse[Bash] + 6 PreToolUse[Write|Edit] + 1 PreToolUse[NotebookEdit]
       // + 6 PostToolUse, one per Write/Edit x .ts/.mts/.cts); this pack's
       // wiring.settings adds 4 more (PreCompact, SessionStart and two
-      // PreToolUse[Bash]) for 21 total.
-      expect(allCommands).toHaveLength(21);
+      // PreToolUse[Bash]) for 22 total.
+      expect(allCommands).toHaveLength(22);
       expect(
         allCommands.some((c) => c.includes("write-compact-handoff.mjs")),
       ).toBe(true);

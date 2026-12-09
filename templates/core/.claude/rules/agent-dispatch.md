@@ -89,9 +89,9 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   exit 2 themselves on a payload that is not a JSON object; the two style
   guards (`guard-js-extension`, `guard-no-commonjs`) stay fail-open and handle
   bad input by exiting 0. Because `guard-hub-src-writes`,
-  `guard-git-push-signed` and `guard-double-background` are also on `Bash`, a
-  missing `node` blocks every `Bash` call until fixed (run the command with the
-  `!` prefix to get past it). The push guard keeps one exception: when it
+  `guard-git-push-signed`, `guard-double-background` and `guard-secret-writes`
+  are also on `Bash`, a missing `node` blocks every `Bash` call until fixed
+  (run the command with the `!` prefix to get past it). The push guard keeps one exception: when it
   cannot work out the outgoing range it lets the push go, because the remote's
   signed-commit rule is the authoritative layer. It runs git only in the
   project's own repository, its worktrees and `CLAUDE_PROJECT_DIR`, so a push
