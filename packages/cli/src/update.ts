@@ -377,7 +377,15 @@ function stageEntry(
  * base (`baseHashOf`), so a later run still sees the update it left alone.
  * A file the project does not hold (or cannot read) and the previous lock
  * never listed gets no record: only a path the update writes is added.
- * `updatedAt` stays the previous lock's (or the epoch) so the proposal is
+ * One the previous lock listed as `installed` but the project no longer
+ * holds is left alone as `declined`; one absent both locally and upstream
+ * (a `current` entry with no theirs) loses its record, as an applied
+ * `delete` would. So the lock never records an absent file as installed,
+ * with one exception: a file the project holds but cannot read (an
+ * `unreadable-file` note names it, from classify or staging) keeps its
+ * previous record exactly, whatever its status, since its absence is not
+ * established. A `declined`, `kept` or `removed` record of an absent file
+ * the update leaves alone stays as is. `updatedAt` stays the previous lock's (or the epoch) so the proposal is
  * deterministic; `/customize update` stamps the real time.
  */
 function nextLock(
@@ -389,6 +397,7 @@ function nextLock(
     readonly runningVersion: string;
     readonly sources: ReadonlyMap<string, FileSource>;
     readonly baseHashOf: (path: string) => string | undefined;
+    readonly unreadable: ReadonlySet<string>;
   },
 ): Lock {
   const files = new Map<string, LockFile>(
@@ -412,10 +421,21 @@ function nextLock(
       files.get(path)?.source ?? settings.sources.get(path) ?? entry.source;
     /**
      * Left alone: the previous record stays; with none, the OLD base is
-     * recorded, unless the project does not hold the file.
+     * recorded, unless the project does not hold the file. An absent file
+     * whose previous record is `installed` is re-recorded as `declined`;
+     * any other previous record stays exactly as it is. An unreadable file
+     * is not known to be absent: its previous record (or its lack of one)
+     * stays exactly as it is.
      */
     const keepOld = (): void => {
-      if (files.has(entry.path)) return;
+      if (settings.unreadable.has(entry.path)) return;
+      const kept = files.get(entry.path);
+      if (kept !== undefined) {
+        if (entry.oursSha256 === null && kept.status === "installed") {
+          files.set(entry.path, { ...kept, status: "declined" });
+        }
+        return;
+      }
       if (entry.oursSha256 === null) return;
       const baseSha256 = settings.baseHashOf(entry.path);
       if (baseSha256 === undefined) return;
@@ -440,10 +460,18 @@ function nextLock(
         install(theirsPath, source, theirs);
         break;
       }
+      case "current":
+        // Both sides absent (gone upstream, or moved upstream before the
+        // project ever had it): the record goes, as an applied delete's does.
+        if (theirs === undefined) {
+          if (!settings.unreadable.has(entry.path)) files.delete(entry.path);
+          break;
+        }
+        install(entry.path, sourceOf(entry.path), theirs);
+        break;
       case "take":
       case "add":
       case "merge":
-      case "current":
         install(entry.path, sourceOf(entry.path), theirs);
         break;
       case "keep":
@@ -888,8 +916,17 @@ function stageUpdate(
   }
   const lockOrigin: Lock["origin"] =
     base.lock?.origin ?? (origin === "adopted" ? "adopt" : "fresh");
+  // After staging, so a file that became unreadable since classify counts.
+  const unreadable: ReadonlySet<string> = new Set(
+    notes.flatMap((note) =>
+      typeof note !== "string" && note.kind === "unreadable-file"
+        ? [note.subject]
+        : [],
+    ),
+  );
   const lockNext = serializeLock(
     nextLock(base.lock, stagedEntries, {
+      unreadable,
       origin: lockOrigin,
       tokens: run.tokens,
       runningVersion,
