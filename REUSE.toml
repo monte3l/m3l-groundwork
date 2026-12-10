@@ -20,6 +20,15 @@ path = ["templates/**"]
 SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"
 SPDX-License-Identifier = "MIT"
 
+# .groundwork/** is this repo's own groundwork state, written by the CLI and
+# /customize: the lock, the pack ledger and the base snapshot (verbatim copies
+# of templates/** files as a release shipped them). The CLI hash-checks these
+# bytes, so none may gain an inline SPDX header.
+[[annotations]]
+path = [".groundwork/**"]
+SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"
+SPDX-License-Identifier = "MIT"
+
 # .claude/hooks/guard-shared-checkout.mjs and .claude/hooks/require-signoff.sh
 # are verbatim copies of the org's worktree and DCO sign-off guards, starters
 # in monte3l/.github (blueprint/files/). The template sync refreshes a copy

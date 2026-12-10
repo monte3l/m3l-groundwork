@@ -30,8 +30,15 @@ lefthook-local.yml
 # (`tmp/compact-handoff-<session_id>.json`) -- session state, never committed.
 tmp/
 
-# Adopt mode's own output, from testing it against this repo itself
-.groundwork/
+# Adopt mode's own output, from adopting this repo itself. Track the lock, the
+# pack ledger and the base snapshot so every clone and worktree can run
+# --check-update and --update; ignore the rest (the inventory holds absolute
+# machine paths, the staging is bulky). The adopt reports stay untracked here:
+# they date from the first adopt run and are stale.
+.groundwork/*
+!.groundwork/installed-packs.json
+!.groundwork/groundwork.lock.json
+!.groundwork/base/
 
 # `pnpm eval` results (behavioural harness evals)
 .eval-results/
