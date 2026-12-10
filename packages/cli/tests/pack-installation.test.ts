@@ -47,6 +47,13 @@ import {
 } from "../src/pack-installation.js";
 import { resolveCliVersion } from "../src/inventory.js";
 import { restoreDotfilePath } from "../src/assets.js";
+import {
+  CLONE_REPORTS,
+  CLONE_TRACKED,
+  lockText,
+  writeAdoptedClone,
+  writeFiles,
+} from "./adopted-clone-fixtures.js";
 import { loadTemplateHistory } from "../src/template-history.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import type { Pack } from "../src/packs.js";
@@ -180,6 +187,100 @@ describe("classifyProjectOrigin", () => {
     const dir = bootstrap();
     write(dir, ".groundwork/adoption-report.md", "x");
     expect(classifyProjectOrigin(dir).kind).toBe("interrupted-adopt");
+  });
+});
+
+describe("classifyProjectOrigin: a clone of an adopted project (no inventory.json)", () => {
+  const LOCK = ".groundwork/groundwork.lock.json";
+
+  it.each([
+    ["with both reports", true],
+    ["without the reports", false],
+  ])(
+    "classifies the full tracked set %s as adopted, citing the lock",
+    (_label, reports) => {
+      writeAdoptedClone(root, { reports });
+      const origin = classifyProjectOrigin(root);
+      expect(origin.kind).toBe("adopted");
+      expect("inventorySchemaVersion" in origin).toBe(false);
+      expect(origin.evidence.some((line) => line.includes(LOCK))).toBe(true);
+    },
+  );
+
+  it("classifies a bare adopt lock as adopted", () => {
+    writeFiles(root, { [LOCK]: lockText("adopt") });
+    expect(classifyProjectOrigin(root).kind).toBe("adopted");
+  });
+
+  it("classifies an adopt lock plus reports only as adopted", () => {
+    writeFiles(root, { ...CLONE_REPORTS, [LOCK]: lockText("adopt") });
+    expect(classifyProjectOrigin(root).kind).toBe("adopted");
+  });
+
+  it("classifies as adopted when bootstrap markers are also present", () => {
+    const dir = bootstrap();
+    writeFiles(dir, {
+      ...CLONE_TRACKED,
+      ...CLONE_REPORTS,
+      [LOCK]: lockText("adopt"),
+    });
+    expect(classifyProjectOrigin(dir).kind).toBe("adopted");
+  });
+
+  it("names the lock in the evidence, and is not adopted, when the lock is not valid JSON", () => {
+    writeFiles(root, { [LOCK]: "not json" });
+    const origin = classifyProjectOrigin(root);
+    expect(origin.kind).not.toBe("adopted");
+    expect(origin.evidence.some((line) => line.includes(LOCK))).toBe(true);
+  });
+
+  it("does not follow a symlinked lock: not adopted, with an undetermined note", () => {
+    writeFiles(root, { "elsewhere/lock.json": lockText("adopt") });
+    mkdirSync(join(root, ".groundwork"), { recursive: true });
+    symlinkSync(join(root, "elsewhere/lock.json"), join(root, LOCK));
+    const report = inspectPackInstallations(root);
+    expect(report.origin.kind).not.toBe("adopted");
+    expect(
+      report.undetermined.some((note) => note.includes(`${LOCK} is a symlink`)),
+    ).toBe(true);
+  });
+
+  it("stays interrupted-adopt for a fresh-origin lock with reports", () => {
+    writeFiles(root, { ...CLONE_REPORTS, [LOCK]: lockText("fresh") });
+    expect(classifyProjectOrigin(root).kind).toBe("interrupted-adopt");
+  });
+
+  it.each([
+    ["bad JSON", "not json"],
+    ["a JSON value parseLock rejects", JSON.stringify({ schemaVersion: 99 })],
+  ])(
+    "stays interrupted-adopt for an invalid lock (%s) with reports",
+    (_label, text) => {
+      writeFiles(root, { ...CLONE_REPORTS, [LOCK]: text });
+      expect(classifyProjectOrigin(root).kind).toBe("interrupted-adopt");
+    },
+  );
+
+  it("stays interrupted-adopt when an invalid inventory.json is present, even with a valid adopt lock", () => {
+    writeFiles(root, {
+      ".groundwork/inventory.json": JSON.stringify({}),
+      ".groundwork/adoption-report.md": "# report\n",
+      [LOCK]: lockText("adopt"),
+    });
+    expect(classifyProjectOrigin(root).kind).toBe("interrupted-adopt");
+  });
+
+  it("lets a valid inventory win and carry its schema version", () => {
+    writeFiles(root, {
+      ".groundwork/inventory.json": JSON.stringify({ schemaVersion: 4 }),
+      [LOCK]: lockText("adopt"),
+    });
+    const origin = classifyProjectOrigin(root);
+    expect(origin.kind).toBe("adopted");
+    expect("inventorySchemaVersion" in origin).toBe(true);
+    if (origin.kind === "adopted") {
+      expect(origin.inventorySchemaVersion).toBe(4);
+    }
   });
 });
 

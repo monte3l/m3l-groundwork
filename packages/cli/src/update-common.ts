@@ -141,13 +141,14 @@ export function assertUpdateTarget(
  * Refuses a project whose origin gives nothing to compare against: an adopt
  * run that did not finish, or an unknown origin with no lock.
  *
- * An adopt run that looks unfinished (adopt leftovers under `.groundwork/` --
- * `packs/`, `baseline/`, `adoption-report.md` or a `.packs-*`/`.baseline-*`
- * entry -- but no valid `inventory.json`) is accepted when it holds a
- * valid {@link LOCK_FILE} whose origin is `adopt`: that is a clone of an
- * adopted project, since the recommended adopt `.gitignore` tracks the lock
- * but not `inventory.json`, so a clone has the lock and the reports only. The
- * lock is the update's real base.
+ * A clone of an adopted project (the recommended adopt `.gitignore` tracks
+ * the lock but not `inventory.json`) arrives here as `adopted`, by the lock
+ * rule of {@link classifyProjectOrigin}. An adopt run that looks unfinished
+ * (adopt leftovers under `.groundwork/` -- `packs/`, `baseline/`,
+ * `adoption-report.md` or a `.packs-*`/`.baseline-*` entry -- but no valid
+ * `inventory.json`) is still accepted when it holds a valid
+ * {@link LOCK_FILE} whose origin is `adopt`: the lock is the update's real
+ * base.
  *
  * @throws `CliUsageError` for either refusal.
  *

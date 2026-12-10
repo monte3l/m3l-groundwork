@@ -52,11 +52,15 @@ import { errnoCode } from "./survey/internal/read-guard.js";
 import { loadTemplateHistory, packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
 import { resolveCliVersion } from "./inventory.js";
+import { LOCK_FILE, readLock } from "./lock.js";
 import { buildTokens, isNpmPackageName } from "./tokens.js";
 import type { TokenTable } from "./tokens.js";
 
 /**
- * How a project came to be, as far as its files show.
+ * How a project came to be, as far as its files show. An `adopted` origin
+ * carries `inventorySchemaVersion` only when it was classified from a valid
+ * `.groundwork/inventory.json`; one classified from an adopt-origin lock
+ * with no inventory (a clone of an adopted project) has no such key.
  *
  * @example
  * ```ts
@@ -67,7 +71,7 @@ export type ProjectOrigin =
   | {
       readonly kind: "adopted";
       readonly evidence: readonly string[];
-      readonly inventorySchemaVersion: number;
+      readonly inventorySchemaVersion?: number;
     }
   | { readonly kind: "interrupted-adopt"; readonly evidence: readonly string[] }
   | { readonly kind: "bootstrapped"; readonly evidence: readonly string[] }
@@ -267,6 +271,28 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
       }
     } else {
       evidence.push(describe(inventoryRel, inventoryEntry));
+      // A clone of an adopted project: the recommended adopt `.gitignore`
+      // tracks the lock but not inventory.json. Only an absent inventory
+      // qualifies; an invalid, unreadable or symlinked one keeps the paths
+      // below. An absent lock or a fresh-origin one adds nothing; a lock
+      // readLock ignores is evidence, and a symlinked or uncheckable one is
+      // also a note, since it could hide this adopt like such an inventory.
+      if (inventoryEntry.kind === "absent") {
+        const lockEntry = projectEntry(targetDir, LOCK_FILE);
+        if (hidesOrigin(lockEntry)) {
+          evidence.push(describe(LOCK_FILE, lockEntry));
+        } else {
+          const read = readLock(targetDir);
+          if ("note" in read) {
+            evidence.push(read.note);
+          } else if ("lock" in read && read.lock.origin === "adopt") {
+            evidence.push(
+              `${LOCK_FILE} found (origin adopt) with no inventory.json -- a clone of an adopted project`,
+            );
+            return done({ kind: "adopted", evidence });
+          }
+        }
+      }
     }
 
     let leftovers: string[] = [];
@@ -314,8 +340,13 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
 /**
  * Classifies how `targetDir` came to be, from its files alone: `adopted`
  * when `.groundwork/inventory.json` is a regular file that parses to an
- * object with an integer `schemaVersion`; `interrupted-adopt` when it is
- * not, but `.groundwork/` holds an adopt run's leftovers (`packs/`,
+ * object with an integer `schemaVersion`; also `adopted` (with no
+ * `inventorySchemaVersion`) when `.groundwork/` is a directory,
+ * `inventory.json` is absent (not invalid, unreadable or a symlink) and
+ * `.groundwork/groundwork.lock.json` is a valid lock whose `origin` is
+ * `adopt` -- a clone of an adopted project, since the recommended adopt
+ * `.gitignore` tracks the lock but not `inventory.json`; `interrupted-adopt`
+ * when neither holds, but `.groundwork/` holds an adopt run's leftovers (`packs/`,
  * `baseline/`, `adoption-report.md`, or a `.packs-*`/`.baseline-*` work
  * directory); `bootstrapped` when `bin/verify.mjs`,
  * `bin/lib/verify-steps.mjs`, `bin/lib/verify-steps.packs.json` and
@@ -323,8 +354,11 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
  * first match in that order wins. An entry that is a symlink, or sits
  * behind a symlinked directory below `targetDir`, never counts and is never
  * read through. `evidence` lists what was observed, by paths relative to
- * `targetDir`. Reads only; never throws on the project's own files. A
- * symlinked or uncheckable entry shows only in `evidence` here;
+ * `targetDir`; with no `inventory.json`, a lock that is ignored (invalid,
+ * unreadable, a symlink or not a regular file) is named there too. Reads
+ * only; never throws on the project's own files -- the one exception is an
+ * unexpected error that `readLock` rethrows. A symlinked or uncheckable
+ * entry (the lock included) shows only in `evidence` here;
  * {@link inspectPackInstallations} also turns it into an `undetermined` note.
  *
  * @example

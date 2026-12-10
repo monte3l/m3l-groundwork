@@ -16,6 +16,7 @@ import { emitTemplate } from "../src/emit.js";
 import { installPack, listPackNames, loadPack } from "../src/packs.js";
 import { inspectPackInstallations } from "../src/pack-installation.js";
 import { resolveCliVersion } from "../src/inventory.js";
+import { writeAdoptedClone } from "./adopted-clone-fixtures.js";
 import { bootstrapFresh } from "./update-classify-fixtures.js";
 
 const TOKENS = { PROJECT_NAME: "acme", YEAR: "2026" };
@@ -341,5 +342,31 @@ describe("--list-packs <dir> --json", () => {
       main(["--list-packs", join(root, "missing"), "--json"]),
     ).toThrowError(/is not an existing directory/);
     expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("--list-packs <dir> on a clone of an adopted project (no inventory.json)", () => {
+  it.each([
+    ["with both reports", true],
+    ["without the reports", false],
+  ])("prints Project: adopted by groundwork %s", (_label, reports) => {
+    const dir = join(root, "clone");
+    writeAdoptedClone(dir, { reports });
+    log.mockClear();
+    main(["--list-packs", dir]);
+    const out = log.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(out).toContain("Project: adopted by groundwork");
+    expect(out).not.toContain("did not finish");
+    expect(out).not.toContain("not set up by groundwork");
+  });
+
+  it.each([
+    ["with both reports", true],
+    ["without the reports", false],
+  ])("reports project.origin adopted in --json %s", (_label, reports) => {
+    const dir = join(root, "clone");
+    writeAdoptedClone(dir, { reports });
+    const { doc } = runJson(["--list-packs", dir, "--json"]);
+    expect(doc.project?.origin).toBe("adopted");
   });
 });
