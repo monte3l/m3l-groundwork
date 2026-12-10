@@ -1,5 +1,20 @@
 # @monte3l/groundwork
 
+## [1.8.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.7.0...@monte3l/groundwork@1.8.0) (2026-12-10)
+
+
+### Features
+
+* **cli:** register a pack already in a project without reinstalling it ([#491](https://github.com/monte3l/m3l-groundwork/issues/491)) ([57b5dd1](https://github.com/monte3l/m3l-groundwork/commit/57b5dd12ccbc04170297ded9bc8df9ef26124b42))
+* **packs:** add a devcontainer pack with a mise baseline ([#493](https://github.com/monte3l/m3l-groundwork/issues/493)) ([3bac4ca](https://github.com/monte3l/m3l-groundwork/commit/3bac4caebceb28acbbedb70e031464038d7f3d74))
+
+
+### Bug Fixes
+
+* **baseline:** register guard-secret-writes on the Bash matcher too ([#487](https://github.com/monte3l/m3l-groundwork/issues/487)) ([3f6e579](https://github.com/monte3l/m3l-groundwork/commit/3f6e5796463d20a69798dc9716005ef87b11a109))
+* **cli:** accept a clone of an adopted project in --check-update and --update ([#489](https://github.com/monte3l/m3l-groundwork/issues/489)) ([9db5c61](https://github.com/monte3l/m3l-groundwork/commit/9db5c61c225c4a2621bc197ed400af3a28ac7da1))
+* **cli:** keep files an adopted project never took out of the update's lock ([#490](https://github.com/monte3l/m3l-groundwork/issues/490)) ([573e63d](https://github.com/monte3l/m3l-groundwork/commit/573e63dec1cc48c2b69a36c1d4ea86b54ebbffff))
+
 ## [1.7.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.6.2...@monte3l/groundwork@1.7.0) (2026-12-02)
 
 
