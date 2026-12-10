@@ -34,6 +34,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
+import { loadPack } from "../src/packs.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const binPath = join(here, "..", "bin", "m3l-groundwork.mjs");
@@ -221,6 +222,63 @@ describe("publishing + licensing + worktrees packs co-installed end-to-end", () 
       );
 
       execFileSync("pnpm", ["verify"], { cwd: targetDir, stdio: "inherit" });
+    } finally {
+      rmSync(targetDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("licensing + devcontainer packs co-installed end-to-end", () => {
+  it("passes the license-header gate with mise.toml, mise.lock and .devcontainer/Dockerfile present, and fails it once REUSE.toml stops listing them", () => {
+    const targetDir = mkdtempSync(
+      join(tmpdir(), "m3l-groundwork-combo-devc-e2e-"),
+    );
+    try {
+      execFileSync(
+        "node",
+        [
+          binPath,
+          targetDir,
+          "--name",
+          PROJECT_NAME,
+          "--skip-install",
+          "--pack",
+          "licensing",
+          "--pack",
+          "devcontainer",
+        ],
+        { stdio: "inherit" },
+      );
+
+      const unlisted = ["mise.toml", "mise.lock", ".devcontainer/Dockerfile"];
+      for (const rel of unlisted) {
+        expect(existsSync(join(targetDir, rel))).toBe(true);
+      }
+
+      // Licensing's own one-time setup steps (the header backfill).
+      const steps = loadPack("licensing").manifest.setupSteps ?? [];
+      expect(steps.length).toBeGreaterThan(0);
+      for (const step of steps) {
+        execFileSync("sh", ["-c", step], { cwd: targetDir, stdio: "inherit" });
+      }
+
+      expect(runLicenseHeadersCheck(targetDir).status).toBe(0);
+
+      // Discriminate: drop the three paths from the emitted REUSE.toml copy.
+      const reuseTomlPath = join(targetDir, "REUSE.toml");
+      const original = readFileSync(reuseTomlPath, "utf8");
+      const reverted = original
+        .split("\n")
+        .filter((line) => !unlisted.includes(line.trim().replace(/[",]/gu, "")))
+        .join("\n");
+      expect(reverted).not.toBe(original);
+      writeFileSync(reuseTomlPath, reverted);
+      execFileSync("git", ["add", "-A"], { cwd: targetDir, stdio: "inherit" });
+      const without = runLicenseHeadersCheck(targetDir);
+      expect(without.status).not.toBe(0);
+      for (const rel of unlisted) {
+        expect(without.stderr).toContain(rel);
+      }
     } finally {
       rmSync(targetDir, { recursive: true, force: true });
     }

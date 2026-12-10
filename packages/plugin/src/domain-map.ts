@@ -65,6 +65,10 @@ export const TYPESCRIPT_DOMAIN_GLOBS = [
   "commitlint.config.js",
   ".node-version",
   ".nvmrc",
+  // Toolchain pins too: the devcontainer pack's mise baseline and container.
+  "mise.toml",
+  "mise.lock",
+  ".devcontainer/**",
   ".prettierrc.json",
   ".prettierignore",
   "biome.json",

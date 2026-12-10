@@ -111,12 +111,14 @@ confirmed in Step 0.4:
   copy mechanism as `kind-facet-map.ts`) with the now-confirmed
   `InterviewAnswers` and compare its verdict against Step 0.4's decision.
   `harness-extras`, `statusline`, `github`, `claude-github`, `supply-chain`,
-  `quality`, and `worktrees` never disagree (none of the seven's
+  `quality`, `worktrees` and `devcontainer` never disagree (none of the eight's
   recommendation varies by kind or answer -- `worktrees` is always
   `recommended: false`, since it changes the day-to-day workflow rather than
   adding a nicety, and `claude-github` is always `recommended: false`, since
   its workflows need an auth secret and the review spends API credits on
-  every PR; the other five are always `recommended: true`), but `publishing`'s, `licensing`'s, `frontend`'s and `service`'s do (`publishing` and
+  every PR, and `devcontainer` is always `recommended: false`, since it is
+  a fresh-mode-only dev container and mise toolchain pin that no interview
+  answer implies; the other five are always `recommended: true`), but `publishing`'s, `licensing`'s, `frontend`'s and `service`'s do (`publishing` and
   `licensing` are each recommended for `library`/`cli`, `frontend` only for the `frontend` kind, `service` only for the `service` kind) — if the comparison surfaces a real
   conflict there or for any future kind-scoped pack, raise it rather than
   silently overriding the user's Step 0.4 answer, mirroring Step 4's "the

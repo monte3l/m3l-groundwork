@@ -298,13 +298,36 @@ function recommendService(answers: InterviewAnswers): PackRecommendation {
 }
 
 /**
- * Every pack's recommendation for the given interview answers, eleven in
+ * `devcontainer` is an optional dev container that installs Node and pnpm
+ * from a `mise.toml` and `mise.lock` the pack also ships, so the container,
+ * a mise machine and CI run the same pnpm and the same Node major. It is
+ * fresh mode only.
+ * Whether to work inside a container is a setup choice for the maintainer
+ * that no interview answer implies, so it is opt-in for every project kind
+ * -- but it stays on offer.
+ */
+function recommendDevcontainer(): PackRecommendation {
+  return {
+    name: "devcontainer",
+    recommended: false,
+    because:
+      "it adds an optional dev container that installs Node and pnpm from " +
+      "a mise.toml and mise.lock the pack also ships, so the container, a " +
+      "mise machine and CI run the same pnpm and the same Node major " +
+      "(fresh mode only). " +
+      "Whether to work in a container is a setup choice no interview " +
+      "answer implies, so it is opt-in.",
+  };
+}
+
+/**
+ * Every pack's recommendation for the given interview answers, twelve in
  * all. Four packs vary by `answers.kind` today: `publishing` and
  * `licensing` (pre-selected for a library or CLI), `frontend` (pre-selected
  * for the frontend kind) and `service` (pre-selected for the service kind).
  * `harness-extras`, `statusline`, `github`, `supply-chain`
- * and `quality` are recommended for every kind, and `claude-github` and
- * `worktrees` are opt-in for every kind.
+ * and `quality` are recommended for every kind, and `claude-github`,
+ * `worktrees` and `devcontainer` are opt-in for every kind.
  *
  * @example
  * ```ts
@@ -326,5 +349,6 @@ export function recommendPacks(
     recommendQuality(),
     recommendFrontend(answers),
     recommendService(answers),
+    recommendDevcontainer(),
   ];
 }

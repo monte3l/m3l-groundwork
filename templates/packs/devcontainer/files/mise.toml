@@ -1,0 +1,11 @@
+# The one place the toolchain is pinned; `mise.lock` records the checksums.
+# Install with `mise install --locked`; after changing a version, refresh the
+# lock with `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`.
+# Keep pnpm equal to `packageManager` in package.json and Node on the major in
+# .node-version, so mise, pnpm and CI agree. Nothing updates these pins for
+# you: when either of those moves, change this file and refresh the lock.
+min_version = "2026.11.16"
+
+[tools]
+node = "26.14.0"
+pnpm = "12.24.0"

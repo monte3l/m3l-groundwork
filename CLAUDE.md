@@ -127,7 +127,7 @@ live here; each names its trigger paths in its frontmatter.
 - **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
 - **Releases:** `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`
 - **Design system, docs site, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-site.md`, `.claude/rules/evals.md`
-- **Packs:** `pack-claude-github.md`, `pack-frontend.md`, `pack-github.md`, `pack-harness-extras.md`, `pack-licensing.md`, `pack-publishing.md`, `pack-quality.md`, `pack-service.md`, `pack-statusline.md`, `pack-supply-chain.md` and `pack-worktrees.md`, all in `.claude/rules/`
+- **Packs:** `pack-claude-github.md`, `pack-devcontainer.md`, `pack-frontend.md`, `pack-github.md`, `pack-harness-extras.md`, `pack-licensing.md`, `pack-publishing.md`, `pack-quality.md`, `pack-service.md`, `pack-statusline.md`, `pack-supply-chain.md` and `pack-worktrees.md`, all in `.claude/rules/`
 
 ## Releases
 
@@ -164,5 +164,5 @@ rubric findings only warn.
 
 ## Known gaps (deliberately out of scope so far)
 
-The eleven packs, `pnpm/setup` only partly adopted, adopt-mode caveats and the GitHub
+The twelve packs, `pnpm/setup` only partly adopted, adopt-mode caveats and the GitHub
 settings that live outside the repo: `docs/known-gaps.md`.

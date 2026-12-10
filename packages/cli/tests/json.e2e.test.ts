@@ -96,7 +96,7 @@ describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("--list-packs --json prints 11 packs, schemaVersion 1, empty stderr, exit 0", () => {
+  it("--list-packs --json prints 12 packs, schemaVersion 1, empty stderr, exit 0", () => {
     const result = run(["--list-packs", "--json"]);
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
@@ -104,7 +104,7 @@ describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.command).toBe("list-packs");
     expect(parsed.cliVersion).toBe(runningVersion);
-    expect(parsed.packs).toHaveLength(11);
+    expect(parsed.packs).toHaveLength(12);
   });
 
   describe("on a bootstrapped project", () => {
@@ -118,7 +118,7 @@ describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
       expect(result.stderr).toBe("");
       const parsed = document(result.stdout);
       expect(parsed.project.origin).toBe("bootstrapped");
-      expect(parsed.packs).toHaveLength(11);
+      expect(parsed.packs).toHaveLength(12);
       expect(parsed.packs.find((p) => p.name === "quality")?.status).toBe(
         "installed",
       );
