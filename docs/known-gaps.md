@@ -2,7 +2,7 @@
 
 > Moved verbatim from the root `CLAUDE.md` ("Known gaps"): what is deliberately out of scope so far.
 
-- `templates/packs/` ships eleven packs, each covering one theme (wiring contract
+- `templates/packs/` ships twelve packs, each covering one theme (wiring contract
   and each pack's `adoptNotes` live in `templates/packs/README.md` and its
   `pack.json` files). `harness-extras`: Claude Code session hooks
   (compaction-handoff hooks, `guard-readonly-bash`). `statusline`: the
@@ -45,6 +45,10 @@
   and unbounded work, with anything needing profiling reported as
   `NOT CHECKED`) and an `api-doc` skill that writes an OpenAPI description
   from the routes the code defines; recommended only for the `service` kind.
+  `devcontainer`: an optional dev container that gets Node and pnpm from a
+  `mise.toml` and `mise.lock` the pack also ships; fresh mode only and
+  `recommended: false`, and its Dependabot entries arrive through a setup
+  step, since a pack never edits YAML.
 - **Updating an existing project is a re-run of adopt.** There is no recorded
   base, so an upstream change and a local edit look the same, an installed pack
   never shows as outdated, and every re-run asks the keep-or-take questions

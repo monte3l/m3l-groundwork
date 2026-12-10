@@ -442,7 +442,10 @@ describe("real packs' setupSteps", () => {
 
   test.each(
     listPackNames().filter(
-      (name) => name !== "publishing" && name !== "licensing",
+      (name) =>
+        name !== "publishing" &&
+        name !== "licensing" &&
+        name !== "devcontainer",
     ),
   )("the real %s pack declares no setupSteps", (name) => {
     expect(loadPack(name).manifest.setupSteps).toBeUndefined();
@@ -2308,9 +2311,10 @@ describe("cross-pack and pack/templates-core path collisions", () => {
 describe("every shipped pack's summary", () => {
   const names = listPackNames();
 
-  it("ships the eleven documented packs", () => {
+  it("ships the twelve documented packs", () => {
     expect(names).toEqual([
       "claude-github",
+      "devcontainer",
       "frontend",
       "github",
       "harness-extras",

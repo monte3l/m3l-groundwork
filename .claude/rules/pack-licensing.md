@@ -29,8 +29,9 @@ imports the other.
   the pack cannot know the project's license. This repo's root `REUSE.toml`
   overrides `templates/packs/licensing/files/**` to MIT so `reuse lint`
   passes here; keep that annotation when the path changes.
-- **`REUSE.toml` carries globs for `.gitleaks.toml` and `.worktreeinclude`,**
-  the files the `supply-chain` and `worktrees` packs add. Without them the
+- **`REUSE.toml` carries globs for `.gitleaks.toml`, `.worktreeinclude`,
+  `mise.toml`, `mise.lock` and `.devcontainer/Dockerfile`,** the files the
+  `supply-chain`, `worktrees` and `devcontainer` packs add. Without them the
   gate's uncovered-file check fails once either pack is installed next to
   this one.
 - **The script is a forked copy of this repo's own `bin/check-license-headers.mjs`,**

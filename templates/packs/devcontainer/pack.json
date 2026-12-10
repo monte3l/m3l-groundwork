@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "devcontainer",
+  "description": "An optional dev container that gets every tool from mise, plus the mise baseline it reads: .devcontainer/Dockerfile (a base image pinned by digest, with no Node or pnpm in it), .devcontainer/devcontainer.json (only the mise feature, then `mise install --locked` after the container is created), .devcontainer/devcontainer-lock.json (the feature's digest), and mise.toml with mise.lock pinning Node and pnpm with per-platform checksums. pnpm in mise.toml equals the baseline's packageManager and Node sits on the major in .node-version, so the container, a mise machine and CI run the same pnpm and the same Node major; nothing keeps them in step after a bump, so change mise.toml and refresh mise.lock by hand when either baseline pin moves. Pure file drop: no hooks, no settings, no scripts, no verify step, and nothing in CI builds the container. Its one setup step appends the devcontainers and docker entries to .github/dependabot.yml, because a pack never edits YAML.",
+  "summary": "Dev container that installs Node and pnpm from mise",
+  "modes": ["fresh"],
+  "budget": {
+    "agents": 0,
+    "skills": 0,
+    "hooks": 0,
+    "workflows": 0,
+    "scripts": 0
+  },
+  "wiring": {
+    "settings": {},
+    "packageScripts": {},
+    "verifySteps": []
+  },
+  "setupSteps": [
+    "printf '%s\\n' '' '  # The dev container feature and its digest in .devcontainer/devcontainer-lock.json.' '  - package-ecosystem: \"devcontainers\"' '    directory: \"/\"' '    schedule:' '      interval: \"weekly\"' '    commit-message:' '      prefix: \"build\"' '    labels:' '      - \"dependencies\"' '' '  # The dev container base image, pinned by digest in .devcontainer/Dockerfile.' '  - package-ecosystem: \"docker\"' '    directory: \"/.devcontainer\"' '    schedule:' '      interval: \"weekly\"' '    commit-message:' '      prefix: \"build\"' '    labels:' '      - \"dependencies\"' >> .github/dependabot.yml"
+  ],
+  "adoptNotes": "Fresh mode only: an established project already pins its tools somewhere (.nvmrc, .node-version, .tool-versions, a mise.toml of its own, packageManager), and this pack's mise.toml would become a second pin beside it, so it is staged like every other pack but never auto-installed in adopt mode. To use it in an adopted project, copy .groundwork/packs/devcontainer/files/ by hand, dropping the `.staged` suffix from every name, replace `__PROJECT_NAME__` in .devcontainer/devcontainer.json with the project's name, set node and pnpm in mise.toml to the versions the project already uses, and refresh the lock with `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`. Then add two entries to .github/dependabot.yml: `package-ecosystem: \"devcontainers\"` with `directory: \"/\"` (the feature and its digest in devcontainer-lock.json) and `package-ecosystem: \"docker\"` with `directory: \"/.devcontainer\"` (the base image digest). Fresh mode prints the setup step that appends both to the baseline's dependabot.yml, which works unchanged when the file's `updates:` list is its last key and is indented by two spaces; run it once only, since Dependabot rejects a repeated ecosystem and directory pair: `printf '%s\\n' '' '  # The dev container feature and its digest in .devcontainer/devcontainer-lock.json.' '  - package-ecosystem: \"devcontainers\"' '    directory: \"/\"' '    schedule:' '      interval: \"weekly\"' '    commit-message:' '      prefix: \"build\"' '    labels:' '      - \"dependencies\"' '' '  # The dev container base image, pinned by digest in .devcontainer/Dockerfile.' '  - package-ecosystem: \"docker\"' '    directory: \"/.devcontainer\"' '    schedule:' '      interval: \"weekly\"' '    commit-message:' '      prefix: \"build\"' '    labels:' '      - \"dependencies\"' >> .github/dependabot.yml`. The container works with Docker or Podman: point the Dev Containers extension at Podman with its `dev.containers.dockerPath` setting. Nothing in CI builds it, and every check runs the same without it. The base image runs as the `vscode` user, which is why devcontainer.json puts /home/vscode/.local/share/mise/shims on PATH."
+}

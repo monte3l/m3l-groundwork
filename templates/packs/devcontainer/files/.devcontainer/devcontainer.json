@@ -1,0 +1,21 @@
+// Optional. A Linux container with the same tools as every other machine:
+// mise from the feature below, then Node and pnpm from mise.toml and mise.lock.
+// It pins no tool of its own. devcontainer-lock.json records the feature's
+// digest; Dependabot updates both (the devcontainers entry in
+// .github/dependabot.yml).
+{
+  "name": "__PROJECT_NAME__",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    // The mise version matches min_version in mise.toml.
+    "ghcr.io/devcontainers-extra/features/mise:1": {
+      "version": "2026.11.16"
+    }
+  },
+  "remoteEnv": {
+    "PATH": "/home/vscode/.local/share/mise/shims:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "mise trust --yes && mise install --locked"
+}

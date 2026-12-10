@@ -23,6 +23,9 @@ path = [
   "REUSE.toml",
   ".gitleaks.toml",
   ".worktreeinclude",
+  "mise.toml",
+  "mise.lock",
+  ".devcontainer/Dockerfile",
   ".groundwork/base/**",
 ]
 SPDX-FileCopyrightText = "Copyright the __PROJECT_NAME__ contributors"

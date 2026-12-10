@@ -61,7 +61,7 @@ describe("recommendPacks", () => {
     expect(second).toEqual(first);
   });
 
-  it("returns exactly eleven recommendations: harness-extras, statusline, github, claude-github, publishing, licensing, worktrees, supply-chain, quality, frontend and service", () => {
+  it("returns exactly twelve recommendations: harness-extras, statusline, github, claude-github, publishing, licensing, worktrees, supply-chain, quality, frontend, service and devcontainer", () => {
     const names = recommendPacks(BASE_ANSWERS).map((r) => r.name);
     expect(names).toEqual([
       "harness-extras",
@@ -75,7 +75,26 @@ describe("recommendPacks", () => {
       "quality",
       "frontend",
       "service",
+      "devcontainer",
     ]);
+  });
+
+  it("recommends devcontainer as opt-in (never recommended) for every project kind, with evidence naming mise", () => {
+    for (const kind of [
+      "library",
+      "cli",
+      "frontend",
+      "service",
+      "plugin",
+    ] as const) {
+      const devcontainer = recommendPacks({ ...BASE_ANSWERS, kind }).find(
+        (r) => r.name === "devcontainer",
+      );
+      expect(devcontainer).toBeDefined();
+      expect(devcontainer?.recommended).toBe(false);
+      expect(devcontainer?.because).toMatch(/mise/i);
+      expect(devcontainer?.because).toMatch(/opt-in/i);
+    }
   });
 
   it("recommends worktrees as opt-in (not recommended by default) with non-empty evidence, for every project kind -- it changes the day-to-day workflow rather than being a zero-cost addition", () => {
