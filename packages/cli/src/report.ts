@@ -593,19 +593,27 @@ export function renderReport(inventory: Inventory, nextStep?: string): string {
     "",
     ...renderStagedFilesNote(inventory.stagedBaseline, inventory.stagedPacks),
     "`.groundwork/` itself was not added to this project's `.gitignore`. " +
-      "We recommend tracking this report (and `customization-report.md`, " +
-      "once `/customize` has written it) as a record of the adoption, and " +
-      "ignoring the rest, which is disposable -- regenerate it any time by " +
+      "We recommend tracking this report and `customization-report.md` " +
+      "(once `/customize` has written it) as a record of the adoption, " +
+      "plus the installed-packs ledger (`installed-packs.json`), the lock " +
+      "(`groundwork.lock.json`), the answers file (`answers.json`) and the " +
+      "base snapshot (`base/`), so every clone shares them, and ignoring " +
+      "the rest, which is disposable -- regenerate it any time by " +
       "re-running the CLI:",
     "",
     "```gitignore",
     ".groundwork/*",
     "!.groundwork/adoption-report.md",
     "!.groundwork/customization-report.md",
+    "!.groundwork/installed-packs.json",
+    "!.groundwork/groundwork.lock.json",
+    "!.groundwork/answers.json",
+    "!.groundwork/base/",
     "```",
     "",
     "`/customize` asks about this at the end of its run. With this rule a " +
-      "clone of the project holds the two reports but no " +
+      "clone of the project holds the two reports and the tracked " +
+      "ledger, lock, answers and base snapshot, but no " +
       "`.groundwork/inventory.json`, so on such a clone re-run the CLI " +
       "(`npx @monte3l/groundwork .`) and then run `/customize`.",
     "",

@@ -234,8 +234,12 @@ bytes against their hashes, shows the plan and asks before writing anything.
 The install itself lives in `pack-install.md`, shared by adopt Round 1 and
 add-pack, so both paths install a staged pack the same way. Its last step
 records the pack in `.groundwork/installed-packs.json` (the
-[ledger](glossary.md#ledger)), which only `/customize` writes and the CLI's
-`--list-packs` and `--add-pack` read.
+[ledger](glossary.md#ledger)), which `/customize` writes and the CLI's
+`--list-packs` and `--add-pack` read. Fresh `--pack` and `--register-pack`
+are the CLI's only writers of it: `--register-pack <name>` records a pack whose
+files are already present, hashing the project's current copy of each file
+and listing the absent ones as `dropped`, and writes nothing else
+([ADR 0003](decisions/0003-register-pack-writes-the-ledger.md)).
 
 ## Update flow
 

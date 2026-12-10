@@ -111,13 +111,31 @@ function ledgerDefect(value: unknown): string | undefined {
 }
 
 /**
- * The existing ledger's top-level object, `undefined` when there is none.
- * Throws an `Error` naming {@link LEDGER_PATH} and "not a valid ledger" on
- * invalid JSON or a {@link ledgerDefect}; the parser's own error is not
- * chained, since its message can quote the content.
+ * The existing installed-packs ledger's top-level object, `undefined` when
+ * there is none -- the one validation every CLI writer of the ledger
+ * (fresh mode's record, `--register-pack`) merges through. Call it only
+ * after the ledger path was checked not to be a symlink or a directory
+ * (`assertFileDestination`).
+ *
+ * @param rerunWith - The flags the advice tells the reader to re-run with
+ *   (`"--fresh --force"` for fresh mode).
+ * @throws `Error` naming {@link LEDGER_PATH} and "not a valid ledger" on
+ *   invalid JSON, a non-object, a `schemaVersion` other than 1, a non-array
+ *   `packs` or an entry named `__proto__`/`constructor`/`prototype`; the
+ *   parser's own error is not chained, since its message can quote the
+ *   content. A failed read throws the underlying `fs` error.
+ *
+ * @example
+ * ```ts
+ * import { readMergeableLedger } from "./record-bootstrap.js";
+ *
+ * const ledger = readMergeableLedger("/work/app", "--register-pack");
+ * console.log(ledger?.["packs"]);
+ * ```
  */
-function readExistingLedger(
+export function readMergeableLedger(
   targetDir: string,
+  rerunWith: string,
 ): Record<string, unknown> | undefined {
   const path = inTarget(targetDir, LEDGER_PATH);
   if (!existsSync(path)) return undefined;
@@ -132,10 +150,17 @@ function readExistingLedger(
   }
   if (defect !== undefined || !isRecord(value)) {
     throw new Error(
-      `${LEDGER_PATH} in ${targetDir} is not a valid ledger (${defect ?? "not a JSON object"}) -- fix or remove it, then re-run with --fresh --force`,
+      `${LEDGER_PATH} in ${targetDir} is not a valid ledger (${defect ?? "not a JSON object"}) -- fix or remove it, then re-run with ${rerunWith}`,
     );
   }
   return value;
+}
+
+/** {@link readMergeableLedger} with fresh mode's retry advice. */
+function readExistingLedger(
+  targetDir: string,
+): Record<string, unknown> | undefined {
+  return readMergeableLedger(targetDir, "--fresh --force");
 }
 
 /**

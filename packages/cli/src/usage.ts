@@ -38,6 +38,7 @@ export const USAGE: string = [
   "  --list-packs [<dir>]    List the available packs; with a directory, show which the project has",
   "  --add-pack <name>       Stage a pack into an existing project for /customize add-pack (repeatable)",
   "  --reinstall             With --add-pack: stage a pack the project already has",
+  "  --register-pack <name>  Record a pack whose files are already in the project, writing only the ledger (repeatable)",
   "",
   "Updates",
   "  --check-update          Is the project behind this CLI's templates? (read-only; exit 3 = yes)",

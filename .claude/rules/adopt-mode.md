@@ -68,13 +68,17 @@ paths:
   the bootstrap's `groundwork.lock.json`, `base/` and `answers.json`: adopt
   mode never writes, rewrites or deletes them (`STALE_FILE_NAMES` stays the
   four files above).
-- **`.groundwork/installed-packs.json` is the installed-packs ledger.** Only
+- **`.groundwork/installed-packs.json` is the installed-packs ledger.**
   `/customize` writes it (`pack-install.md`'s last step, after an
-  add-pack install or adopt Round 1); the CLI only reads it, leniently
+  add-pack install or adopt Round 1); the CLI reads it leniently
   (`readInstalledPacksLedger` in `pack-installation.ts`). It is tracked in
-  git, so the recommended `.gitignore` block un-ignores it. Fresh `--pack`
-  now writes an entry too, but from the CLI (`record-bootstrap.ts`, `via:
-"fresh"`): the CLI records what it installed itself, never the skill.
+  git, so both recommended `.gitignore` blocks (the adoption report's and
+  `/customize`'s) un-ignore it. The CLI writes it in two places only: fresh
+  `--pack` (`record-bootstrap.ts`, `via: "fresh"`), recording what it
+  installed itself, and `--register-pack` (`register-pack.ts`, `via:
+"register"`), recording a pack whose files are already present with their
+  current hashes and the absent ones as `dropped`, writing nothing else
+  (ADR 0003).
 - **`--add-pack` (`add-pack.ts`) writes only `.groundwork/add-pack/<name>/`**
   (`pack.json.staged`, `files/<path>.staged`, then `plan.json` last), one pack
   at a time through `staging.ts`'s atomic swap, after every refusal and
