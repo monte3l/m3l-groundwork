@@ -1,6 +1,6 @@
 # Registering a present pack writes only the ledger, from the CLI
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-10
 
 ## Context
