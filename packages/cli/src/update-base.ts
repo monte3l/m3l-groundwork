@@ -15,11 +15,11 @@ import type { Lock } from "./lock.js";
 import {
   comparableManifestHash,
   compareVersions,
-  projectEntry,
   sha256Hex,
   templateFileHashes,
 } from "./pack-installation.js";
 import type { LedgerEntry } from "./pack-installation.js";
+import { projectEntry } from "./project-entry.js";
 import { listPackNames, loadPack, packManifestSha256 } from "./packs.js";
 import { packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";

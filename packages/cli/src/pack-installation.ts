@@ -20,7 +20,7 @@
  * separators.
  */
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { planConflicts, templateRelPath } from "./conflicts.js";
 import { parseJsonc } from "./jsonc.js";
@@ -42,7 +42,13 @@ import {
   packManifestSha256,
 } from "./packs.js";
 import type { Pack } from "./packs.js";
-import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
+import {
+  describeEntry,
+  projectEntry,
+  readProjectFile,
+} from "./project-entry.js";
+import type { EntryKind, ReadFailure } from "./project-entry.js";
+import { errnoCode } from "./survey/internal/read-guard.js";
 import { loadTemplateHistory, packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
 import { resolveCliVersion } from "./inventory.js";
@@ -119,135 +125,11 @@ export interface PackInstallStatus {
   readonly wiring: PackInstallFacts["wiring"];
 }
 
-type EntryKind =
-  | { readonly kind: "file" | "directory" | "symlink" | "other" | "absent" }
-  | { readonly kind: "unreadable"; readonly code: string }
-  | { readonly kind: "behind-symlink"; readonly dir: string };
-
-/**
- * What sits at `rel` (a `/`-separated path relative to `targetDir`), by
- * `lstat`, never following a symlink: any failure but absence is
- * `unreadable`, and a directory component between `targetDir` (exclusive)
- * and the entry that is a symlink makes it `behind-symlink` without the
- * entry itself being looked at. The one gate every project read in this
- * module goes through: nothing is read unless this answers `file`.
- * `targetDir` itself and its ancestors are not checked, and a component
- * swapped for a symlink after the check is not covered (the same residual
- * risk as adopt mode's guard).
- *
- * @example
- * ```ts
- * if (projectEntry("/path/to/project", ".groundwork/groundwork.lock.json").kind === "absent") {
- *   console.log("no lock yet");
- * }
- * ```
- */
-export function projectEntry(targetDir: string, rel: string): EntryKind {
-  const parts = rel.split("/");
-  for (let depth = 1; depth < parts.length; depth++) {
-    let isSymlink: boolean;
-    let isDirectory: boolean;
-    try {
-      const stat = lstatSync(join(targetDir, ...parts.slice(0, depth)));
-      isSymlink = stat.isSymbolicLink();
-      isDirectory = stat.isDirectory();
-    } catch {
-      // A missing or uncheckable component: the entry's own lstat below
-      // reports the same absence or errno, so nothing is lost here.
-      break;
-    }
-    if (isSymlink) {
-      return { kind: "behind-symlink", dir: parts.slice(0, depth).join("/") };
-    }
-    if (!isDirectory) break;
-  }
-  try {
-    const stat = lstatSync(join(targetDir, ...parts));
-    if (stat.isSymbolicLink()) return { kind: "symlink" };
-    if (stat.isFile()) return { kind: "file" };
-    if (stat.isDirectory()) return { kind: "directory" };
-    return { kind: "other" };
-  } catch (error) {
-    if (isAbsentError(error)) return { kind: "absent" };
-    return { kind: "unreadable", code: errnoCode(error) ?? "unknown error" };
-  }
-}
-
-/**
- * One sentence naming `rel` and what {@link projectEntry} found there, e.g.
- * `x is a symlink -- not followed` -- the wording every refusal of a project
- * path that is not a plain file shares.
- *
- * @example
- * ```ts
- * import { describeEntry, projectEntry } from "./pack-installation.js";
- *
- * const entry = projectEntry("/path/to/project", ".gitleaks.toml");
- * if (entry.kind !== "file") console.log(describeEntry(".gitleaks.toml", entry));
- * ```
- */
-export function describeEntry(rel: string, entry: EntryKind): string {
-  switch (entry.kind) {
-    case "file":
-      return `${rel} found`;
-    case "directory":
-      return `${rel} is a directory, not a file`;
-    case "symlink":
-      return `${rel} is a symlink -- not followed`;
-    case "other":
-      return `${rel} is not a regular file`;
-    case "absent":
-      return `${rel} is missing`;
-    case "unreadable":
-      return `${rel} could not be checked (${entry.code})`;
-    case "behind-symlink":
-      return `${rel} is behind a symlinked directory (${entry.dir}) -- not followed`;
-    default: {
-      const exhaustive: never = entry;
-      throw new Error(`unhandled entry kind ${String(exhaustive)}`);
-    }
-  }
-}
-
 function recordOnce(notes: string[], note: string): void {
   if (!notes.includes(note)) notes.push(note);
 }
 
-interface ReadFailure {
-  readonly ok: false;
-  readonly reason: string;
-}
-
 type JsonRead = { readonly ok: true; readonly value: unknown } | ReadFailure;
-
-/**
- * A project file's text, read only when {@link projectEntry} answers `file`
- * (never a symlink, never through a symlinked directory). Never throws:
- * every failure is a reason naming `rel` and at most an errno code.
- *
- * @example
- * ```ts
- * const read = readProjectFile("/path/to/project", "package.json");
- * if (!read.ok) console.log(read.reason); // e.g. "package.json is a symlink -- not followed"
- * ```
- */
-export function readProjectFile(
-  targetDir: string,
-  rel: string,
-): { readonly ok: true; readonly text: string } | ReadFailure {
-  const entry = projectEntry(targetDir, rel);
-  if (entry.kind !== "file") {
-    return { ok: false, reason: describeEntry(rel, entry) };
-  }
-  try {
-    return { ok: true, text: readFileSync(join(targetDir, rel), "utf8") };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: `${rel} could not be read (${errnoCode(error) ?? "unknown error"})`,
-    };
-  }
-}
 
 /**
  * Reads and parses a JSON(C) project file through {@link readProjectFile}.
