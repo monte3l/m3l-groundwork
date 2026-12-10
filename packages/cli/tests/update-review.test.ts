@@ -323,6 +323,69 @@ describe("lock-next.json follows each entry's default, not its action", () => {
   });
 });
 
+describe("lock-next.json never records a file the project does not have and the lock never listed", () => {
+  const NEVER_TAKEN = [".prettierrc.json", "tsconfig.build.json"] as const;
+  const LISTED_ABSENT = "tsconfig.base.json";
+
+  /** An adopted project that never took `NEVER_TAKEN`, and lost `LISTED_ABSENT`. */
+  function adoptedWithAbsentFiles() {
+    const { theirs } = olderProject(project, pristine);
+    rewriteLock("adopt");
+    const oldBy = new Map(
+      readLockOrThrow(project).files.map((file) => [file.path, file]),
+    );
+    changeLockFiles(project, (files) =>
+      files.filter((file) => !NEVER_TAKEN.some((path) => path === file.path)),
+    );
+    for (const path of [...NEVER_TAKEN, LISTED_ABSENT]) {
+      rmSync(join(project, path));
+    }
+    runUpdate({ targetDir: project }, updateDeps());
+    return { theirs, oldBy };
+  }
+
+  it.each(NEVER_TAKEN)(
+    "%s is classified keep, is absent locally, and is not in lock-next.json",
+    (path) => {
+      adoptedWithAbsentFiles();
+      expect(planEntry(readPlan(project), path)).toMatchObject({
+        action: "keep",
+        oursSha256: null,
+      });
+      expect(lockEntry(lockNext().files, path)).toBeUndefined();
+    },
+  );
+
+  it("keeps the previous record of an absent file the lock already lists", () => {
+    const { oldBy } = adoptedWithAbsentFiles();
+    expect(oldBy.get(LISTED_ABSENT)).toBeDefined();
+    expect(lockEntry(lockNext().files, LISTED_ABSENT)).toEqual(
+      oldBy.get(LISTED_ABSENT),
+    );
+  });
+
+  it("still records the old base of a present adopted merge and the new base of a take", () => {
+    const { theirs, oldBy } = adoptedWithAbsentFiles();
+    const plan = readPlan(project);
+    expect(planEntry(plan, TEXT_MERGE)).toMatchObject({
+      action: "merge",
+      default: "ask",
+    });
+    expect(planEntry(plan, TAKE)).toMatchObject({
+      action: "take",
+      default: "apply",
+    });
+    const next = lockNext();
+    expect(lockEntry(next.files, TEXT_MERGE)).toEqual(oldBy.get(TEXT_MERGE));
+    expect(lockEntry(next.files, TAKE)).toEqual({
+      path: TAKE,
+      source: "core",
+      baseSha256: sha256(theirs(TAKE)),
+      status: "installed",
+    });
+  });
+});
+
 describe("a guarded read of the project file at staging time", () => {
   const SECRET = "OUTSIDE-SECRET-MARKER";
 

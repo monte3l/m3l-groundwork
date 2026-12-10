@@ -375,6 +375,8 @@ function stageEntry(
  * `apply`-default entry (and a `current` one, already theirs) advances; any
  * other keeps its previous record or, with none, gets one carrying its OLD
  * base (`baseHashOf`), so a later run still sees the update it left alone.
+ * A file the project does not hold (or cannot read) and the previous lock
+ * never listed gets no record: only a path the update writes is added.
  * `updatedAt` stays the previous lock's (or the epoch) so the proposal is
  * deterministic; `/customize update` stamps the real time.
  */
@@ -408,9 +410,13 @@ function nextLock(
   for (const { entry, theirsPath, theirs } of staged) {
     const sourceOf = (path: string): string =>
       files.get(path)?.source ?? settings.sources.get(path) ?? entry.source;
-    /** Left alone: the previous record stays; with none, the OLD base is recorded. */
+    /**
+     * Left alone: the previous record stays; with none, the OLD base is
+     * recorded, unless the project does not hold the file.
+     */
     const keepOld = (): void => {
       if (files.has(entry.path)) return;
+      if (entry.oursSha256 === null) return;
       const baseSha256 = settings.baseHashOf(entry.path);
       if (baseSha256 === undefined) return;
       files.set(entry.path, {
