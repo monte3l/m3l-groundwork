@@ -15,6 +15,9 @@ tools/deploy/.wrangler/
 # copy's own uncommitted state, which is a different session's WIP, not this
 # repo's content.
 .claude/worktrees/
+# groundwork's own state (lock, pack ledger, base snapshot): the CLI writes
+# these and hash-checks the base copies, so formatting must not touch them.
+.groundwork/
 # Prettier normalizes Markdown `__emphasis__` to `**emphasis**`, which would
 # rewrite the intended bold __PROJECT_NAME__ token into ****PROJECT_NAME****
 # (or, where the token is the whole heading, into a **PROJECT_NAME** that

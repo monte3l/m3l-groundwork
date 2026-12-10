@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "name": "github",
+      "installedAt": "2026-12-10T17:03:05.311Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "d0bafe9c7df3d6f8f83b62305005887ebe3c8f2951d77d066c239a15328f21ca",
+      "files": [
+        {
+          "path": ".claude/skills/reviewing-dependabot-prs/SKILL.md",
+          "sha256": "15f1bb7922ad2db21c0bf490d0af9906029c602ce2987854b8562d9c5e82b70d"
+        },
+        {
+          "path": ".claude/skills/triaging-scan-alerts/SKILL.md",
+          "sha256": "19253050fdb8695b130f110ee2095ba31082dd19ca7ebd414e1e9a52e268927b"
+        },
+        {
+          "path": ".claude/skills/watching-pr-checks/SKILL.md",
+          "sha256": "3a17518b9e06b0ecfec06b4cfcaa417312b57aa90b5e35a9fd479a6fba8db44a"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": []
+      },
+      "dropped": []
+    },
+    {
+      "name": "harness-extras",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "ce048f26460171060228e0af4bb87ee849c1e11cf47671f93b684eeea5baee9b",
+      "files": [
+        {
+          "path": ".claude/hooks/guard-readonly-bash.mjs",
+          "sha256": "94155c10d5e1fc4b20c669fcb8c6915ff25d0ed55b1cfe3e57b3eeb2508a2b30"
+        },
+        {
+          "path": ".claude/hooks/guard-shell-portability.mjs",
+          "sha256": "4d4cf0c674526adf1f9d3c5d005aec7fb5eac339521e63b8534f1a0c3aa621ff"
+        },
+        {
+          "path": ".claude/hooks/reinject-compact-handoff.mjs",
+          "sha256": "a3bbd7c99c1658e06e1e99473e96c5ef0d5744ad612b8067d5c5a15e1a1f2cb5"
+        },
+        {
+          "path": ".claude/hooks/write-compact-handoff.mjs",
+          "sha256": "d455120a2ebc218b2d2f0e5f5d252d5dd9a5a24b6cce9e2b9b0524a73604ade0"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": [
+          {
+            "item": "settings:PreCompact",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "settings:SessionStart",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "settings:PreToolUse",
+            "reason": "not checked: the pack was registered, not installed"
+          }
+        ]
+      },
+      "dropped": []
+    },
+    {
+      "name": "licensing",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "719e2a7c275a892f915d7bae87d40f9155300fc337717c832e589360d020a6c8",
+      "files": [
+        {
+          "path": "REUSE.toml",
+          "sha256": "2998acd6bf1ad440351a715772537b9917e48e8d521e37c90810706e97759811"
+        },
+        {
+          "path": "bin/check-license-headers.mjs",
+          "sha256": "950a32e5f0d8c6e4ebf427d6925663ae97f5ad7a6887b62f6839cb598ee9e885"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": [
+          {
+            "item": "verifySteps:license-headers",
+            "reason": "not checked: the pack was registered, not installed"
+          }
+        ]
+      },
+      "dropped": []
+    },
+    {
+      "name": "publishing",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "5ba444294cb9e9a8cb4b15802cade56cebdb2dbcb199d5757dfb156c6cb945b1",
+      "files": [
+        {
+          "path": ".github/workflows/release.yml",
+          "sha256": "f2394cc80460d5f83ebb12d22ce4efd79527af2055cbd10a5234b29fbee48e05"
+        },
+        {
+          "path": "bin/lib/npm-publish-args.mjs",
+          "sha256": "1ba55173608630a7f4dd2ce3f5c23f0f05a271140b84df02dcef52fc9949e5c8"
+        },
+        {
+          "path": "bin/lib/read-tarball-manifest.mjs",
+          "sha256": "d7d58b19244e57528a98d8ab0e0fdf14621f4310ed563360a0353b7a2937689e"
+        },
+        {
+          "path": "bin/npm-stage-publish.mjs",
+          "sha256": "78acd45140a6a5400ceecabb4d8ac5bc51b8cdeea7d74369af20fbe2d6f086fb"
+        },
+        {
+          "path": "tools/release/package-lock.json",
+          "sha256": "45bea450721c7f0e97b23dbf04ac37fb47642cb7f2a8ec0fe97f69c9cace78eb"
+        },
+        {
+          "path": "tools/release/package.json",
+          "sha256": "e9bad80d03fefb7fb4e9ac575a4f38fd3611bbb3c19b5ce2086ee33104503283"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": [
+          {
+            "item": "packageScripts:changeset",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "packageScripts:version:packages",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "verifySteps:dts-deps",
+            "reason": "not checked: the pack was registered, not installed"
+          }
+        ]
+      },
+      "dropped": [
+        {
+          "path": ".changeset/README.md",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": ".changeset/config.json",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": "bin/check-dts-deps.mjs",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": "bin/check-publish-version.mjs",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": "bin/pnpm-publish-shim.mjs",
+          "reason": "not in the project when the pack was registered"
+        }
+      ]
+    },
+    {
+      "name": "statusline",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "9da65ce480ff3aa7914b13167e6fa81e811c08ffbc1ab538f447560a50aa0bcd",
+      "files": [
+        {
+          "path": ".claude/hooks/statusline-layout.mjs",
+          "sha256": "52a670c5a8d3d1c3d8e0efa3c961d7cca2109378f79522a52c02e0f62cfc5062"
+        },
+        {
+          "path": ".claude/hooks/statusline.mjs",
+          "sha256": "9512cf94106c0ad5c6afe68fac50601b6ba4e404349fc88812d5ee7c10cda88b"
+        },
+        {
+          "path": ".claude/skills/subagent-rows/.claude-plugin/plugin.json",
+          "sha256": "58afa49b36276f950d5f31525f528970de0a480b680918eb9e342a10ee8eeded"
+        },
+        {
+          "path": ".claude/skills/subagent-rows/hooks/hooks.json",
+          "sha256": "8637ac3cd170c14cfc163513ec5a5ff6285d3dc02dad244ccc44a1eee45ca152"
+        },
+        {
+          "path": ".claude/skills/subagent-rows/hooks/register.mjs",
+          "sha256": "c1fe7198780179138372086311aaf44b50b3cfd54b45c504ab875290bb313567"
+        },
+        {
+          "path": ".claude/skills/subagent-rows/hooks/row-format.mjs",
+          "sha256": "2b974c7419898630a779af8c0fcd72fc7f2d7bbc6ddfe1b0029cd0c295e6b463"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": [
+          {
+            "item": "settingsTopLevel:statusLine",
+            "reason": "not checked: the pack was registered, not installed"
+          }
+        ]
+      },
+      "dropped": []
+    },
+    {
+      "name": "supply-chain",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "02a17fbff9871b703df156a307648c02d60338fad3183fc2f23154032fbe0eb0",
+      "files": [
+        {
+          "path": ".github/workflows/gitleaks.yml",
+          "sha256": "d410cc59193619e323637f5522b94a86ef18d4766db435c5279a53142af668a5"
+        },
+        {
+          "path": ".github/workflows/scorecard.yml",
+          "sha256": "b3f6feddf19e39360cab16dcb84d254418b53766efc9c32e7ec69731d0e615ab"
+        },
+        {
+          "path": ".gitleaks.toml",
+          "sha256": "4fdf86abd107bb934375b247770a45f75bb43e755186ca5549057112eb1b1181"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": []
+      },
+      "dropped": [
+        {
+          "path": ".github/workflows/osv-scanner.yml",
+          "reason": "not in the project when the pack was registered"
+        }
+      ]
+    },
+    {
+      "name": "worktrees",
+      "installedAt": "2026-12-10T17:03:30.176Z",
+      "via": "register",
+      "cliVersion": "1.8.0",
+      "manifestSha256": "13c35ea9de9ca1f2fc57175d92532ff003cab764f98e558602ebb0a91d00479d",
+      "files": [
+        {
+          "path": ".claude/hooks/repair-core-bare.mjs",
+          "sha256": "80d06d17bd510cbe90a5791d645fa0079a7084ab8fdc68e3c4e42eef7c3e4a55"
+        }
+      ],
+      "wiring": {
+        "applied": [],
+        "skipped": [
+          {
+            "item": "settings:SessionStart",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "settings:PreToolUse",
+            "reason": "not checked: the pack was registered, not installed"
+          },
+          {
+            "item": "settings:PostToolUse",
+            "reason": "not checked: the pack was registered, not installed"
+          }
+        ]
+      },
+      "dropped": [
+        {
+          "path": ".claude/hooks/ensure-worktree-deps.mjs",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": ".claude/hooks/guard-worktree-only.mjs",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": ".claude/skills/working-in-worktrees/SKILL.md",
+          "reason": "not in the project when the pack was registered"
+        },
+        {
+          "path": ".worktreeinclude",
+          "reason": "not in the project when the pack was registered"
+        }
+      ]
+    }
+  ]
+}
