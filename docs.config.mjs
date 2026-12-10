@@ -108,6 +108,11 @@ export default {
         "decision record, reached from the Decisions page as a repository file link",
     },
     {
+      glob: "docs/decisions/0003-register-pack-writes-the-ledger.md",
+      reason:
+        "decision record, reached from the Decisions page as a repository file link",
+    },
+    {
       glob: "CLAUDE.md",
       reason: "instructions for coding agents, not reader-facing",
     },
