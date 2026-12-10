@@ -2,9 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderReport } from "../src/report.js";
 import { CAP_LIMITS } from "../src/caps.js";
 import type { Inventory } from "../src/inventory.js";
@@ -278,6 +285,52 @@ describe("renderReport", () => {
       expect(report).toContain("!.groundwork/customization-report.md");
       expect(report.split(".groundwork/*\n")).toHaveLength(2);
     }
+  });
+
+  describe("the .gitignore recommendation", () => {
+    const EXPECTED_BLOCK = [
+      ".groundwork/*",
+      "!.groundwork/adoption-report.md",
+      "!.groundwork/customization-report.md",
+      "!.groundwork/installed-packs.json",
+      "!.groundwork/groundwork.lock.json",
+      "!.groundwork/answers.json",
+      "!.groundwork/base/",
+    ];
+    const BLOCK_PATTERN = /```gitignore\n([\s\S]*?)\n```/;
+
+    function gitignoreBlock(markdown: string): string[] {
+      const match = BLOCK_PATTERN.exec(markdown);
+      expect(match, "a gitignore code block").not.toBeNull();
+      return (match?.[1] ?? "").split("\n");
+    }
+
+    it("un-ignores the reports, the ledger, the lock, the answers and the base snapshot, in that order", () => {
+      const report = renderReport(baseInventory(templateRoot));
+      expect(gitignoreBlock(report)).toEqual(EXPECTED_BLOCK);
+    });
+
+    it("says in prose, outside the code block, that the ledger is tracked", () => {
+      const report = renderReport(baseInventory(templateRoot));
+      const prose = report.replace(BLOCK_PATTERN, "");
+      expect(prose).toContain("installed-packs.json");
+    });
+
+    it("is identical to the block /customize's SKILL.md recommends", () => {
+      const skillPath = join(
+        dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "..",
+        "plugin",
+        "skills",
+        "customize",
+        "SKILL.md",
+      );
+      const skill = readFileSync(skillPath, "utf8");
+      expect(gitignoreBlock(skill)).toEqual(
+        gitignoreBlock(renderReport(baseInventory(templateRoot))),
+      );
+    });
   });
 
   it("tells the reader a clone holds the two reports but no inventory, and to re-run the CLI then /customize", () => {

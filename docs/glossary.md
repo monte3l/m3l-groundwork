@@ -184,9 +184,12 @@ In this repo: `.groundwork/inventory.json`.
 The `.groundwork/installed-packs.json` file that `/customize` writes after it
 installs a pack (through `/customize add-pack` or adopt Round 1), recording
 each pack's installed files and their hashes, the wiring applied and skipped,
-and how it was installed; it is tracked in git, and the CLI only reads it.
+and how it was installed; it is tracked in git. The CLI writes an entry only
+for a pack fresh mode installed with `--pack`, or one `--register-pack`
+recorded from files already present.
 In this repo: the `pack-install.md` step of `/customize`, read by
-`packages/cli/src/pack-installation.ts`.
+`packages/cli/src/pack-installation.ts`, and written by
+`packages/cli/src/record-bootstrap.ts` and `packages/cli/src/register-pack.ts`.
 
 ### Lock
 

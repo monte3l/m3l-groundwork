@@ -655,18 +655,36 @@ export function installPack(
     );
   }
 
-  const wiringApplied = [
-    ...Object.keys(manifest.wiring.settings).map((e) => `settings:${e}`),
-    ...Object.keys(manifest.wiring.settingsTopLevel ?? {}).map(
+  return {
+    filesWritten,
+    budget: manifest.budget,
+    wiringApplied: wiringItemNames(manifest.wiring),
+  };
+}
+
+/**
+ * The name of every wiring item `wiring` declares, in a stable order:
+ * `settings:<event>` per hook event, then `settingsTopLevel:<key>`,
+ * `packageScripts:<name>` and `verifySteps:<id>`, each in manifest order.
+ * The one naming the ledger's `wiring.applied`/`wiring.skipped` items use,
+ * whether a pack was installed ({@link installPack}) or only registered.
+ *
+ * @example
+ * ```ts
+ * import { loadPack, wiringItemNames } from "./packs.js";
+ * console.log(wiringItemNames(loadPack("quality").manifest.wiring));
+ * // e.g. ["verifySteps:file-budget"]
+ * ```
+ */
+export function wiringItemNames(wiring: PackWiring): string[] {
+  return [
+    ...Object.keys(wiring.settings).map((e) => `settings:${e}`),
+    ...Object.keys(wiring.settingsTopLevel ?? {}).map(
       (k) => `settingsTopLevel:${k}`,
     ),
-    ...Object.keys(manifest.wiring.packageScripts).map(
-      (n) => `packageScripts:${n}`,
-    ),
-    ...manifest.wiring.verifySteps.map((step) => `verifySteps:${step.id}`),
+    ...Object.keys(wiring.packageScripts).map((n) => `packageScripts:${n}`),
+    ...wiring.verifySteps.map((step) => `verifySteps:${step.id}`),
   ];
-
-  return { filesWritten, budget: manifest.budget, wiringApplied };
 }
 
 /**

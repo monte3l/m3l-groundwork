@@ -97,6 +97,7 @@ import {
 } from "./write-scope.js";
 import { CliUsageError, USAGE } from "./usage.js";
 import { runAddPack } from "./add-pack.js";
+import { runRegisterPack } from "./register-pack.js";
 import { runCheckUpdate } from "./check-update.js";
 import { runUpdate } from "./update.js";
 import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
@@ -124,6 +125,8 @@ export interface CliOptions {
   addPacks: string[];
   /** `--reinstall`: stage a pack the project already has (only with `--add-pack`). */
   reinstall: boolean;
+  /** The `--register-pack` names, de-duplicated and sorted; empty when not given. */
+  registerPacks: string[];
   /** `--check-update`: report whether this CLI's templates differ from the project's release. */
   checkUpdate: boolean;
   /** `--update`: stage an update under `.groundwork/update/` for `/customize update`. */
@@ -138,10 +141,15 @@ export interface CliOptions {
   json: boolean;
 }
 
-// --name and --base-version take a single value; --pack and --add-pack are
-// repeatable. Every other recognized flag is a bare boolean.
+// --name and --base-version take a single value; --pack, --add-pack and
+// --register-pack are repeatable. Every other recognized flag is a bare
+// boolean.
 const VALUE_FLAGS = new Set(["--name", "--base-version"]);
-const REPEATABLE_VALUE_FLAGS = new Set(["--pack", "--add-pack"]);
+const REPEATABLE_VALUE_FLAGS = new Set([
+  "--pack",
+  "--add-pack",
+  "--register-pack",
+]);
 const HELP_FLAGS = new Set(["--help", "-h"]);
 const VERSION_FLAGS = new Set(["--version", "-v"]);
 const LIST_PACKS_FLAGS = new Set(["--list-packs"]);
@@ -230,7 +238,7 @@ function tokenizeArgv(argv: string[]): TokenizedArgv {
  */
 function packNamesOf(
   repeatableValues: ReadonlyMap<string, string[]>,
-  flag: "--pack" | "--add-pack",
+  flag: "--pack" | "--add-pack" | "--register-pack",
 ): string[] {
   const values = repeatableValues.get(flag) ?? [];
   const bad = values.find((name) => !PACK_NAME_PATTERN.test(name));
@@ -313,6 +321,40 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   }
 }
 
+/**
+ * Rejects `--register-pack` with any flag that installs, stages, lists,
+ * updates or prints JSON, as a usage error (exit 2) naming the conflicting
+ * flags literally: `--register-pack` only records packs already in the
+ * project, in the installed-packs ledger. Runs before every other combination
+ * check, so the message always names `--register-pack`.
+ */
+function assertRegisterPackUsage(tokenized: TokenizedArgv): void {
+  const { flags, values, repeatableValues } = tokenized;
+  if (!repeatableValues.has("--register-pack")) return;
+  const conflicting = [
+    repeatableValues.has("--pack") ? "--pack" : undefined,
+    repeatableValues.has("--add-pack") ? "--add-pack" : undefined,
+    values.has("--base-version") ? "--base-version" : undefined,
+    ...[
+      "--reinstall",
+      "--adopt",
+      "--fresh",
+      "--force",
+      "--skip-install",
+      "--check-update",
+      "--update",
+      "--fetch-base",
+      ...LIST_PACKS_FLAGS,
+      "--json",
+    ].map((flag) => (flags.has(flag) ? flag : undefined)),
+  ].filter((flag) => flag !== undefined);
+  if (conflicting.length > 0) {
+    throw new CliUsageError(
+      `--register-pack cannot be combined with ${conflicting.join(", ")} -- --register-pack only records packs already in the project, in .groundwork/installed-packs.json`,
+    );
+  }
+}
+
 /** Parses argv into structured options. Throws a `CliUsageError` (`missing <target-dir>`) on a missing target dir, unless --help/--version/--list-packs is present. */
 export function parseArgs(argv: string[]): CliOptions {
   const tokenized = tokenizeArgv(argv);
@@ -323,6 +365,7 @@ export function parseArgs(argv: string[]): CliOptions {
   const listPacks = [...LIST_PACKS_FLAGS].some((flag) => flags.has(flag));
   const checkUpdate = flags.has("--check-update");
   if (!help && !version) {
+    assertRegisterPackUsage(tokenized);
     assertCheckUpdateUsage(tokenized);
   }
 
@@ -348,6 +391,7 @@ export function parseArgs(argv: string[]): CliOptions {
       packs: [],
       addPacks: [],
       reinstall: false,
+      registerPacks: [],
       checkUpdate: false,
       update: false,
       baseVersion: undefined,
@@ -381,6 +425,7 @@ export function parseArgs(argv: string[]): CliOptions {
   }
   const packs = packNamesOf(repeatableValues, "--pack");
   const addPacks = packNamesOf(repeatableValues, "--add-pack");
+  const registerPacks = packNamesOf(repeatableValues, "--register-pack");
 
   return {
     targetDir,
@@ -399,6 +444,7 @@ export function parseArgs(argv: string[]): CliOptions {
     packs,
     addPacks,
     reinstall: flags.has("--reinstall"),
+    registerPacks,
     checkUpdate,
     update: flags.has("--update"),
     baseVersion: values.get("--base-version"),
@@ -1274,6 +1320,12 @@ export function main(
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
     });
+  }
+
+  if (options.registerPacks.length > 0) {
+    // Writes only the installed-packs ledger: never through mode detection.
+    runRegisterPack(options);
+    return undefined;
   }
 
   assertAddPackUsage(options);

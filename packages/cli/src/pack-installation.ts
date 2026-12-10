@@ -173,7 +173,20 @@ export function projectEntry(targetDir: string, rel: string): EntryKind {
   }
 }
 
-function describeEntry(rel: string, entry: EntryKind): string {
+/**
+ * One sentence naming `rel` and what {@link projectEntry} found there, e.g.
+ * `x is a symlink -- not followed` -- the wording every refusal of a project
+ * path that is not a plain file shares.
+ *
+ * @example
+ * ```ts
+ * import { describeEntry, projectEntry } from "./pack-installation.js";
+ *
+ * const entry = projectEntry("/path/to/project", ".gitleaks.toml");
+ * if (entry.kind !== "file") console.log(describeEntry(".gitleaks.toml", entry));
+ * ```
+ */
+export function describeEntry(rel: string, entry: EntryKind): string {
   switch (entry.kind) {
     case "file":
       return `${rel} found`;

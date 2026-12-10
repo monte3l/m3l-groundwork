@@ -102,8 +102,9 @@ left installed for it.
 ## Record the pack
 
 The final step, once the pack's files and wiring are in place: record it in
-`.groundwork/installed-packs.json`, the installed-packs ledger. Only
-`/customize` writes it; the CLI only reads it. Read the existing ledger first.
+`.groundwork/installed-packs.json`, the installed-packs ledger. It is written
+only by this step of `/customize` and, for fresh `--pack` and
+`--register-pack`, by the CLI. Read the existing ledger first.
 When it is absent, start from `{ "schemaVersion": 1, "packs": [] }`. If it is
 invalid JSON, has an unknown or higher `schemaVersion` than 1, or holds an
 entry whose `name` is `__proto__`, `constructor` or `prototype`, stop, show it
@@ -134,8 +135,9 @@ is re-serialised, so their formatting may change). The entry's shape:
 string. `via` is `"add-pack"` (followed from add-pack.md),
 `"adopt-round-1"` (followed from adopt Round 1) or `"update"` (followed from
 update.md); `"fresh"` names a pack the CLI installed at bootstrap with
-`--pack`; the CLI writes its ledger entry itself, so this skill never writes
-that value. `cliVersion` is `plan.cliVersion` for add-pack and update, or
+`--pack`, and `"register"` one the CLI's `--register-pack` recorded from files
+already in the project; the CLI writes those entries itself, so this skill
+never writes either value, but keeps such entries as it keeps any other. `cliVersion` is `plan.cliVersion` for add-pack and update, or
 `inventory.cliVersion` for adopt. `manifestSha256` is the SHA-256
 of the verified `pack.json.staged` bytes. `files` lists every file the pack
 installed by its project path, and each `sha256` is the SHA-256 of the
