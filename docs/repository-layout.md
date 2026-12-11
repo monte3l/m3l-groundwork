@@ -67,9 +67,12 @@ packages/plugin/        Phase B: the /customize skill
                          security-audit.yml (daily `pnpm audit`, signatures,
                          engines and deprecations; opens one issue on a
                          failure),
-                         soak.yml (manual only: runs bin/soak.sh against the
-                         published package on Linux x64/arm64 and macOS -- see
+                         soak.yml (bin/soak.sh on Linux x64/arm64 and macOS:
+                         called by release.yml on the packed tarball, or by
+                         hand on the published package -- see
                          .claude/rules/ci.md),
+                         replay.yml (the real-world replay on the release PR,
+                         in the merge queue and nightly),
                          dependabot.yml,
                          environments.json (the cleanup policy),
                          ISSUE_TEMPLATE/, pull_request_template.md

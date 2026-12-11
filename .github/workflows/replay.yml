@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+# SPDX-License-Identifier: MIT
+
+name: Replay
+
+# What this does: packs the checkout and runs the real-world replay
+# (`bin/replay.mjs`, CONTRIBUTING.md "Real-world replay") on it, against the
+# release on npm today. Any critical, blocking or high finding fails it.
+#
+# When it runs:
+#   - on the release pull request (release-please's branch), the last change
+#     before a version is cut;
+#   - in the merge queue, on every queued pull request, so nothing reaches
+#     `main` that fails the replay;
+#   - nightly on `main`, because the replay also reads the network (the
+#     snapshot repositories and npm), which a pull request does not change.
+# Any other pull request reports success without replaying, so the `Replay`
+# job can become a required check without slowing ordinary pull requests.
+#
+# It clones public repositories and downloads from npm, and reads nothing
+# secret. The replay runs repository code, so every job holds `contents: read`
+# at most.
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  schedule:
+    - cron: "23 3 * * *"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Decides whether this run replays. Event data goes in through `env:`,
+  # never into the script text. A failure here fails `Replay` below.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      replay: ${{ steps.decide.outputs.replay }}
+    steps:
+      - id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          # release-please's branch for this repository's one component.
+          RELEASE_BRANCH: release-please--branches--main--components--@monte3l/groundwork
+        run: |
+          if [ "$EVENT_NAME" = pull_request ] && [ "$HEAD_REF" != "$RELEASE_BRANCH" ]; then
+            echo "not the release pull request: no replay"
+            echo "replay=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "replay=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  replay:
+    name: Replay the packed checkout
+    needs: [scope]
+    if: needs.scope.outputs.replay == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Same setup as release.yml's `pack`, which this job stands in for:
+      # no package-manager cache.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Pack the CLI
+        run: |
+          pnpm build
+          mkdir "$RUNNER_TEMP/candidate"
+          pnpm --filter @monte3l/groundwork pack --pack-destination "$RUNNER_TEMP/candidate"
+      - name: Replay
+        run: |
+          shopt -s nullglob
+          tarballs=("$RUNNER_TEMP"/candidate/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "expected one tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          node bin/replay.mjs --candidate "${tarballs[0]}" --baseline latest \
+            --work "$RUNNER_TEMP/replay"
+      - name: Add the report to the summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/replay/report.md" ]; then
+            cat "$RUNNER_TEMP/replay/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-report
+          path: |
+            ${{ runner.temp }}/replay/report.md
+            ${{ runner.temp }}/replay/report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The one status to require. `always()` so it reports even when a job it
+  # needs failed or was skipped, and it fails closed: `scope` must succeed,
+  # and `replay` must succeed when `scope` asked for it and be skipped only
+  # when `scope` did not.
+  gate:
+    name: Replay
+    needs: [scope, replay]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the replay result
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          WANTED: ${{ needs.scope.outputs.replay }}
+          REPLAY: ${{ needs.replay.result }}
+        run: |
+          echo "scope: $SCOPE (replay wanted: ${WANTED:-unknown}), replay: $REPLAY"
+          if [ "$SCOPE" != success ]; then
+            echo "the scope job did not succeed" >&2
+            exit 1
+          fi
+          case "$WANTED/$REPLAY" in
+            true/success | false/skipped) ;;
+            *)
+              echo "the replay did not pass" >&2
+              exit 1
+              ;;
+          esac

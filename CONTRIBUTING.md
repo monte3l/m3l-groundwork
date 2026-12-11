@@ -131,18 +131,35 @@ because an older CLI refuses it by design. When you move a pin, check the
 snapshot's `origin` again: it is the ground truth the replay holds every
 command to.
 
+`bin/replay-known.json` lists findings already filed and accepted for a
+while: each entry names the `property`, `repo` and `command` (and optionally
+text the message must contain), a `tracker` key and an `until` date. A
+matching finding is reported as `known` and does not fail the run. After its
+`until` day the entry matches nothing, so the finding fails again; an entry
+that matched nothing is named in the report. Remove the entry with the fix.
+An invalid file is a setup failure (exit 2), and `--known none` ignores it.
+
+CI runs the replay in two places. `replay.yml` packs the checkout and replays
+it against the release on npm on the release pull request, on every pull
+request in the merge queue, and nightly on `main`; its `Replay` job is the one
+status to require, and every other pull request reports success without
+replaying. `release.yml`'s `replay` and `soak` jobs run on the exact tarball
+`pack` built, and `publish` waits for both. The replay reads GitHub and npm,
+so an outage there fails the run: re-run it rather than add a known entry.
+
 ### Where they run and what triggers them
 
-| Environment                                                                    | What runs                                                                                                                              | Trigger                                                                      |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Your machine (Linux or macOS), Node from `.node-version` (26)                  | Any command above. `lefthook`'s `pre-push` runs the `format`, `lint`, `typecheck`, `build` and `test` groups, not the end-to-end tests | Manual; `pre-push` on `git push`                                             |
-| GitHub-hosted `ubuntu-latest`, Node from `.node-version`                       | All five `pnpm verify` groups, one job each, the end-to-end tests, and the `dco` check                                                 | Every push to `main` and every pull request against it                       |
-| GitHub-hosted `macos-latest`, Node from `.node-version`                        | The end-to-end tests, with the same command as the Linux job                                                                           | The same                                                                     |
-| GitHub-hosted `ubuntu-latest`, Node's newest stable release (`>=26`)           | A full `pnpm verify` and the end-to-end tests, to catch a break before that line becomes the next LTS                                  | The same                                                                     |
-| GitHub-hosted `ubuntu-latest`, Node's previous LTS line (`lts/-1`)             | A full `pnpm verify` and the end-to-end tests, to prove the published `engines` floor (`>=22.13`) still works                          | The same                                                                     |
-| GitHub-hosted `ubuntu-latest`, the LTS line before that (`lts/-2`, Node 22)    | The same, until Node 22 reaches end of life on 2027-04-30                                                                              | The same                                                                     |
-| The published package on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest` | `bin/soak.sh` against the registry artifact, not the checkout. This is the only run on Linux arm64                                     | Manual: the `soak.yml` workflow, started with a dist-tag or an exact version |
-| Windows                                                                        | Nothing. Fresh mode refuses to run there (Linux and macOS only), and no test run covers Windows                                        | None                                                                         |
+| Environment                                                                  | What runs                                                                                                                              | Trigger                                                                                                   |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Your machine (Linux or macOS), Node from `.node-version` (26)                | Any command above. `lefthook`'s `pre-push` runs the `format`, `lint`, `typecheck`, `build` and `test` groups, not the end-to-end tests | Manual; `pre-push` on `git push`                                                                          |
+| GitHub-hosted `ubuntu-latest`, Node from `.node-version`                     | All five `pnpm verify` groups, one job each, the end-to-end tests, and the `dco` check                                                 | Every push to `main` and every pull request against it                                                    |
+| GitHub-hosted `macos-latest`, Node from `.node-version`                      | The end-to-end tests, with the same command as the Linux job                                                                           | The same                                                                                                  |
+| GitHub-hosted `ubuntu-latest`, Node's newest stable release (`>=26`)         | A full `pnpm verify` and the end-to-end tests, to catch a break before that line becomes the next LTS                                  | The same                                                                                                  |
+| GitHub-hosted `ubuntu-latest`, Node's previous LTS line (`lts/-1`)           | A full `pnpm verify` and the end-to-end tests, to prove the published `engines` floor (`>=22.13`) still works                          | The same                                                                                                  |
+| GitHub-hosted `ubuntu-latest`, the LTS line before that (`lts/-2`, Node 22)  | The same, until Node 22 reaches end of life on 2027-04-30                                                                              | The same                                                                                                  |
+| The release tarball on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest` | `bin/soak.sh` against the packed tarball or the registry artifact, not the checkout. This is the only run on Linux arm64               | Every release, before publish (`release.yml` calls `soak.yml`); manual for a dist-tag or an exact version |
+| GitHub-hosted `ubuntu-latest`, Node from `.node-version`                     | The real-world replay (`replay.yml`) of the packed checkout against the release on npm                                                 | The release pull request, every pull request in the merge queue, and nightly on `main`                    |
+| Windows                                                                      | Nothing. Fresh mode refuses to run there (Linux and macOS only), and no test run covers Windows                                        | None                                                                                                      |
 
 A documentation-only pull request (every changed path under `docs/` or a
 root-level `*.md`) skips the work of the two end-to-end jobs and the
@@ -330,8 +347,9 @@ PR -- is in [`.claude/rules/releases.md`](.claude/rules/releases.md);
 
 `pnpm verify` and `pnpm test:e2e` prove the CLI against fixtures. They do not
 prove it against the real projects that run it, and the bugs that reached a
-release so far were found there. Until an automated real-world replay runs in
-the release pipeline, the release also goes through the manual steps below.
+release so far were found there. The release pipeline now replays and soaks
+the packed tarball before `publish` (see "Real-world replay"). The manual
+canary below stays as the reviewer's own check before approving `release`.
 
 ### Severity rubric
 

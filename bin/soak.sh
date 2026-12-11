@@ -2,17 +2,19 @@
 # SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
 # SPDX-License-Identifier: MIT
 
-# Soak matrix for a published @monte3l/groundwork version (dist-tag or exact).
+# Soak matrix for a published @monte3l/groundwork version (dist-tag or exact),
+# or for a packed tarball before it is published (-t, an absolute path).
 # Runs entirely outside the repo checkout; writes nothing but temp dirs.
-#   soak.sh [-v VERSION] [-w WORKDIR] [-s SECTION]   SECTION: negative|fresh|adopt|all
+#   soak.sh [-v VERSION | -t TARBALL] [-w WORKDIR] [-s SECTION]   SECTION: negative|fresh|adopt|all
 # Exits 1 if any row is FAIL or SKIP, so a CI job cannot go green on a partial soak.
 set -u
 
 VERSION="latest"
+TARBALL=""
 WORK=""
 SECTION="all"
-while getopts "v:w:s:" o; do
-  case $o in v) VERSION=$OPTARG ;; w) WORK=$OPTARG ;; s) SECTION=$OPTARG ;; *) exit 2 ;; esac
+while getopts "v:t:w:s:" o; do
+  case $o in v) VERSION=$OPTARG ;; t) TARBALL=$OPTARG ;; w) WORK=$OPTARG ;; s) SECTION=$OPTARG ;; *) exit 2 ;; esac
 done
 case "$VERSION" in
   ""|*[!0-9A-Za-z.+-]*) echo "soak: invalid version '$VERSION'" >&2; exit 2 ;;
@@ -21,18 +23,34 @@ case "$SECTION" in
   all|negative|fresh|adopt) ;;
   *) echo "soak: invalid section '$SECTION'" >&2; exit 2 ;;
 esac
-RESOLVED_OUT=$(npm view "@monte3l/groundwork@$VERSION" version 2>&1); rc=$?
-if [ "$rc" != 0 ] || [ -z "$RESOLVED_OUT" ]; then
-  echo "soak: could not resolve @monte3l/groundwork@$VERSION on the registry:" >&2
-  printf '%s\n' "$RESOLVED_OUT" | tail -3 >&2
-  exit 2
+if [ -n "$TARBALL" ]; then
+  if [ "$VERSION" != latest ]; then echo "soak: pass -v or -t, not both" >&2; exit 2; fi
+  case "$TARBALL" in
+    /*.tgz) ;;
+    *) echo "soak: -t needs the absolute path of a .tgz, got '$TARBALL'" >&2; exit 2 ;;
+  esac
+  if [ ! -f "$TARBALL" ]; then echo "soak: no tarball at $TARBALL" >&2; exit 2; fi
+  RESOLVED=$(tar -xzOf "$TARBALL" package/package.json 2>/dev/null \
+    | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{const j=JSON.parse(s);if(j.name!=="@monte3l/groundwork")process.exit(1);console.log(j.version)})')
+  if [ -z "$RESOLVED" ]; then
+    echo "soak: $TARBALL is not a @monte3l/groundwork tarball" >&2
+    exit 2
+  fi
+  PKG=$TARBALL
+else
+  RESOLVED_OUT=$(npm view "@monte3l/groundwork@$VERSION" version 2>&1); rc=$?
+  if [ "$rc" != 0 ] || [ -z "$RESOLVED_OUT" ]; then
+    echo "soak: could not resolve @monte3l/groundwork@$VERSION on the registry:" >&2
+    printf '%s\n' "$RESOLVED_OUT" | tail -3 >&2
+    exit 2
+  fi
+  if [ "$(printf '%s\n' "$RESOLVED_OUT" | wc -l | tr -d ' ')" != 1 ]; then
+    echo "soak: '$VERSION' matches several versions; pass an exact version or a dist-tag" >&2
+    exit 2
+  fi
+  RESOLVED=$RESOLVED_OUT
+  PKG="@monte3l/groundwork@$RESOLVED"
 fi
-if [ "$(printf '%s\n' "$RESOLVED_OUT" | wc -l | tr -d ' ')" != 1 ]; then
-  echo "soak: '$VERSION' matches several versions; pass an exact version or a dist-tag" >&2
-  exit 2
-fi
-RESOLVED=$RESOLVED_OUT
-PKG="@monte3l/groundwork@$RESOLVED"
 [ -n "$WORK" ] || WORK=$(mktemp -d "${TMPDIR:-/tmp}/soak.XXXXXX")
 mkdir -p "$WORK/logs"
 PLATFORM="$(uname -sm)"
@@ -49,7 +67,8 @@ row() { # name status detail; replaces an earlier row of the same name
   printf '%-34s %-5s %s\n' "$1" "$2" "$3"
 }
 
-cli() { npx -y "$PKG" "$@"; }
+# --package names the bin, so a tarball path and a registry spec run alike.
+cli() { npx -y --package "$PKG" m3l-groundwork "$@"; }
 
 echo "== $PKG on $PLATFORM; work dir $WORK"
 got=$(cli --version 2>&1 | tail -1)

@@ -176,17 +176,30 @@ paths:
   homepage and topics). It never deploys. The check ships in the vendored docs kit and is tested in m3l-design.
   A 403 from either run means Bot Fight Mode or another Cloudflare
   bot-protection setting was turned back on (`docs/cloudflare-docs.md`).
-- `soak.yml` is manual only (`workflow_dispatch`, input `version`, a dist-tag
-  or exact version, default `latest` here and in `bin/soak.sh`) and not a required check. It runs `bin/soak.sh` against
-  the **published** `@monte3l/groundwork` from the registry, never the
-  checkout, on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest`: the
-  only place the registry artifact, and Linux arm64, are exercised
+- `soak.yml` is not a required check and has two ways in. `release.yml`'s
+  `soak` job calls it (`workflow_call`, input `tarball-artifact`) to soak the
+  exact tarball `pack` built, through `bin/soak.sh -t`, before `publish`. By
+  hand (`workflow_dispatch`, input `version`, a dist-tag or exact version,
+  default `latest` here and in `bin/soak.sh`) it soaks the **published**
+  `@monte3l/groundwork` from the registry. Never the checkout, on
+  `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest`: the
+  only place the release artifact, and Linux arm64, are exercised
   (`ci.yml`'s `e2e-macos` already covers macOS arm64, from the checkout). An `os` matrix
   is fine here, unlike the verify lanes, because the file runs no verify
   group and so never reaches `gate-lane-parity`; keep it that way (no
   `verify.mjs`, `--group` or `--step` anywhere in it, comments included).
   Each matrix leg uploads `results.tsv` and `logs/` from `$RUNNER_TEMP/soak` as
   the artifact `soak-<os>`, kept 14 days (`if-no-files-found: warn`).
+- `replay.yml` runs the real-world replay (`bin/replay.mjs`) on the packed
+  checkout against the release on npm: on the release pull request
+  (release-please's branch), on every `merge_group` and nightly. Any other
+  pull request skips the work in `scope`, never with a `paths:` filter. Its
+  `gate` job (check name `Replay`) is the one status to require. It runs
+  with `always()`, and it fails unless `scope` succeeded and `replay` succeeded when
+  wanted (or was skipped when not). It is not a required check yet; making it
+  one is a ruleset change. Accepted findings live in `bin/replay-known.json`,
+  each with a tracker key and an `until` date. Same setup as `release.yml`'s
+  `pack` (`pnpm/action-setup`, no cache), and no `verify.mjs` text in it.
 - **Retired workflows** (`claude-pr-review.yml`, `claude.yml`): why they are
   gone and how to restore them is in `.claude/rules/ci-retired-workflows.md`.
   Read it before re-adding either file; it auto-loads only with the
