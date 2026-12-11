@@ -36,6 +36,7 @@ import type {
   ClassifyProjectInput,
   UpdateFileEntry,
 } from "../src/update-classify.js";
+import type { ReportNote } from "../src/report-notes.js";
 import { CliUsageError } from "../src/usage.js";
 import { runUpdate } from "../src/update.js";
 import { snapshotTree } from "./add-pack-fixtures.js";
@@ -323,14 +324,23 @@ describe("lock-next.json follows each entry's default, not its action", () => {
   });
 });
 
-describe("lock-next.json never records a file the project does not have and the lock never listed", () => {
+describe("lock-next.json never records an absent file as installed", () => {
   const NEVER_TAKEN = [".prettierrc.json", "tsconfig.build.json"] as const;
   const LISTED_ABSENT = "tsconfig.base.json";
 
   /** An adopted project that never took `NEVER_TAKEN`, and lost `LISTED_ABSENT`. */
-  function adoptedWithAbsentFiles() {
+  function adoptedWithAbsentFiles(listedStatus?: LockFile["status"]) {
     const { theirs } = olderProject(project, pristine);
     rewriteLock("adopt");
+    if (listedStatus !== undefined) {
+      changeLockFiles(project, (files) =>
+        files.map((file) =>
+          file.path === LISTED_ABSENT
+            ? { ...file, status: listedStatus }
+            : file,
+        ),
+      );
+    }
     const oldBy = new Map(
       readLockOrThrow(project).files.map((file) => [file.path, file]),
     );
@@ -356,12 +366,125 @@ describe("lock-next.json never records a file the project does not have and the 
     },
   );
 
-  it("keeps the previous record of an absent file the lock already lists", () => {
+  it("records an absent file the lock lists as installed as declined, keeping path, source and base", () => {
     const { oldBy } = adoptedWithAbsentFiles();
-    expect(oldBy.get(LISTED_ABSENT)).toBeDefined();
-    expect(lockEntry(lockNext().files, LISTED_ABSENT)).toEqual(
-      oldBy.get(LISTED_ABSENT),
+    const previous = oldBy.get(LISTED_ABSENT);
+    expect(previous?.status).toBe("installed");
+    expect(lockEntry(lockNext().files, LISTED_ABSENT)).toEqual({
+      ...previous,
+      status: "declined",
+    });
+  });
+
+  it.each(["declined", "kept", "removed"] as const)(
+    "keeps the previous %s record of an absent file exactly",
+    (status) => {
+      const { oldBy } = adoptedWithAbsentFiles(status);
+      expect(oldBy.get(LISTED_ABSENT)?.status).toBe(status);
+      expect(lockEntry(lockNext().files, LISTED_ABSENT)).toEqual(
+        oldBy.get(LISTED_ABSENT),
+      );
+    },
+  );
+
+  /**
+   * `LISTED_GONE` is lock-listed as installed, absent from the project, and
+   * removed from the theirs tree the update reads (upstream dropped it), so
+   * classify finds ours and theirs both absent. `LISTED_UNREADABLE` is
+   * lock-listed as installed and present as a directory, which `readGuarded`
+   * reports as unreadable. The notes are captured from the real classify.
+   */
+  const LISTED_GONE = "tsconfig.json";
+  const LISTED_UNREADABLE = "commitlint.config.js";
+
+  function runWithGoneAndUnreadable() {
+    olderProject(project, pristine);
+    rewriteLock("adopt");
+    const previous = readLockOrThrow(project).files;
+    rmSync(join(project, LISTED_GONE));
+    rmSync(join(project, LISTED_UNREADABLE));
+    mkdirSync(join(project, LISTED_UNREADABLE));
+    const notes: ReportNote[] = [];
+    runUpdate(
+      { targetDir: project },
+      {
+        ...updateDeps(),
+        classify: (input: ClassifyProjectInput) => {
+          rmSync(join(input.theirsDir, LISTED_GONE), { force: true });
+          const result = classifyProject(input);
+          notes.push(...result.notes);
+          return result;
+        },
+      },
     );
+    return { previous, notes };
+  }
+
+  it("drops the installed record of a file absent both locally and upstream", () => {
+    const { previous } = runWithGoneAndUnreadable();
+    expect(lockEntry(previous, LISTED_GONE)?.status).toBe("installed");
+    expect(planEntry(readPlan(project), LISTED_GONE)).toMatchObject({
+      action: "current",
+      oursSha256: null,
+    });
+    expect(lockEntry(lockNext().files, LISTED_GONE)).toBeUndefined();
+  });
+
+  it("keeps the installed record of a lock-listed file that exists but is unreadable", () => {
+    const { previous, notes } = runWithGoneAndUnreadable();
+    expect(lockEntry(previous, LISTED_UNREADABLE)?.status).toBe("installed");
+    expect(notes).toContainEqual(
+      expect.objectContaining({
+        kind: "unreadable-file",
+        subject: LISTED_UNREADABLE,
+      }),
+    );
+    expect(planEntry(readPlan(project), LISTED_UNREADABLE).action).toBe(
+      "review",
+    );
+    expect(lockEntry(lockNext().files, LISTED_UNREADABLE)).toEqual(
+      lockEntry(previous, LISTED_UNREADABLE),
+    );
+  });
+
+  it("leaves no installed record for an absent file, except an unreadable one, whose old record stays", () => {
+    const { previous, notes } = runWithGoneAndUnreadable();
+    const unreadable = notes.flatMap((note) =>
+      typeof note !== "string" && note.kind === "unreadable-file"
+        ? [note.subject]
+        : [],
+    );
+    expect(unreadable).toContain(LISTED_UNREADABLE);
+    const absent = readPlan(project)
+      .files.filter(
+        (entry) => "oursSha256" in entry && entry.oursSha256 === null,
+      )
+      .map((entry) => entry.path)
+      .filter((path) => !unreadable.includes(path));
+    expect(absent).toContain(LISTED_GONE);
+    for (const record of lockNext().files) {
+      if (absent.includes(record.path)) {
+        expect(record.status).not.toBe("installed");
+      }
+    }
+    expect(lockEntry(lockNext().files, LISTED_UNREADABLE)).toEqual(
+      lockEntry(previous, LISTED_UNREADABLE),
+    );
+  });
+
+  it("leaves no installed record in lock-next.json for a file the plan finds absent", () => {
+    adoptedWithAbsentFiles();
+    const absent = readPlan(project)
+      .files.filter(
+        (entry) => "oursSha256" in entry && entry.oursSha256 === null,
+      )
+      .map((entry) => entry.path);
+    expect(absent).toContain(LISTED_ABSENT);
+    for (const record of lockNext().files) {
+      if (absent.includes(record.path)) {
+        expect(record.status).not.toBe("installed");
+      }
+    }
   });
 
   it("still records the old base of a present adopted merge and the new base of a take", () => {
