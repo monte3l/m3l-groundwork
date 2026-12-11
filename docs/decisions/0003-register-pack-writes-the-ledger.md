@@ -28,8 +28,8 @@ turns every tailored file into a review. Tracker: M3L-238.
 The CLI flag. ADR 0001 said to revisit its stage-only rule for an install that
 needs no judgement, and registering is such a case: it installs nothing and
 writes no project file, only `.groundwork/installed-packs.json`, as fresh mode
-already does for `--pack`. Recording the current hashes, with the running
-CLI's version, means a tailored file shows as a local change in a later
+already does for `--pack`. Recording the current hashes, with the release
+they came from (see the amendment below), means a tailored file shows as a local change in a later
 update instead of being replaced. A file of the pack that the project does not
 have is recorded as `dropped`, the ledger's existing word for a file left out
 on purpose, so `--list-packs` reports the pack installed rather than damaged
@@ -40,7 +40,15 @@ and no new status is needed.
 The ledger now has two CLI writers, fresh mode and `--register-pack`, beside
 `/customize`. Registration does not judge the pack's wiring: every wiring item
 is recorded as skipped with that reason. A pack registered from files of an
-older release is compared against the running release's templates, so its
-untouched files read as local changes too; an update then keeps them rather
-than replacing them. Revisit if that proves noisy: the CLI could instead
-record the newest release whose pack files match.
+older release was at first compared against the running release's
+templates, so its untouched files read as local changes and an update kept
+them rather than replacing them.
+
+**Amended (M3L-270).** That proved wrong in practice, so the entry's
+`cliVersion` is now the release whose recorded pack hashes match the most of
+the project's copies: the running version when it matches as many, when
+nothing matches, or when the template history cannot be used (each said in the
+command's output), else the oldest release with the top score, as `--update`'s
+base inference picks. An update then compares the pack from that release, so
+untouched older copies are replaced and tailored ones still read as local
+changes.
