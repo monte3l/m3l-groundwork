@@ -75,6 +75,11 @@ as the commit scope (`fix(worktrees): ...`) so the changelog can be read per
 pack. It is a naming convention only: no `version` field in `pack.json`, and no
 per-pack `CHANGELOG.md`.
 
+**Release QA.** The severity rubric (only Critical, Blocking and High block a
+release), the canary on the packed tarball that runs before anyone approves
+the `release` environment, and the escape review for a bug found after
+release are in `CONTRIBUTING.md`'s "Release QA".
+
 **Things that look wrong but are deliberate.**
 
 - **Staged, not direct.** `@monte3l/groundwork`'s trusted publisher only allows

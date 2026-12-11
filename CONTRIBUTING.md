@@ -282,6 +282,80 @@ the one-time setup it depends on, and the GitHub App used for the version
 PR -- is in [`.claude/rules/releases.md`](.claude/rules/releases.md);
 [`CLAUDE.md`](CLAUDE.md#releases) summarises it.
 
+## Release QA
+
+`pnpm verify` and `pnpm test:e2e` prove the CLI against fixtures. They do not
+prove it against the real projects that run it, and the bugs that reached a
+release so far were found there. Until an automated real-world replay runs in
+the release pipeline, the release also goes through the manual steps below.
+
+### Severity rubric
+
+Every bug in the CLI, the templates or the `/customize` plugin gets one of
+these severities. Only the first three block a release: a release with an
+open Critical, Blocking or High bug does not ship, and one found after
+release gets a fix release.
+
+| Severity     | What it means                                                                                                     | Blocks a release |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
+| **Critical** | A command writes outside its contract, a broken tarball is published, or a security fix is never offered to users | Yes              |
+| **Blocking** | A command refuses or crashes on a valid project                                                                   | Yes              |
+| **High**     | False data is recorded in the lock file or the pack ledger, or an upstream change is silently missed              | Yes              |
+| **Other**    | Anything else: wrong or unclear output, a missing feature, a cosmetic defect                                      | No               |
+
+A command's contract is what this document, `--help` and the rules under
+`.claude/rules/` say it writes. For adopt mode and the update commands that
+is `.groundwork/` and the guarded `.claude/skills/customize/` copy only;
+`--check-update` and `--list-packs` write nothing.
+
+### Canary before approving `release`
+
+The `publish` job waits for a reviewer at the `release` environment. Before
+approving it, run the canary on the exact tarball the `pack` job built:
+
+1. Download the tarball the run will publish:
+   `gh run download <run-id> --repo monte3l/m3l-groundwork --name release-assets --dir <scratch>`.
+   It holds `monte3l-groundwork-<version>.tgz` and its SBOM.
+2. Clone the canary project, `monte3l/.github`, into a scratch folder. It is
+   an adopted project with packs recorded, so it exercises the update and
+   ledger paths.
+3. Run the candidate against the clone with
+   `npx --yes --package <scratch>/monte3l-groundwork-<version>.tgz m3l-groundwork <clone> <flags>`
+   for each of these:
+   - `--check-update --fetch-base --json` (exit 0 or 3 is a pass)
+   - `--update --fetch-base`
+   - `--list-packs <clone> --json`
+   - `--register-pack <name>` for one pack `--list-packs` reports as present
+4. Run the same commands with the version on npm today and compare the
+   outputs. Every difference must be explained by a change in this release.
+5. Check the clone with `git status --porcelain`: nothing changed outside the
+   contract above.
+
+Approve the environment only when every command exits as expected, the
+differences are explained and nothing was written outside the contract. Any
+Critical, Blocking or High finding means rejecting the deployment, fixing it
+and releasing again.
+
+> [!CAUTION]
+> Approving `release` stages the tarball on npm and publishes the GitHub
+> Release. npm never lets a version number be reused, so a bad tarball can
+> only be fixed by a new version.
+
+### Escape review
+
+A bug found after its release went out gets an escape review, whatever its
+severity, recorded on its tracker item:
+
+| Question            | What to record                                                                    |
+| ------------------- | --------------------------------------------------------------------------------- |
+| Severity            | The rubric level, and whether it should have blocked the release                  |
+| Introduced in       | The release, and the change, that introduced it                                   |
+| Why it escaped      | Which gate (unit, property, e2e, canary) should have caught it and why it did not |
+| What now catches it | The test, property or canary step added, linked from the fix                      |
+
+The fix pull request lands the new check with the fix, so the same class of
+bug fails a gate next time.
+
 ## Project docs
 
 - [`GOVERNANCE.md`](GOVERNANCE.md) -- how decisions are made and who holds
