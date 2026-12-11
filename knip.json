@@ -54,7 +54,12 @@
         // packages/cli/tests/build-template-history.test.ts:
         // stableVersionsFromTags is asserted on directly by the tests, and is
         // otherwise consumed only inside template-history.mjs itself.
-        "bin/lib/template-history.mjs"
+        "bin/lib/template-history.mjs",
+        // Same reason, same dynamic-import pattern, from
+        // packages/cli/tests/replay.test.ts: isAllowedWrite, historyHashes,
+        // normalize and planLines are asserted on directly by the tests, and
+        // are otherwise consumed only inside replay.mjs itself.
+        "bin/lib/replay.mjs"
       ],
       "project": ["bin/**/*.mjs", ".claude/hooks/**/*.mjs"]
     },

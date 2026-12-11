@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "about": "Pinned snapshots for bin/replay.mjs. origin is the ground truth for each snapshot, as --list-packs --json names it: adopted and bootstrapped projects must be accepted by --check-update and --update, interrupted-adopt and unknown ones are refused by contract. Move a pin only on purpose, and re-check its origin when you do.",
+  "repos": [
+    {
+      "name": ".github",
+      "url": "https://github.com/monte3l/.github",
+      "sha": "21856a937bae4bdc0c0185fc9987aed118553f1f",
+      "origin": "adopted",
+      "note": "clone of an adopted project: lock and reports tracked, no inventory; statusline and github packs present but not in a ledger"
+    },
+    {
+      "name": "m3l-design",
+      "url": "https://github.com/monte3l/m3l-design",
+      "sha": "3ebfee21badaff22f101c0f9a440f4c329a35200",
+      "origin": "adopted",
+      "note": "adopted clone with a pack ledger"
+    },
+    {
+      "name": "m3l-dev",
+      "url": "https://github.com/monte3l/m3l-dev",
+      "sha": "4e93d756d27c56e3e767f9783206c7e0c662d2b4",
+      "origin": "adopted",
+      "note": "adopted clone with a pack ledger; devcontainer pack present but not in it"
+    },
+    {
+      "name": "m3l-themes",
+      "url": "https://github.com/monte3l/m3l-themes",
+      "sha": "dcf08d5cb44255987913b77685ddffe3e7927401",
+      "origin": "adopted",
+      "note": "adopted clone with a pack ledger"
+    },
+    {
+      "name": "m3l-mentor",
+      "url": "https://github.com/monte3l/m3l-mentor",
+      "sha": "2fcd1dfa081f2ce9e63bda117422bea7fb6d79ee",
+      "origin": "bootstrapped",
+      "note": "fresh-mode project (lock origin fresh) that has since dropped bin/verify.mjs"
+    },
+    {
+      "name": "m3l-output-governor",
+      "url": "https://github.com/monte3l/m3l-output-governor",
+      "sha": "08749d421d9651e1504e48dd04805f6a632a16b9",
+      "origin": "interrupted-adopt",
+      "note": "adoption reports tracked, no lock: nothing to update from"
+    },
+    {
+      "name": "m3l-plugins",
+      "url": "https://github.com/monte3l/m3l-plugins",
+      "sha": "a3f65e28e33e6edb2f2a827efb60febfbe8152c5",
+      "origin": "adopted",
+      "note": "adopted clone with a pack ledger; github pack present but not in it"
+    },
+    {
+      "name": "m3l-prompt-optimizer",
+      "url": "https://github.com/monte3l/m3l-prompt-optimizer",
+      "sha": "7ec369bc2cd27662c7c36fb9be8dcc47e3b835ee",
+      "origin": "interrupted-adopt",
+      "note": "adoption reports tracked, no lock: nothing to update from"
+    },
+    {
+      "name": "m3l-groundwork",
+      "url": "https://github.com/monte3l/m3l-groundwork",
+      "sha": "4ff36bd8df9da58cb69e3665a357ba1a1841e13c",
+      "origin": "adopted",
+      "note": "this repository, adopted by itself, every pack in its ledger"
+    }
+  ]
+}

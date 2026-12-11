@@ -87,6 +87,37 @@ End-to-end tests are slow, run one file at a time, and touch the network (real
 touches `packages/cli/src/`, `templates/core/` or
 `packages/plugin/skills/customize/`.
 
+### Real-world replay
+
+`pnpm replay -- --candidate <x.y.z | latest | path/to.tgz>` runs a CLI
+tarball against pinned snapshots of real projects (`bin/replay-snapshots.json`,
+one commit each) through `--list-packs`, `--check-update`, `--register-pack`
+and `--update --fetch-base`. It checks what each command did against these
+properties and diffs the per-file plan against the published release
+(`--baseline`, default `latest`; `none` skips it):
+
+| Property | Checks                                                                        | Severity |
+| -------- | ----------------------------------------------------------------------------- | -------- |
+| G1       | A command writes only inside its contract                                     | Critical |
+| G2       | No refusal or crash on a valid project, and every command classifies it alike | Blocking |
+| G4       | Lock and ledger records the run wrote match the disk                          | High     |
+| G5       | No release's unchanged copy is kept while upstream changed it                 | High     |
+| G7       | A second run reports the same result                                          | Other    |
+| G8       | The plan differs from the baseline's (each difference needs a reason)         | Info     |
+
+It exits 1 on any critical, blocking or high finding and writes
+`report.md` and `report.json` to its work directory (`--work`, default
+`<tmp>/m3l-replay`). It clones from GitHub and downloads from npm, so it is
+not part of `pnpm verify`. To replay the checkout, run `pnpm build` and
+`pnpm --filter @monte3l/groundwork pack --pack-destination <dir>` first,
+and give the tarball's absolute path (pnpm runs the script from the
+repository root). A setup failure, or a run where no snapshot was replayed,
+exits 2.
+A snapshot whose lock records a newer base than the candidate is skipped,
+because an older CLI refuses it by design. When you move a pin, check the
+snapshot's `origin` again: it is the ground truth the replay holds every
+command to.
+
 ### Where they run and what triggers them
 
 | Environment                                                                    | What runs                                                                                                                              | Trigger                                                                      |
