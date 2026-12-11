@@ -19,6 +19,7 @@
  *     [--repos <name,name>]                                default: every snapshot
  *     [--work <dir>]                                       default: <tmp>/m3l-replay
  *     [--snapshots <file>]                                 default: bin/replay-snapshots.json
+ *     [--known <file | none>]                              default: bin/replay-known.json
  *     [--json]                                             print report.json instead of Markdown
  *
  * To replay the current checkout, pack it first:
@@ -30,6 +31,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -37,14 +39,23 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
   UPDATABLE_ORIGINS,
+  applyKnown,
   checkClassification,
   checkIdempotence,
   checkLedgerTruth,
@@ -53,11 +64,21 @@ import {
   checkSilentKeeps,
   checkWriteScope,
   diffAgainstBaseline,
+  diffTrees,
   finding,
   isNewerVersion,
   renderReport,
   summarize,
 } from "./lib/replay.mjs";
+import {
+  POLICIES,
+  checkAppliedRecords,
+  checkRecheck,
+  nextLedger,
+  nextLock,
+  planApply,
+  recordRule,
+} from "./lib/replay-apply.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = "@monte3l/groundwork";
@@ -75,6 +96,7 @@ function parseArgs(argv) {
     baseline: "latest",
     work: join(tmpdir(), "m3l-replay"),
     snapshots: join(ROOT, "bin", "replay-snapshots.json"),
+    known: join(ROOT, "bin", "replay-known.json"),
     json: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -92,7 +114,11 @@ function parseArgs(argv) {
     else if (arg === "--repos") opts.repos = value().split(",");
     else if (arg === "--work") opts.work = resolve(value());
     else if (arg === "--snapshots") opts.snapshots = resolve(value());
-    else if (arg === "--json") opts.json = true;
+    else if (arg === "--known") {
+      const v = value();
+      opts.known = v === "none" ? v : resolve(v);
+      opts.knownGiven = true;
+    } else if (arg === "--json") opts.json = true;
     else throw new SetupError(`unknown option: ${arg}`);
   }
   if (opts.candidate === undefined)
@@ -184,11 +210,22 @@ function resolveCli(spec, cache, npmEnv) {
   // commands it has, so it stops here.
   const help = run(process.execPath, [bin, "--help"], { env: npmEnv });
   const historyPath = join(pkgDir, "data", "template-history.json");
+  const updateMdPath = join(
+    pkgDir,
+    "plugin",
+    "skills",
+    "customize",
+    "update.md",
+  );
   return {
     label: `${manifest.version}${spec.endsWith(".tgz") ? ` (${basename(tgz)})` : ""}`,
     version: manifest.version,
     bin,
     help: help.stdout ?? "",
+    // Which packs the shipped /customize update re-records (replay-apply.mjs).
+    recordRule: recordRule(
+      existsSync(updateMdPath) ? readFileSync(updateMdPath, "utf8") : "",
+    ),
     history: existsSync(historyPath)
       ? JSON.parse(readFileSync(historyPath, "utf8"))
       : undefined,
@@ -450,10 +487,16 @@ function replayRepo(cli, snapshot, { work, cache, npmEnv, history }) {
             ".groundwork/update/plan.json",
           )
         : undefined;
-      if (second !== undefined)
+      if (second !== undefined) {
         findings.push(
           ...checkIdempotence({ repo, command, first: plan, second }),
         );
+        // The staging on disk is the second run's; apply that.
+        for (const policy of POLICIES)
+          findings.push(
+            ...replayApply({ cli, repo, dir, plan: second, policy, npmEnv }),
+          );
+      }
     }
   }
 
@@ -477,6 +520,214 @@ function replayRepo(cli, snapshot, { work, cache, npmEnv, history }) {
     findings,
     outputs: { listPacks: packLines(listPacks), checkUpdate, plan },
   };
+}
+
+/**
+ * Why the staging in `dir` cannot be applied, the way the skill would stop
+ * before writing anything: an unreadable lock, lock-next or ledger, a staged
+ * source that is not a file, or a path that leaves the project or staging.
+ */
+function applyProblems(dir, ops) {
+  const staging = join(dir, ".groundwork", "update");
+  const problems = [];
+  const json = [
+    [join(staging, "lock-next.json"), "lock-next.json", true],
+    [join(dir, ".groundwork", "groundwork.lock.json"), "the lock", true],
+    [join(dir, ".groundwork", "installed-packs.json"), "the ledger", false],
+  ];
+  for (const [path, label, required] of json) {
+    const doc = readJson(path);
+    if (doc === undefined ? required : doc.invalid !== undefined)
+      problems.push(`${label} is missing or not valid JSON`);
+  }
+  const inside = (root, path) => {
+    const rel = relative(root, join(root, ...String(path).split("/")));
+    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  };
+  for (const op of ops) {
+    for (const path of [op.entry.path, op.target])
+      if (!inside(dir, path))
+        problems.push(`the plan names a path outside the project: ${path}`);
+    if (op.kind === "delete") continue;
+    if (!inside(staging, op.from))
+      problems.push(
+        `the plan names a staged path outside the staging: ${op.from}`,
+      );
+    else if (
+      !statSync(join(staging, ...op.from.split("/")), {
+        throwIfNoEntry: false,
+      })?.isFile()
+    )
+      problems.push(
+        `the staged file for ${op.entry.path} is missing: ${op.from}`,
+      );
+  }
+  return problems;
+}
+
+/**
+ * Carries out `ops` in `dir` from its staging, then writes the lock and the
+ * ledger the skill's Record step would, and removes the staging. Applies
+ * nothing and returns `problems` when {@link applyProblems} finds any.
+ */
+function applyStaged(dir, { plan, ops, rule, now }) {
+  const problems = applyProblems(dir, ops);
+  if (problems.length > 0) return { problems };
+  const staging = join(dir, ".groundwork", "update");
+  const abs = (path) => join(dir, ...path.split("/"));
+  for (const op of ops) {
+    if (op.kind === "delete" || op.kind === "rename")
+      rmSync(abs(op.entry.path), { force: true });
+    if (op.kind === "delete") continue;
+    mkdirSync(dirname(abs(op.target)), { recursive: true });
+    cpSync(join(staging, ...op.from.split("/")), abs(op.target));
+  }
+  const lockPath = join(dir, ".groundwork", "groundwork.lock.json");
+  const ledgerPath = join(dir, ".groundwork", "installed-packs.json");
+  const lock = nextLock({
+    lockNext: readJson(join(staging, "lock-next.json")),
+    previousLock: readJson(lockPath),
+    plan,
+    ops,
+    now,
+  });
+  const ledger = nextLedger({
+    ledger: readJson(ledgerPath),
+    plan,
+    ops,
+    rule,
+    diskHash: (path) =>
+      existsSync(abs(path)) ? sha256(readFileSync(abs(path))) : undefined,
+    manifestSha256: (name) => {
+      const manifest = join(staging, "packs", name, "pack.json.staged");
+      return existsSync(manifest) ? sha256(readFileSync(manifest)) : undefined;
+    },
+    now,
+  });
+  writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
+  if (ledger !== undefined)
+    writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
+  rmSync(staging, { recursive: true, force: true });
+  return { lock, ledger, problems: [] };
+}
+
+/** The project's files, without groundwork's own state under `.groundwork/`. */
+function projectFiles(tree) {
+  return new Map(
+    [...tree].filter(([path]) => !path.startsWith(".groundwork/")),
+  );
+}
+
+/**
+ * G6 and G7 for one answer policy: in a copy of `dir`, apply the staged
+ * update the way `/customize update` would, check the recorded lock and
+ * ledger against the disk, run `--update --fetch-base` again (every file the
+ * update wrote must now be `current`), then apply that second staging too:
+ * it must change no project file. The copy is removed afterwards.
+ */
+function replayApply({ cli, repo, dir, plan, policy, npmEnv }) {
+  const copy = `${dir}-apply-${policy}`;
+  rmSync(copy, { recursive: true, force: true });
+  cpSync(dir, copy, { recursive: true, verbatimSymlinks: true });
+  try {
+    return applyInCopy({ cli, repo, copy, plan, policy, npmEnv });
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+/** {@link replayApply}'s work in its copy of the snapshot. */
+function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
+  const command = `apply (${policy})`;
+  const { ops, problems } = planApply(plan, policy);
+  const findings = problems.map((p) => finding("G6", repo, command, p));
+  const now = new Date().toISOString();
+  const applied = applyStaged(copy, {
+    plan,
+    ops,
+    rule: cli.recordRule,
+    now,
+  });
+  findings.push(
+    ...applied.problems.map((p) =>
+      finding("G6", repo, command, `the staged update cannot be applied: ${p}`),
+    ),
+  );
+  if (applied.problems.length > 0) return findings;
+  const { lock, ledger } = applied;
+  findings.push(
+    ...checkAppliedRecords({
+      repo,
+      command,
+      lock,
+      ledger,
+      ops,
+      tree: snapshotTree(copy),
+    }),
+  );
+
+  const recheck = run(
+    process.execPath,
+    [cli.bin, copy, "--update", "--fetch-base"],
+    { cwd: copy, env: npmEnv, must: false },
+  );
+  if (recheck.status !== 0) {
+    findings.push(
+      finding(
+        "G6",
+        repo,
+        `${command}, then --update`,
+        `the update refused the project it had just updated (exit ${recheck.status}): ${(recheck.stderr ?? "").replaceAll(copy, "<project>").trim().split("\n")[0]}`,
+      ),
+    );
+    return findings;
+  }
+  const replan = readJson(join(copy, ".groundwork", "update", "plan.json"));
+  // "already up to date" stages nothing: every file is current, so the
+  // recheck passes and there is no second staging to apply.
+  if (replan === undefined && /already up to date/.test(recheck.stdout ?? ""))
+    return findings;
+  if (replan === undefined || replan.invalid !== undefined) {
+    findings.push(
+      finding("G6", repo, `${command}, then --update`, "no readable plan.json"),
+    );
+    return findings;
+  }
+  findings.push(
+    ...checkRecheck({
+      repo,
+      command: `${command}, then --update`,
+      plan: replan,
+      ops,
+    }),
+  );
+
+  const before = projectFiles(snapshotTree(copy));
+  const second = planApply(replan, policy);
+  const reapplied = applyStaged(copy, {
+    plan: replan,
+    ops: second.ops,
+    rule: cli.recordRule,
+    now,
+  });
+  const again = `${command} twice`;
+  for (const p of second.problems) findings.push(finding("G6", repo, again, p));
+  for (const p of reapplied.problems)
+    findings.push(
+      finding("G6", repo, again, `the staged update cannot be applied: ${p}`),
+    );
+  if (reapplied.problems.length > 0) return findings;
+  const changed = diffTrees(before, projectFiles(snapshotTree(copy)));
+  if (changed.length > 0)
+    findings.push(
+      finding(
+        "G7",
+        repo,
+        `${command} twice`,
+        `applying the update a second time changed ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? ` and ${changed.length - 5} more` : ""}`,
+      ),
+    );
+  return findings;
 }
 
 /**
@@ -574,12 +825,28 @@ function main() {
     }
   }
 
+  const knownDoc = opts.known === "none" ? undefined : readJson(opts.known);
+  if (knownDoc?.invalid !== undefined) throw new SetupError(knownDoc.invalid);
+  if (opts.knownGiven && opts.known !== "none" && knownDoc === undefined)
+    throw new SetupError(`--known ${opts.known}: no such file`);
+  const known = applyKnown(
+    findings,
+    knownDoc,
+    new Date().toISOString().slice(0, 10),
+  );
+  if (known.problems.length > 0)
+    throw new SetupError(`${opts.known}: ${known.problems.join("; ")}`);
+
   const report = {
     candidate: candidate.label,
     baseline: baseline?.label,
     repos: snapshots.map((s) => `${s.name}@${s.sha.slice(0, 7)}`),
     skipped,
-    findings,
+    notes: [
+      `The apply model re-records the ledger by the candidate skill's ${candidate.recordRule} rule.`,
+      ...known.unused,
+    ],
+    findings: known.findings,
   };
   const markdown = renderReport(report);
   writeFileSync(
@@ -599,7 +866,7 @@ function main() {
     );
     return 2;
   }
-  return summarize(findings).failed ? 1 : 0;
+  return summarize(known.findings).failed ? 1 : 0;
 }
 
 try {

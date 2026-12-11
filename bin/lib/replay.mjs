@@ -10,13 +10,14 @@
  * it in, so every property is testable on fixtures.
  *
  * The properties (G1 write scope, G2 refusal, crash and classification, G4
- * lock and ledger truth, G5 no silent keep, G7 idempotence, G8 diff against
- * the published release) are described in CONTRIBUTING.md, "Real-world
- * replay"; {@link SEVERITY} is the one source of their severities.
+ * lock and ledger truth, G5 no silent keep, G6 apply and recheck, G7
+ * idempotence, G8 diff against the published release) are described in
+ * CONTRIBUTING.md, "Real-world replay"; {@link SEVERITY} is the one source of
+ * their severities. The model of `/customize update`'s apply and record
+ * steps that G6 needs is in `replay-apply.mjs`.
  *
  * Only critical, blocking and high findings fail a run. G3 (a clean upgrade
- * from every recorded release) and G6 (apply the staged update, then check
- * again) are not covered yet.
+ * from every recorded release) is not covered yet.
  */
 
 /** Severity of each property. */
@@ -25,6 +26,7 @@ export const SEVERITY = Object.freeze({
   G2: "blocking",
   G4: "high",
   G5: "high",
+  G6: "high",
   G7: "other",
   G8: "info",
 });
@@ -478,7 +480,78 @@ export function summarize(findings) {
   };
 }
 
-const SEVERITY_ORDER = ["critical", "blocking", "high", "other", "info"];
+/** Whether `s` is a real `YYYY-MM-DD` day (not 2027-13-45). */
+function isCalendarDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === s;
+}
+
+/**
+ * Marks the findings an entry of the known-findings file accepts
+ * (`bin/replay-known.json`): severity `known`, which never fails a run, and
+ * the entry's `tracker`. An entry matches a finding with the same
+ * `property`, `repo` and `command` whose message contains `match`, when
+ * given, until the end of its `until` day (UTC); after that it matches
+ * nothing, so the finding fails the run again. `problems` names each invalid
+ * entry, and `unused` each valid one, still current, that matched nothing.
+ *
+ * @param {Array<{severity: string, property: string, repo: string, command: string, message: string}>} findings
+ * @param {unknown} doc the parsed known-findings file
+ * @param {string} today an ISO date, `YYYY-MM-DD`
+ * @returns {{findings: Array<object>, problems: string[], unused: string[]}}
+ */
+export function applyKnown(findings, doc, today) {
+  const problems = [];
+  const entries = [];
+  const list = doc?.known;
+  if (doc !== undefined && !Array.isArray(list))
+    problems.push("the known-findings file has no `known` array");
+  for (const [i, e] of (Array.isArray(list) ? list : []).entries()) {
+    const fields = ["property", "repo", "command", "tracker", "until"];
+    const missing = fields.filter(
+      (k) => typeof e?.[k] !== "string" || e[k] === "",
+    );
+    if (e?.match !== undefined && typeof e.match !== "string")
+      missing.push("match");
+    if (missing.length === 0 && !isCalendarDate(e.until))
+      missing.push("until (YYYY-MM-DD)");
+    if (e?.match === "") missing.push("match (empty)");
+    if (missing.length > 0) {
+      problems.push(`known entry ${i} is invalid: ${missing.join(", ")}`);
+      continue;
+    }
+    if (e.until >= today) entries.push({ ...e, used: false });
+  }
+  const out = findings.map((f) => {
+    const e = entries.find(
+      (k) =>
+        k.property === f.property &&
+        k.repo === f.repo &&
+        k.command === f.command &&
+        (k.match === undefined || f.message.includes(k.match)),
+    );
+    if (e === undefined) return f;
+    e.used = true;
+    return { ...f, severity: "known", tracker: e.tracker };
+  });
+  const unused = entries
+    .filter((e) => !e.used)
+    .map(
+      (e) =>
+        `known entry for ${e.property} ${e.repo} ${e.command} (${e.tracker}) matched nothing`,
+    );
+  return { findings: out, problems, unused };
+}
+
+const SEVERITY_ORDER = [
+  "critical",
+  "blocking",
+  "high",
+  "known",
+  "other",
+  "info",
+];
 
 /**
  * The run's Markdown report: a verdict line, then one table row per
@@ -489,6 +562,7 @@ export function renderReport({
   baseline,
   repos,
   skipped = [],
+  notes = [],
   findings,
 }) {
   const { failed, counts } = summarize(findings);
@@ -505,6 +579,7 @@ export function renderReport({
     `**${failed ? "FAIL" : "PASS"}**: ${tally || "no findings"}. Baseline: ${baseline ?? "none"}. Repositories: ${repos.join(", ")}.`,
     "",
   ];
+  for (const note of notes) lines.push(note, "");
   if (skipped.length > 0) {
     lines.push("Skipped:", "");
     for (const reason of skipped) lines.push(`- ${reason}`);
@@ -517,7 +592,7 @@ export function renderReport({
     );
     for (const f of sorted)
       lines.push(
-        `| ${f.severity} | ${f.property} | ${f.repo} | ${f.command} | ${f.message.replaceAll("|", "\\|")} |`,
+        `| ${f.tracker === undefined ? f.severity : `${f.severity} (${f.tracker})`} | ${f.property} | ${f.repo} | ${f.command} | ${f.message.replaceAll("|", "\\|")} |`,
       );
   }
   return lines.join("\n") + "\n";

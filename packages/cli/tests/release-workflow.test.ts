@@ -82,6 +82,43 @@ function jobBlock(name: string): JobBlock {
   };
 }
 
+/**
+ * A same-repository reusable workflow runs from the caller's commit and cannot
+ * carry a ref, so exactly `./.github/workflows/<name>.yml` is allowed: no
+ * `..`, no other path, and not GitHub's `$/` form (the pinned actionlint 1.7.7
+ * rejects it; the job carries a zizmor suppression instead).
+ */
+function isLocalWorkflow(uses: string): boolean {
+  return (
+    /^\.\/\.github\/workflows\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.yml$/.test(uses) &&
+    !uses.includes("..")
+  );
+}
+
+/** The job's `needs:` entries, inline-list or single-value form. */
+function needsOf(job: JobBlock): string[] {
+  const m = /^ {4}needs:\s*(.*)$/m.exec(job.header);
+  if (m === null) return [];
+  return (m[1] ?? "")
+    .replace(/[[\]]/g, "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
+}
+
+/** The job's job-level `permissions:` entries (the six-space lines). */
+function permissionsOf(job: JobBlock): string[] {
+  const hdr = job.header.split("\n");
+  const at = hdr.findIndex((l) => l === "    permissions:");
+  if (at === -1) return [];
+  const out: string[] = [];
+  for (const l of hdr.slice(at + 1)) {
+    if (!/^ {6}\S/.test(l)) break;
+    out.push(l.replace(/\s+#.*$/, "").trim());
+  }
+  return out;
+}
+
 const publish = jobBlock("publish");
 const isStage = (s: Step): boolean =>
   /node\s+bin\/npm-stage-publish\.mjs/.test(s.run);
@@ -183,13 +220,169 @@ describe("release.yml", () => {
         (m) => m[1] ?? "",
       );
       expect(uses.length).toBeGreaterThan(0);
-      expect(uses.filter((u) => !/^[^@\s]+@[0-9a-f]{40}$/.test(u))).toEqual([]);
+      // A same-repository reusable workflow runs from this same commit and
+      // cannot carry a ref, so exactly `./.github/workflows/<name>.yml` is exempt.
+      const isPinned = (u: string): boolean => /^[^@\s]+@[0-9a-f]{40}$/.test(u);
+      expect(uses.filter((u) => !isPinned(u) && !isLocalWorkflow(u))).toEqual(
+        [],
+      );
+    });
+
+    it.each([
+      ["a path outside workflows", "./scripts/x.yml", false],
+      ["a traversal", "./.github/workflows/../x.yml", false],
+      [
+        "a same-repository workflow with a ref",
+        "./.github/workflows/soak.yml@main",
+        false,
+      ],
+      ["a non-yml file", "./.github/workflows/soak.sh", false],
+      ["a nested path", "./.github/workflows/a/b.yml", false],
+      [
+        "the $/ form (actionlint 1.7.7 rejects it)",
+        "$/.github/workflows/soak.yml",
+        false,
+      ],
+      ["a same-repository workflow", "./.github/workflows/soak.yml", true],
+    ])("local-workflow allowance: %s", (_label, value, allowed) => {
+      expect(isLocalWorkflow(value)).toBe(allowed);
     });
 
     it("resets top-level permissions instead of granting write-all", () => {
       const top = lines.filter((l) => /^permissions:/.test(l));
       expect(top).toEqual(["permissions: {}"]);
       expect(text).not.toMatch(/write-all/);
+    });
+  });
+
+  describe("replay and soak gates", () => {
+    it("makes publish need prepare, pack, replay and soak", () => {
+      expect(needsOf(publish)).toEqual(
+        expect.arrayContaining(["prepare", "pack", "replay", "soak"]),
+      );
+    });
+
+    it("leaves publish on the default success() check", () => {
+      const condition = /^ {4}if: (.*)$/m.exec(publish.header)?.[1] ?? "";
+      expect(condition).not.toBe("");
+      expect(condition).not.toMatch(/\b(always|failure|cancelled)\(\)/);
+    });
+
+    it.each(["replay", "soak"])("%s needs pack", (name) => {
+      expect(needsOf(jobBlock(name))).toContain("pack");
+    });
+
+    it.each(["replay", "soak"])("%s holds only contents: read", (name) => {
+      expect(permissionsOf(jobBlock(name))).toEqual(["contents: read"]);
+    });
+
+    it("soak calls the local reusable workflow", () => {
+      const uses = /^ {4}uses: (\S+)/m.exec(jobBlock("soak").header)?.[1];
+      expect(uses).toBeDefined();
+      expect(isLocalWorkflow(uses ?? "")).toBe(true);
+    });
+
+    it("soak's uses line keeps the zizmor self-repository suppression", () => {
+      const line = /^ {4}uses: .*$/m.exec(jobBlock("soak").header)?.[0];
+      expect(line).toContain("# zizmor: ignore[self-repository]");
+    });
+
+    it("replay runs bin/replay.mjs on the release-assets tarball", () => {
+      const { steps } = jobBlock("replay");
+      const download = steps.findIndex(
+        (s) =>
+          /uses: actions\/download-artifact@/.test(s.text) &&
+          /name: release-assets/.test(s.text),
+      );
+      const replay = steps.findIndex((s) =>
+        /node\s+bin\/replay\.mjs/.test(s.run),
+      );
+      expect(download, "no release-assets download").toBeGreaterThanOrEqual(0);
+      expect(replay, "no replay step").toBeGreaterThan(download);
+      expect(steps[replay]?.run).toMatch(
+        /--candidate[^\n]*release-assets\/[^\n]*\.tgz/,
+      );
+    });
+
+    it("never invokes verify.mjs anywhere in the workflow", () => {
+      expect(text).not.toMatch(/verify\.mjs/);
+    });
+  });
+
+  describe("the pack digests", () => {
+    const pack = jobBlock("pack");
+    const digestStep = pack.steps.find((s) => /^ {8}id: digest$/m.test(s.text));
+
+    it("exposes both digests as outputs of the `digest` step", () => {
+      expect(digestStep, "no step with id digest").toBeDefined();
+      expect(pack.header).toContain(
+        "tarball_sha256: ${{ steps.digest.outputs.tarball_sha256 }}",
+      );
+      expect(pack.header).toContain(
+        "sbom_sha256: ${{ steps.digest.outputs.sbom_sha256 }}",
+      );
+    });
+
+    it("writes both digest outputs from the digest step", () => {
+      expect(digestStep?.run).toMatch(
+        /tarball_sha256=[^\n]*>> "\$GITHUB_OUTPUT"/,
+      );
+      expect(digestStep?.run).toMatch(/sbom_sha256=[^\n]*>> "\$GITHUB_OUTPUT"/);
+    });
+
+    it("records the digests before the artifact is uploaded", () => {
+      const at = pack.steps.findIndex((s) => /^ {8}id: digest$/m.test(s.text));
+      const upload = pack.steps.findIndex((s) =>
+        /uses: actions\/upload-artifact@/.test(s.text),
+      );
+      expect(at).toBeGreaterThanOrEqual(0);
+      expect(upload).toBeGreaterThan(at);
+    });
+  });
+
+  describe("the digest check in publish", () => {
+    const steps = publish.steps;
+    const check = steps.findIndex((s) =>
+      /needs\.pack\.outputs\.tarball_sha256/.test(s.text),
+    );
+    const download = steps.findIndex(
+      (s) =>
+        /uses: actions\/download-artifact@/.test(s.text) &&
+        /name: release-assets/.test(s.text),
+    );
+    const firstAttest = steps.findIndex((s) =>
+      /uses: actions\/attest(-build-provenance)?@/.test(s.text),
+    );
+    const tagCheck = steps.findIndex((s) => /git ls-remote/.test(s.run));
+
+    it("exists and runs after the release-assets download", () => {
+      expect(check, "no digest-check step").toBeGreaterThanOrEqual(0);
+      expect(download, "no download step").toBeGreaterThanOrEqual(0);
+      expect(check).toBeGreaterThan(download);
+    });
+
+    it("runs before the first attestation and the tag check", () => {
+      expect(firstAttest, "no attest step").toBeGreaterThanOrEqual(0);
+      expect(tagCheck, "no tag check").toBeGreaterThanOrEqual(0);
+      expect(check).toBeLessThan(firstAttest);
+      expect(check).toBeLessThan(tagCheck);
+    });
+
+    it("takes both digests from needs.pack.outputs through env", () => {
+      const step = steps[check];
+      expect(step?.env).toContain(
+        "TARBALL_SHA256: ${{ needs.pack.outputs.tarball_sha256 }}",
+      );
+      expect(step?.env).toContain(
+        "SBOM_SHA256: ${{ needs.pack.outputs.sbom_sha256 }}",
+      );
+    });
+
+    it("keeps `${{ }}` out of the shell body and fails on a mismatch", () => {
+      const run = steps[check]?.run ?? "";
+      expect(run).not.toContain("${{");
+      expect(run).toMatch(/sha256sum/);
+      expect(run).toMatch(/exit 1/);
     });
   });
 
