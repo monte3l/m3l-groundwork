@@ -484,7 +484,9 @@ export type UpdateOrigin = "fresh" | "adopted" | "unknown";
  * migrations, the running CLI's version and the project's origin. Optional:
  * `missingPacks`, the ledger packs this CLI no longer ships (their files are
  * left alone), and `ledgerPackVersions`, the CLI version each ledger pack
- * was installed with (its files' base; default `baseVersion`), and
+ * was installed with (its files' base; default `baseVersion`),
+ * `ledgerPackDropped`, the project paths each ledger pack's entry lists as
+ * dropped (such a path absent from the project is `skip`), and
  * `fetchedBase`, a release `--fetch-base` rebuilt from npm (see
  * {@link classifyProject}).
  *
@@ -518,6 +520,8 @@ export interface ClassifyProjectInput {
   readonly origin: UpdateOrigin;
   readonly missingPacks?: readonly string[] | undefined;
   readonly ledgerPackVersions?: Readonly<Record<string, string>> | undefined;
+  readonly ledgerPackDropped?:
+    Readonly<Record<string, readonly string[]>> | undefined;
   readonly fetchedBase?: FetchedBase | undefined;
 }
 
@@ -831,9 +835,10 @@ function lockBase(
  * lock's hash (a recovered base never produces a note, whatever was wrong
  * with the snapshot), else the `--fetch-base` bytes that do, else the lock's
  * hash.
- * Without one: the base release's history blob (tokens applied), else --
- * when the history holds only its hash -- the `--fetch-base` bytes that hash
- * to it, else that hash.
+ * Without one: `running`, the running CLI's own bytes of a pack file whose
+ * pack was installed by that CLI (see {@link runningPackBytes}); else the base
+ * release's history blob (tokens applied), else -- when the history holds
+ * only its hash -- the `--fetch-base` bytes that hash to it, else that hash.
  */
 function resolveBase(
   input: BaseInput,
@@ -842,10 +847,14 @@ function resolveBase(
   lockFile: LockFile | undefined,
   history: ReadonlyMap<string, { readonly sha256: string }>,
   notes: ReportNote[],
+  running?: Uint8Array,
 ): UpdateBaseContent {
   const recorded = lockFile?.baseSha256 ?? null;
   if (recorded !== null) {
     return lockBase(input, path, source, recorded, notes);
+  }
+  if (running !== undefined) {
+    return { kind: "content", bytes: running, from: "history" };
   }
   const known = history.get(path);
   if (known === undefined) return { kind: "none" };
@@ -860,6 +869,44 @@ function resolveBase(
     );
   }
   return { kind: "content", bytes, from: "history" };
+}
+
+/**
+ * Whether `source` is a ledger pack installed with the running version, so
+ * the running CLI's own theirs-tree copy of its files is their base: no
+ * shipped template history records the release that ships it.
+ */
+function isRunningPack(
+  input: BaseInput & Pick<ClassifyProjectInput, "runningVersion">,
+  source: FileSource,
+): boolean {
+  return (
+    source.startsWith("pack:") &&
+    releaseOf(input, source) === input.runningVersion
+  );
+}
+
+/** Whether the ledger lists `path` as dropped from `source`'s pack. */
+function isLedgerDropped(
+  dropped: ClassifyProjectInput["ledgerPackDropped"],
+  source: FileSource,
+  path: string,
+): boolean {
+  if (dropped === undefined || !source.startsWith("pack:")) return false;
+  const name = source.slice("pack:".length);
+  const paths = Object.hasOwn(dropped, name) ? dropped[name] : undefined;
+  return paths?.includes(path) === true;
+}
+
+/** The theirs-tree bytes of `path`, or `undefined` when the tree lacks it. */
+function readTheirs(
+  theirsDir: string,
+  theirsFiles: ReadonlySet<string>,
+  path: string,
+): Uint8Array | undefined {
+  return theirsFiles.has(path)
+    ? readFileSync(join(theirsDir, path))
+    : undefined;
 }
 
 function emptySummary(): Record<UpdateAction, number> {
@@ -896,9 +943,12 @@ function asReview(entry: UpdateFileEntry, reason: string): UpdateFileEntry {
  * The base content {@link classifyProject} compares `path` against, with the
  * same precedence (a lock-verified `.groundwork/base/` snapshot, else the
  * history's blob with the tokens applied -- for a lock base, only one that
- * hashes to the lock's hash -- else a matching `fetchedBase` file), or
+ * hashes to the lock's hash -- else a matching `fetchedBase` file; with no
+ * lock record, a file of a ledger pack installed with the running version
+ * resolves to the theirs tree's bytes first), or
  * `undefined` when only a hash or
- * nothing is known. Reads the snapshot; writes nothing.
+ * nothing is known. Reads the snapshot and, for such a pack file only, that
+ * one theirs-tree file; writes nothing.
  *
  * @example
  * ```ts
@@ -915,7 +965,13 @@ export function resolveBaseBytes(
   const lockFile = input.lock?.files.find((file) => file.path === path);
   const history = historyHashes(input);
   const source = sourceOf(path, lockFile, history, input.theirsSources);
-  const base = resolveBase(input, path, source, lockFile, history, []);
+  // Gated before any I/O: `theirsSources` lists every file the theirs tree
+  // holds, so only a running pack's own file is ever read here.
+  const running =
+    isRunningPack(input, source) && input.theirsSources.get(path) === source
+      ? readFileSync(join(input.theirsDir, path))
+      : undefined;
+  const base = resolveBase(input, path, source, lockFile, history, [], running);
   return base.kind === "content" ? base.bytes : undefined;
 }
 
@@ -976,7 +1032,13 @@ export function hasHashOnlyBase(input: BaseInput): boolean {
  * its hash (lock or history) takes `input.fetchedBase`'s file for that path
  * instead, when it was fetched for the release the file was installed from
  * and hashes to the recorded base as published or with the tokens applied;
- * one that does not match is ignored with a note. Writes nothing.
+ * one that does not match is ignored with a note. A file of a ledger pack
+ * installed with `runningVersion` (its `ledgerPackVersions` entry, else
+ * `baseVersion`) that the lock records no base for takes the theirs tree's
+ * bytes as its base, whether or not the history records that release: a
+ * release's shipped history never records the release itself. A pack path
+ * its pack's `ledgerPackDropped` list names, and the project lacks, is
+ * `skip`; one the project has is classified as usual. Writes nothing.
  *
  * @example
  * ```ts
@@ -1038,19 +1100,37 @@ export function classifyProject(
     const lockFile = lockFiles.get(path);
     const source = sourceOf(path, lockFile, history, input.theirsSources);
     const ours = readGuarded(targetDir, path);
+    const theirs = readTheirs(theirsDir, theirsFiles, path);
     const entry = classifyFile({
       path,
       source,
       skipped: skip.has(path),
-      base: resolveBase(input, path, source, lockFile, history, notes),
+      base: resolveBase(
+        input,
+        path,
+        source,
+        lockFile,
+        history,
+        notes,
+        isRunningPack(input, source) ? theirs : undefined,
+      ),
       ours: ours.kind === "bytes" ? ours.bytes : undefined,
-      theirs: theirsFiles.has(path)
-        ? readFileSync(join(theirsDir, path))
-        : undefined,
+      theirs,
       jsonMerge: path.endsWith(".json"),
       status: lockFile?.status,
       renamedTo: renames.get(path),
     });
+    if (
+      ours.kind === "absent" &&
+      isLedgerDropped(input.ledgerPackDropped, source, path)
+    ) {
+      return {
+        ...entry,
+        action: "skip",
+        default: "skip",
+        reason: `pack "${source.slice("pack:".length)}"'s ledger lists it as dropped, and the project does not have it`,
+      };
+    }
     if (ours.kind === "unreadable") {
       notes.push({
         kind: "unreadable-file",

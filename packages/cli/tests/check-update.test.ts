@@ -41,6 +41,11 @@ import {
 } from "../src/pack-installation.js";
 import { sha, writeTree } from "./update-base-fixtures.js";
 import {
+  RUNNING,
+  registeredPackProject,
+  updateDeps,
+} from "./update-fixtures.js";
+import {
   bootstrapFresh,
   readLockOrThrow,
   simulateOlder,
@@ -1159,3 +1164,31 @@ describe.skipIf(process.platform === "win32")(
     });
   },
 );
+
+describe("runCheckUpdate: a pack registered by the running CLI (M3L-269)", () => {
+  it("does not list its tailored or ledger-dropped file as something an update would do", () => {
+    const { tailored, dropped } = registeredPackProject(project, RUNNING);
+    const code = runCheckUpdate(
+      { targetDir: project, verbose: true },
+      updateDeps(),
+    );
+    // The core change keeps the verdict at "update available"; the pack's
+    // files must not be among the paths it would change.
+    expect(code).toBe(3);
+    const groups = new Map<string, string[]>();
+    let current = "";
+    for (const line of output().split("\n")) {
+      const heading = /^ {2}(\S.*) \(\d+\)$/.exec(line);
+      if (heading?.[1] !== undefined) {
+        current = heading[1];
+        groups.set(current, []);
+      } else if (/^ {4}\S/.test(line) && groups.has(current)) {
+        groups.get(current)?.push(line.trim().split(" -- ")[0] ?? "");
+      }
+    }
+    expect(groups.get("update cleanly")).toEqual(["lefthook.yml"]);
+    expect(groups.get("need review") ?? []).not.toContain(tailored);
+    expect(groups.get("new") ?? []).not.toContain(dropped);
+    expect([...groups.values()].flat()).toEqual(["lefthook.yml"]);
+  });
+});

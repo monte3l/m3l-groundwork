@@ -282,6 +282,27 @@ export function ledgerPackVersions(
   );
 }
 
+/**
+ * The project paths each ledger pack's entry lists as dropped, for the
+ * entries that list any.
+ *
+ * @example
+ * ```ts
+ * ledgerPackDropped([{ name: "quality", dropped: ["a.md"] }]); // { quality: ["a.md"] }
+ * ```
+ */
+export function ledgerPackDropped(
+  entries: readonly LedgerEntry[],
+): Record<string, readonly string[]> {
+  return Object.fromEntries(
+    entries.flatMap(({ name, dropped }) =>
+      dropped === undefined || dropped.length === 0
+        ? []
+        : [[name, dropped] as const],
+    ),
+  );
+}
+
 /** The actions that change something in the project. */
 type ActionableAction = Exclude<UpdateAction, "current" | "keep" | "skip">;
 

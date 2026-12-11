@@ -57,6 +57,7 @@ import {
   planEntry,
   readPlan,
   readStaged,
+  registeredPackProject,
   stagedFiles,
   updateDeps,
 } from "./update-fixtures.js";
@@ -711,6 +712,22 @@ describe("runUpdate: ledger packs", () => {
         removable: true,
       }),
     ]);
+  });
+});
+
+describe("runUpdate: a pack registered by the running CLI (M3L-269)", () => {
+  it("plans the tailored file as keep and the ledger-dropped file as skip, never review or add", () => {
+    const { tailored, dropped } = registeredPackProject(project, RUNNING);
+    expect(runUpdate({ targetDir: project }, updateDeps())).toBe(0);
+    const plan = readPlan(project);
+    expect(plan.files.find((f) => f.path === tailored)).toMatchObject({
+      action: "keep",
+      default: "skip",
+    });
+    expect(plan.files.find((f) => f.path === dropped)).toMatchObject({
+      action: "skip",
+      default: "skip",
+    });
   });
 });
 

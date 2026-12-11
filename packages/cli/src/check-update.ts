@@ -44,6 +44,7 @@ import {
   installedCoreDir,
   isActionable,
   isUpdateAvailable,
+  ledgerPackDropped,
   ledgerPackVersions,
   messageOf,
   notesBlock,
@@ -166,6 +167,7 @@ function updatePreview(
     readonly coreDir: string;
     readonly packNames: readonly string[];
     readonly packVersions: Readonly<Record<string, string>>;
+    readonly packDropped: Readonly<Record<string, readonly string[]>>;
     readonly outdatedPacks: number;
     readonly tokens: Lock["tokens"];
     readonly fetchedBase: FetchedBase | undefined;
@@ -220,6 +222,7 @@ function updatePreview(
       origin: updateOrigin(targetDir, input.lock),
       missingPacks: theirs.missingPacks,
       ledgerPackVersions: input.packVersions,
+      ledgerPackDropped: input.packDropped,
       fetchedBase: input.fetchedBase,
     });
     notes.push(...result.notes);
@@ -749,6 +752,7 @@ function buildReport(
           coreDir,
           packNames: ledger.names,
           packVersions,
+          packDropped: ledgerPackDropped(ledger.entries),
           tokens,
           fetchedBase,
           outdatedPacks: inspection.packs.filter(

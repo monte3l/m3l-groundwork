@@ -424,3 +424,28 @@ describe("release-please version-marker plumbing", () => {
     expect(extraFiles).toContainEqual({ type: "generic", path });
   });
 });
+
+describe("a ledger pack the plan marks outdated: false but whose file changed", () => {
+  it("update.md's Record step counts every ledger pack step 8 wrote, deleted or renamed a file of as updated", () => {
+    expect(update).toMatch(
+      /An updated pack is every outdated pack, and also every other ledger pack that step 8 wrote, deleted or renamed a file of: an entry whose `source` is `pack:<name>`/,
+    );
+  });
+
+  it("update.md says outdated: false never exempts a pack whose file changed", () => {
+    expect(update).toMatch(
+      /`outdated: false` never exempts a pack whose file changed/,
+    );
+  });
+
+  it("pack-install.md records such a pack with via: update, from its current entry, hashing the bytes now at each path, keeping its wiring", () => {
+    expect(packInstall).toMatch(
+      /ledger pack the plan marks `outdated: false`[^.]*wrote, deleted or renamed any file of it[^.]*record it too[^.]*with `via: "update"`/,
+    );
+    expect(packInstall).toMatch(/Start from its current ledger entry/);
+    expect(packInstall).toMatch(
+      /give each such file the SHA-256 of the bytes now at its path/,
+    );
+    expect(packInstall).toMatch(/keep its `wiring` as it is/);
+  });
+});

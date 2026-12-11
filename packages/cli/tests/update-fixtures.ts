@@ -22,6 +22,8 @@ import {
   serializeLock,
 } from "../src/lock.js";
 import type { LockFile } from "../src/lock.js";
+import { loadPack } from "../src/packs.js";
+import { LEDGER_PATH, templateFileHashes } from "../src/pack-installation.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import { templatesCoreDir } from "../src/main.js";
 import { restoreDotfilePath } from "../src/assets.js";
@@ -96,6 +98,49 @@ export function forgetFile(dir: string, path: string): void {
       }),
     ),
   );
+}
+
+/**
+ * An older-release project (core base 1.0.0, one clean take) with the
+ * `statusline` pack registered at `cliVersion`, the CLI that is running: the
+ * pack files are off the lock, the ledger lists `dropped` (deleted from the
+ * project) as dropped, and `tailored` is edited. The history records no pack.
+ */
+export function registeredPackProject(
+  dir: string,
+  cliVersion: string,
+): { tailored: string; dropped: string } {
+  bootstrapFresh(dir, ["statusline"]);
+  const [tailored, dropped] = Object.keys(
+    templateFileHashes(loadPack("statusline").filesDir),
+  ).sort();
+  if (tailored === undefined || dropped === undefined) {
+    throw new Error("fixture: the statusline pack has fewer than two files");
+  }
+  changeLockFiles(dir, (files) =>
+    files.filter((file) => file.source !== "pack:statusline"),
+  );
+  writeFileSync(
+    join(dir, tailored),
+    `${readFileSync(join(dir, tailored), "utf8")}\n// local\n`,
+  );
+  rmSync(join(dir, dropped));
+  writeFileSync(
+    join(dir, LEDGER_PATH),
+    JSON.stringify({
+      schemaVersion: 1,
+      packs: [
+        {
+          name: "statusline",
+          cliVersion,
+          via: "register",
+          dropped: [{ path: dropped, reason: "not in the project" }],
+        },
+      ],
+    }),
+  );
+  simulateOlder(dir, TAKE, "older: true\n");
+  return { tailored, dropped };
 }
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;

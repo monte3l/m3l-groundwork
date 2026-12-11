@@ -75,6 +75,7 @@ import {
   formatUpdateCounts,
   installedCoreDir,
   isUpdateAvailable,
+  ledgerPackDropped,
   ledgerPackVersions,
   messageOf,
   notesBlock,
@@ -870,6 +871,7 @@ function stageUpdate(
     origin,
     missingPacks: theirs.missingPacks,
     ledgerPackVersions: packVersions,
+    ledgerPackDropped: ledgerPackDropped(run.ledger),
     fetchedBase,
   };
   const result = run.classify(input);
