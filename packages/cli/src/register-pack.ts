@@ -24,11 +24,10 @@ import { isRecord } from "./merge-json.js";
 import {
   LEDGER_PATH,
   LEDGER_SCHEMA_VERSION,
-  describeEntry,
-  projectEntry,
   sha256Hex,
   templateFileHashes,
 } from "./pack-installation.js";
+import { describeEntry, projectEntry } from "./project-entry.js";
 import {
   listPackNames,
   loadPack,

@@ -47,6 +47,7 @@ import { stagePacks } from "../src/pack-stage.js";
 import { USAGE } from "../src/usage.js";
 import { installPack, loadPack, packsRootDir } from "../src/packs.js";
 import { installCustomizeSkill } from "../src/plugin.js";
+import { writeAdoptedClone } from "./adopted-clone-fixtures.js";
 
 const TOKENS = { PROJECT_NAME: "acme", YEAR: "2026" };
 
@@ -514,6 +515,19 @@ describe("tokens proposal", () => {
       /--name/,
     );
     expect(snapshot(root)).toEqual(before);
+  });
+});
+
+describe("staging into a clone of an adopted project (no inventory.json)", () => {
+  it("treats the clone as adopted instead of refusing an unfinished adopt run", () => {
+    const dir = join(root, "clone");
+    writeAdoptedClone(dir);
+    const { thrown } = run([dir, "--add-pack", "quality"]);
+    expect(thrown).toBeUndefined();
+    expect(readPlan(dir, "quality").origin.kind).toBe("adopted");
+    expect(
+      lstatSync(join(dir, STAGED_ADD_PACK_DIR, "quality")).isDirectory(),
+    ).toBe(true);
   });
 });
 

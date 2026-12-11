@@ -11,7 +11,7 @@
  * reports rather than throws).
  */
 import { isPrototypeSensitiveKey, isRecord } from "./merge-json.js";
-import { projectEntry, readProjectFile } from "./pack-installation.js";
+import { projectEntry, readProjectFile } from "./project-entry.js";
 
 /**
  * The lock file's path, relative to the project root.

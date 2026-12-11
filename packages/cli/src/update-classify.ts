@@ -17,11 +17,8 @@ import { isRecord, jsonEqual } from "./merge-json.js";
 import { mergeJsonText, pointerToken } from "./merge-json3.js";
 import { applicableMigrations } from "./migrations.js";
 import type { Migration } from "./migrations.js";
-import {
-  projectEntry,
-  readProjectFile,
-  sha256Hex,
-} from "./pack-installation.js";
+import { sha256Hex } from "./pack-installation.js";
+import { projectEntry, readProjectFile } from "./project-entry.js";
 import type { ReportNote } from "./report-notes.js";
 import { errnoCode } from "./survey/internal/read-guard.js";
 import type { TemplateHistory } from "./template-history.js";

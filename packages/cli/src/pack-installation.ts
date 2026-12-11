@@ -20,7 +20,7 @@
  * separators.
  */
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { planConflicts, templateRelPath } from "./conflicts.js";
 import { parseJsonc } from "./jsonc.js";
@@ -42,15 +42,25 @@ import {
   packManifestSha256,
 } from "./packs.js";
 import type { Pack } from "./packs.js";
-import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
+import {
+  describeEntry,
+  projectEntry,
+  readProjectFile,
+} from "./project-entry.js";
+import type { EntryKind, ReadFailure } from "./project-entry.js";
+import { errnoCode } from "./survey/internal/read-guard.js";
 import { loadTemplateHistory, packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
 import { resolveCliVersion } from "./inventory.js";
+import { LOCK_FILE, readLock } from "./lock.js";
 import { buildTokens, isNpmPackageName } from "./tokens.js";
 import type { TokenTable } from "./tokens.js";
 
 /**
- * How a project came to be, as far as its files show.
+ * How a project came to be, as far as its files show. An `adopted` origin
+ * carries `inventorySchemaVersion` only when it was classified from a valid
+ * `.groundwork/inventory.json`; one classified from an adopt-origin lock
+ * with no inventory (a clone of an adopted project) has no such key.
  *
  * @example
  * ```ts
@@ -61,7 +71,7 @@ export type ProjectOrigin =
   | {
       readonly kind: "adopted";
       readonly evidence: readonly string[];
-      readonly inventorySchemaVersion: number;
+      readonly inventorySchemaVersion?: number;
     }
   | { readonly kind: "interrupted-adopt"; readonly evidence: readonly string[] }
   | { readonly kind: "bootstrapped"; readonly evidence: readonly string[] }
@@ -119,135 +129,11 @@ export interface PackInstallStatus {
   readonly wiring: PackInstallFacts["wiring"];
 }
 
-type EntryKind =
-  | { readonly kind: "file" | "directory" | "symlink" | "other" | "absent" }
-  | { readonly kind: "unreadable"; readonly code: string }
-  | { readonly kind: "behind-symlink"; readonly dir: string };
-
-/**
- * What sits at `rel` (a `/`-separated path relative to `targetDir`), by
- * `lstat`, never following a symlink: any failure but absence is
- * `unreadable`, and a directory component between `targetDir` (exclusive)
- * and the entry that is a symlink makes it `behind-symlink` without the
- * entry itself being looked at. The one gate every project read in this
- * module goes through: nothing is read unless this answers `file`.
- * `targetDir` itself and its ancestors are not checked, and a component
- * swapped for a symlink after the check is not covered (the same residual
- * risk as adopt mode's guard).
- *
- * @example
- * ```ts
- * if (projectEntry("/path/to/project", ".groundwork/groundwork.lock.json").kind === "absent") {
- *   console.log("no lock yet");
- * }
- * ```
- */
-export function projectEntry(targetDir: string, rel: string): EntryKind {
-  const parts = rel.split("/");
-  for (let depth = 1; depth < parts.length; depth++) {
-    let isSymlink: boolean;
-    let isDirectory: boolean;
-    try {
-      const stat = lstatSync(join(targetDir, ...parts.slice(0, depth)));
-      isSymlink = stat.isSymbolicLink();
-      isDirectory = stat.isDirectory();
-    } catch {
-      // A missing or uncheckable component: the entry's own lstat below
-      // reports the same absence or errno, so nothing is lost here.
-      break;
-    }
-    if (isSymlink) {
-      return { kind: "behind-symlink", dir: parts.slice(0, depth).join("/") };
-    }
-    if (!isDirectory) break;
-  }
-  try {
-    const stat = lstatSync(join(targetDir, ...parts));
-    if (stat.isSymbolicLink()) return { kind: "symlink" };
-    if (stat.isFile()) return { kind: "file" };
-    if (stat.isDirectory()) return { kind: "directory" };
-    return { kind: "other" };
-  } catch (error) {
-    if (isAbsentError(error)) return { kind: "absent" };
-    return { kind: "unreadable", code: errnoCode(error) ?? "unknown error" };
-  }
-}
-
-/**
- * One sentence naming `rel` and what {@link projectEntry} found there, e.g.
- * `x is a symlink -- not followed` -- the wording every refusal of a project
- * path that is not a plain file shares.
- *
- * @example
- * ```ts
- * import { describeEntry, projectEntry } from "./pack-installation.js";
- *
- * const entry = projectEntry("/path/to/project", ".gitleaks.toml");
- * if (entry.kind !== "file") console.log(describeEntry(".gitleaks.toml", entry));
- * ```
- */
-export function describeEntry(rel: string, entry: EntryKind): string {
-  switch (entry.kind) {
-    case "file":
-      return `${rel} found`;
-    case "directory":
-      return `${rel} is a directory, not a file`;
-    case "symlink":
-      return `${rel} is a symlink -- not followed`;
-    case "other":
-      return `${rel} is not a regular file`;
-    case "absent":
-      return `${rel} is missing`;
-    case "unreadable":
-      return `${rel} could not be checked (${entry.code})`;
-    case "behind-symlink":
-      return `${rel} is behind a symlinked directory (${entry.dir}) -- not followed`;
-    default: {
-      const exhaustive: never = entry;
-      throw new Error(`unhandled entry kind ${String(exhaustive)}`);
-    }
-  }
-}
-
 function recordOnce(notes: string[], note: string): void {
   if (!notes.includes(note)) notes.push(note);
 }
 
-interface ReadFailure {
-  readonly ok: false;
-  readonly reason: string;
-}
-
 type JsonRead = { readonly ok: true; readonly value: unknown } | ReadFailure;
-
-/**
- * A project file's text, read only when {@link projectEntry} answers `file`
- * (never a symlink, never through a symlinked directory). Never throws:
- * every failure is a reason naming `rel` and at most an errno code.
- *
- * @example
- * ```ts
- * const read = readProjectFile("/path/to/project", "package.json");
- * if (!read.ok) console.log(read.reason); // e.g. "package.json is a symlink -- not followed"
- * ```
- */
-export function readProjectFile(
-  targetDir: string,
-  rel: string,
-): { readonly ok: true; readonly text: string } | ReadFailure {
-  const entry = projectEntry(targetDir, rel);
-  if (entry.kind !== "file") {
-    return { ok: false, reason: describeEntry(rel, entry) };
-  }
-  try {
-    return { ok: true, text: readFileSync(join(targetDir, rel), "utf8") };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: `${rel} could not be read (${errnoCode(error) ?? "unknown error"})`,
-    };
-  }
-}
 
 /**
  * Reads and parses a JSON(C) project file through {@link readProjectFile}.
@@ -385,6 +271,28 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
       }
     } else {
       evidence.push(describe(inventoryRel, inventoryEntry));
+      // A clone of an adopted project: the recommended adopt `.gitignore`
+      // tracks the lock but not inventory.json. Only an absent inventory
+      // qualifies; an invalid, unreadable or symlinked one keeps the paths
+      // below. An absent lock or a fresh-origin one adds nothing; a lock
+      // readLock ignores is evidence, and a symlinked or uncheckable one is
+      // also a note, since it could hide this adopt like such an inventory.
+      if (inventoryEntry.kind === "absent") {
+        const lockEntry = projectEntry(targetDir, LOCK_FILE);
+        if (hidesOrigin(lockEntry)) {
+          evidence.push(describe(LOCK_FILE, lockEntry));
+        } else {
+          const read = readLock(targetDir);
+          if ("note" in read) {
+            evidence.push(read.note);
+          } else if ("lock" in read && read.lock.origin === "adopt") {
+            evidence.push(
+              `${LOCK_FILE} found (origin adopt) with no inventory.json -- a clone of an adopted project`,
+            );
+            return done({ kind: "adopted", evidence });
+          }
+        }
+      }
     }
 
     let leftovers: string[] = [];
@@ -432,8 +340,13 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
 /**
  * Classifies how `targetDir` came to be, from its files alone: `adopted`
  * when `.groundwork/inventory.json` is a regular file that parses to an
- * object with an integer `schemaVersion`; `interrupted-adopt` when it is
- * not, but `.groundwork/` holds an adopt run's leftovers (`packs/`,
+ * object with an integer `schemaVersion`; also `adopted` (with no
+ * `inventorySchemaVersion`) when `.groundwork/` is a directory,
+ * `inventory.json` is absent (not invalid, unreadable or a symlink) and
+ * `.groundwork/groundwork.lock.json` is a valid lock whose `origin` is
+ * `adopt` -- a clone of an adopted project, since the recommended adopt
+ * `.gitignore` tracks the lock but not `inventory.json`; `interrupted-adopt`
+ * when neither holds, but `.groundwork/` holds an adopt run's leftovers (`packs/`,
  * `baseline/`, `adoption-report.md`, or a `.packs-*`/`.baseline-*` work
  * directory); `bootstrapped` when `bin/verify.mjs`,
  * `bin/lib/verify-steps.mjs`, `bin/lib/verify-steps.packs.json` and
@@ -441,8 +354,11 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
  * first match in that order wins. An entry that is a symlink, or sits
  * behind a symlinked directory below `targetDir`, never counts and is never
  * read through. `evidence` lists what was observed, by paths relative to
- * `targetDir`. Reads only; never throws on the project's own files. A
- * symlinked or uncheckable entry shows only in `evidence` here;
+ * `targetDir`; with no `inventory.json`, a lock that is ignored (invalid,
+ * unreadable, a symlink or not a regular file) is named there too. Reads
+ * only; never throws on the project's own files -- the one exception is an
+ * unexpected error that `readLock` rethrows. A symlinked or uncheckable
+ * entry (the lock included) shows only in `evidence` here;
  * {@link inspectPackInstallations} also turns it into an `undetermined` note.
  *
  * @example
