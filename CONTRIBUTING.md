@@ -117,6 +117,12 @@ names which rule it used. It does not apply pack wiring, refresh
 `.claude/skills/customize/`, move `.groundwork/base/` forward or resolve a
 conflict with the owner. In the recheck, a merged file may plan `keep`, and
 "already up to date" passes. Each policy's copy is removed after its run.
+After the apply, the project records the candidate's own version, which npm
+does not have yet on the release pull request. So the candidate's recheck runs
+with a shim `npm` first on PATH (`bin/lib/replay-npm-shim.mjs`), which serves
+`npm pack @monte3l/groundwork@<candidate version>` from the candidate tarball
+and passes every other call to the real npm. The baseline's recheck uses the
+real npm.
 
 It exits 1 on any critical, blocking or high finding and writes
 `report.md` and `report.json` to its work directory (`--work`, default
