@@ -79,6 +79,7 @@ import {
   planApply,
   recordRule,
 } from "./lib/replay-apply.mjs";
+import { writeNpmShim } from "./lib/replay-npm-shim.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = "@monte3l/groundwork";
@@ -220,6 +221,7 @@ function resolveCli(spec, cache, npmEnv) {
   return {
     label: `${manifest.version}${spec.endsWith(".tgz") ? ` (${basename(tgz)})` : ""}`,
     version: manifest.version,
+    tarball: tgz,
     bin,
     help: help.stdout ?? "",
     // Which packs the shipped /customize update re-records (replay-apply.mjs).
@@ -326,7 +328,11 @@ function packLines(listPacks) {
 /**
  * Replays one CLI on one snapshot: the findings, and the outputs G8 compares.
  */
-function replayRepo(cli, snapshot, { work, cache, npmEnv, history }) {
+function replayRepo(
+  cli,
+  snapshot,
+  { work, cache, npmEnv, recheckEnv = npmEnv, history },
+) {
   const repo = snapshot.name;
   const dir = join(work, "runs", cli.version, repo);
   checkout(snapshot, cache, dir);
@@ -494,7 +500,14 @@ function replayRepo(cli, snapshot, { work, cache, npmEnv, history }) {
         // The staging on disk is the second run's; apply that.
         for (const policy of POLICIES)
           findings.push(
-            ...replayApply({ cli, repo, dir, plan: second, policy, npmEnv }),
+            ...replayApply({
+              cli,
+              repo,
+              dir,
+              plan: second,
+              policy,
+              npmEnv: recheckEnv,
+            }),
           );
       }
     }
@@ -765,6 +778,26 @@ function main() {
     rmSync(join(opts.work, side), { recursive: true, force: true });
 
   const candidate = resolveCli(opts.candidate, cache, npmEnv);
+  // The G6 re-check runs --update --fetch-base on a project that now records
+  // the candidate's version, which npm does not have before the release
+  // (M3L-283). The shim serves that one `npm pack` from the candidate's own
+  // tarball, also when npm has the version (the merge queue packs the
+  // checkout under the last released version, whose published templates are
+  // not what was applied). The baseline's re-check keeps the real npm.
+  let candidateRecheckEnv;
+  try {
+    candidateRecheckEnv = writeNpmShim({
+      dir: join(opts.work, "npm-shim"),
+      packageName: PACKAGE,
+      version: candidate.version,
+      tarball: candidate.tarball,
+      path: npmEnv.PATH,
+    }).env(npmEnv);
+  } catch (error) {
+    throw new SetupError(`cannot write the npm shim: ${error.message}`, {
+      cause: error,
+    });
+  }
   const baseline =
     opts.baseline === "none"
       ? undefined
@@ -788,6 +821,7 @@ function main() {
       work: join(opts.work, "candidate"),
       cache,
       npmEnv,
+      recheckEnv: candidateRecheckEnv,
       history,
     });
     findings.push(...cand.findings);
