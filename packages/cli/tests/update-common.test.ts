@@ -12,6 +12,7 @@ import {
   formatUpdateCounts,
   installedCoreDir,
   isUpdateAvailable,
+  ledgerPackDropped,
   ledgerPackVersions,
   messageOf,
   requireTemplateHistory,
@@ -251,6 +252,18 @@ describe("ledgerPackVersions", () => {
         { name: "legacy" },
       ]),
     ).toEqual({ quality: "1.4.0" });
+  });
+});
+
+describe("ledgerPackDropped", () => {
+  it("maps each pack to its dropped paths and omits entries without any", () => {
+    expect(
+      ledgerPackDropped([
+        { name: "quality", dropped: ["a.md", "b/c.md"] },
+        { name: "legacy" },
+        { name: "empty", dropped: [] },
+      ]),
+    ).toEqual({ quality: ["a.md", "b/c.md"] });
   });
 });
 

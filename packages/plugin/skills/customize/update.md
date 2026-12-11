@@ -165,9 +165,14 @@ the owner; `current`, `keep` and `skip` leave it alone.
     entry whose theirs is staged, except one the user skipped, whose old base
     stays; for a `current` entry, copy the unchanged project file there.
     Delete a `.base` copy only for deleted paths and the old path of every
-    rename. Write each updated pack's ledger entry per pack-install.md's
+    rename. Write the ledger entry of each updated pack per pack-install.md's
     **Record the pack** step, with `via: "update"` and `cliVersion` from
-    `plan.cliVersion`. Finally, delete `.groundwork/update/`.
+    `plan.cliVersion`. An updated pack is every outdated pack, and also
+    every other ledger pack that step 8 wrote, deleted or renamed a file
+    of: an entry whose `source` is `pack:<name>` that the user applied,
+    took groundwork's on or resolved. `outdated: false` never exempts a
+    pack whose file changed, or the ledger keeps the old hashes and the
+    pack can never be recorded again. Finally, delete `.groundwork/update/`.
 11. **Report, briefly,** and offer a commit: what was applied, kept, skipped
     and resolved, each pack's wiring applied and skipped, the gate's result,
     the `setupSteps` still to run, and that a Claude Code restart may be

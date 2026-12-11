@@ -99,6 +99,16 @@ the project has it, and the report gives the plan's `reason`. Then record the pa
 `cliVersion` from the update plan's `cliVersion`, and the `files` the update
 left installed for it.
 
+A ledger pack the plan marks `outdated: false` has no wiring to update, but
+when the update wrote, deleted or renamed any file of it (an entry whose
+`source` is `pack:<name>` that the user applied, took groundwork's on or
+resolved), record it too, as below, with `via: "update"` and that
+`cliVersion`. Start from its current ledger entry: give each such file the
+SHA-256 of the bytes now at its path (at `renamedTo` for a rename), drop a
+deleted file from `files`, add a file the update added and take it out of
+`dropped`, keep every other file's record, and keep its `wiring` as it is.
+`manifestSha256` is the SHA-256 of its verified `pack.json.staged`.
+
 ## Record the pack
 
 The final step, once the pack's files and wiring are in place: record it in
