@@ -1,5 +1,12 @@
 # @monte3l/groundwork
 
+## [1.8.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.1...@monte3l/groundwork@1.8.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **cli:** re-record a pack whose files an update changed ([#501](https://github.com/monte3l/m3l-groundwork/issues/501)) ([db8d492](https://github.com/monte3l/m3l-groundwork/commit/db8d4929da03b4ba923ef5413d515dadcf8fe982))
+
 ## [1.8.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.0...@monte3l/groundwork@1.8.1) (2026-12-11)
 
 
