@@ -96,14 +96,27 @@ and `--update --fetch-base`. It checks what each command did against these
 properties and diffs the per-file plan against the published release
 (`--baseline`, default `latest`; `none` skips it):
 
-| Property | Checks                                                                        | Severity |
-| -------- | ----------------------------------------------------------------------------- | -------- |
-| G1       | A command writes only inside its contract                                     | Critical |
-| G2       | No refusal or crash on a valid project, and every command classifies it alike | Blocking |
-| G4       | Lock and ledger records the run wrote match the disk                          | High     |
-| G5       | No release's unchanged copy is kept while upstream changed it                 | High     |
-| G7       | A second run reports the same result                                          | Other    |
-| G8       | The plan differs from the baseline's (each difference needs a reason)         | Info     |
+| Property | Checks                                                                                                                     | Severity |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | -------- |
+| G1       | A command writes only inside its contract                                                                                  | Critical |
+| G2       | No refusal or crash on a valid project, and every command classifies it alike                                              | Blocking |
+| G4       | Lock and ledger records the run wrote match the disk                                                                       | High     |
+| G5       | No release's unchanged copy is kept while upstream changed it                                                              | High     |
+| G6       | Once the staged update is applied, lock and ledger match the disk, and a new `--update` plans every written file `current` | High     |
+| G7       | A second run reports the same result, and applying a second time changes nothing                                           | Other    |
+| G8       | The plan differs from the baseline's (each difference needs a reason)                                                      | Info     |
+
+For G6 the replay applies each staged update itself, in a copy of the
+snapshot, the way `/customize update` would: once with the defaults, and once
+answering yes wherever the skill would ask (groundwork's copy, or the merged
+bytes for a merge). The skill is prose an agent follows, so this is a model of
+its Apply and Record steps and of `pack-install.md`'s update and record rules
+(`bin/lib/replay-apply.mjs`). It follows the candidate's own `update.md`
+where releases differ (which packs the Record step re-records), and the report
+names which rule it used. It does not apply pack wiring, refresh
+`.claude/skills/customize/`, move `.groundwork/base/` forward or resolve a
+conflict with the owner. In the recheck, a merged file may plan `keep`, and
+"already up to date" passes. Each policy's copy is removed after its run.
 
 It exits 1 on any critical, blocking or high finding and writes
 `report.md` and `report.json` to its work directory (`--work`, default
