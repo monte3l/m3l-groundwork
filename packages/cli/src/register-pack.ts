@@ -6,7 +6,10 @@
  * are already in the project in `.groundwork/installed-packs.json`, so
  * `--check-update` and `--update` compare them. It writes nothing but that
  * ledger (creating `.groundwork/` when absent), atomically, after every check
- * for every named pack has passed.
+ * for every named pack has passed. Each entry's `cliVersion` is the release
+ * whose recorded hashes the project's copies match best
+ * ({@link registeredPackVersion}), so a pack copied from an older release is
+ * compared from that release, not mistaken for an up-to-date one.
  */
 import assert from "node:assert/strict";
 import {
@@ -24,6 +27,7 @@ import { isRecord } from "./merge-json.js";
 import {
   LEDGER_PATH,
   LEDGER_SCHEMA_VERSION,
+  compareVersions,
   sha256Hex,
   templateFileHashes,
 } from "./pack-installation.js";
@@ -36,6 +40,8 @@ import {
 } from "./packs.js";
 import type { Pack } from "./packs.js";
 import { readMergeableLedger } from "./record-bootstrap.js";
+import { loadTemplateHistory, packHashesAt } from "./template-history.js";
+import type { TemplateHistory } from "./template-history.js";
 import { CliUsageError } from "./usage.js";
 import type { CliOptions } from "./main.js";
 
@@ -80,6 +86,94 @@ export function assertRegisterPackWriteScope(
       `register-pack mode wrote outside its scope: ${resolved}`,
     );
   }
+}
+
+/** How many of `present`'s paths hash, in `candidate`, to what the project holds. */
+function matchCount(
+  present: Readonly<Record<string, string>>,
+  candidate: Readonly<Record<string, string>>,
+): number {
+  // Hashes are of raw template bytes, with no token substitution: no pack
+  // file carries tokens today.
+  return Object.entries(present).filter(
+    ([path, sha256]) =>
+      Object.hasOwn(candidate, path) && candidate[path] === sha256,
+  ).length;
+}
+
+/** {@link registeredPackVersion}'s input. */
+interface PackVersionInput {
+  readonly name: string;
+  readonly present: Readonly<Record<string, string>>;
+  readonly running: Readonly<Record<string, string>>;
+  readonly runningVersion: string;
+  readonly history: TemplateHistory | undefined;
+}
+
+/** True when `version` is a plain `x.y.z` release `compareVersions` can order. */
+function isPlainVersion(version: string): boolean {
+  return compareVersions(version, version) !== undefined;
+}
+
+/**
+ * {@link registeredPackVersion}'s choice together with its score (`top`, the
+ * number of present files the chosen candidate matches); `top` is 0 when no
+ * candidate matches any present file.
+ */
+function scorePackVersion(input: PackVersionInput): {
+  readonly version: string;
+  readonly top: number;
+} {
+  const { name, present, running, runningVersion, history } = input;
+  let best = runningVersion;
+  let top = matchCount(present, running);
+  if (history === undefined) return { version: best, top };
+  const older = Object.keys(history.versions)
+    .filter((version) => {
+      const order = compareVersions(version, runningVersion);
+      return order !== undefined && order < 0;
+    })
+    .sort((a, b) => compareVersions(a, b) ?? 0);
+  for (const version of older) {
+    const recorded = packHashesAt(history, version, name);
+    if (recorded === undefined) continue;
+    const score = matchCount(present, recorded.files);
+    // Strictly greater: an equal later release never displaces an older
+    // one, nor the running version (which was scored first).
+    if (score > top) {
+      best = version;
+      top = score;
+    }
+  }
+  return { version: best, top };
+}
+
+/**
+ * The release a registered pack's project copies match best, for its ledger
+ * entry's `cliVersion`. Each candidate scores the number of `present` files
+ * whose sha256 equals its hash for that path: the running CLI's own pack
+ * (`running`, as `runningVersion`), and every plain `x.y.z` release in
+ * `history` older than `runningVersion` that records the pack. The result is
+ * `runningVersion` when `history` is undefined, nothing matches, or the
+ * running pack scores as high as any release; otherwise the oldest release
+ * with the top score (ties go to the oldest, as `--update`'s base inference
+ * does: over-reporting an update beats a false "up to date"). Pure; never
+ * throws.
+ *
+ * @example
+ * ```ts
+ * import { registeredPackVersion } from "./register-pack.js";
+ * const version = registeredPackVersion({
+ *   name: "quality",
+ *   present: { "a.txt": "o1" },
+ *   running: { "a.txt": "r1" },
+ *   runningVersion: "1.8.2",
+ *   history: undefined,
+ * }); // "1.8.2": no history, nothing older to match
+ * ```
+ */
+export function registeredPackVersion(input: PackVersionInput): string {
+  return scorePackVersion(input).version;
 }
 
 /** One pack's new ledger entry, as written. */
@@ -175,33 +269,48 @@ function projectFileSha256(
 /**
  * `pack`'s ledger entry from the project as it is: each file the pack ships
  * that is a regular file in the project, by its current sha256; each absent
- * one as dropped; every wiring item as skipped.
+ * one as dropped; every wiring item as skipped. Its `cliVersion` is the
+ * release those files match best ({@link registeredPackVersion}), and
+ * `matchedNone` is true when no candidate matches any of them.
  */
 function planEntry(
   targetDir: string,
   pack: Pack,
   now: string,
-  cliVersion: string,
-): RegisteredEntry {
+  runningVersion: string,
+  history: TemplateHistory | undefined,
+): { readonly entry: RegisteredEntry; readonly matchedNone: boolean } {
   const { manifest } = pack;
   const files: { path: string; sha256: string }[] = [];
   const dropped: { path: string; reason: string }[] = [];
-  const paths = Object.keys(templateFileHashes(pack.filesDir)).sort();
-  for (const path of paths) {
+  const running = templateFileHashes(pack.filesDir);
+  const present: Record<string, string> = {};
+  for (const path of Object.keys(running).sort()) {
     const sha256 = projectFileSha256(targetDir, manifest.name, path);
-    if (sha256 === undefined) dropped.push({ path, reason: DROPPED_REASON });
-    else files.push({ path, sha256 });
+    if (sha256 === undefined) {
+      dropped.push({ path, reason: DROPPED_REASON });
+    } else {
+      files.push({ path, sha256 });
+      present[path] = sha256;
+    }
   }
   if (files.length === 0) {
     throw new Error(
       `nothing of pack "${manifest.name}" is in the project -- install it with --add-pack ${manifest.name} instead`,
     );
   }
-  return {
+  const { version, top } = scorePackVersion({
+    name: manifest.name,
+    present,
+    running,
+    runningVersion,
+    history,
+  });
+  const entry: RegisteredEntry = {
     name: manifest.name,
     installedAt: now,
     via: "register",
-    cliVersion,
+    cliVersion: version,
     manifestSha256: packManifestSha256(manifest),
     files,
     wiring: {
@@ -213,6 +322,41 @@ function planEntry(
     },
     dropped,
   };
+  return { entry, matchedNone: top === 0 };
+}
+
+/**
+ * The tail of a pack's `registered` line saying which release it was recorded
+ * as: an older release its files match, none (when the history was matched
+ * against but no candidate matches any present file), or nothing.
+ */
+function versionSuffix(
+  cliVersion: string,
+  runningVersion: string,
+  matchedNone: boolean,
+  matchedHistory: boolean,
+): string {
+  if (cliVersion !== runningVersion) {
+    return `; its files match release ${cliVersion}`;
+  }
+  if (matchedHistory && matchedNone) {
+    return `; its files match no recorded release (recorded as ${runningVersion})`;
+  }
+  return "";
+}
+
+/** The `note:` line about how the history was (not) used, if any. */
+function historyNote(
+  loaded: ReturnType<typeof loadTemplateHistory>,
+  runningVersion: string,
+): string | undefined {
+  if ("note" in loaded) {
+    return `note: ${loaded.note}; packs were registered as ${runningVersion}`;
+  }
+  if (!isPlainVersion(runningVersion)) {
+    return `note: CLI version ${runningVersion} is not a plain release -- packs were registered as ${runningVersion} without matching the template history`;
+  }
+  return undefined;
 }
 
 /** `count` and `noun`, pluralised with an `s` unless `count` is 1. */
@@ -245,6 +389,21 @@ function writeLedgerAtomically(targetDir: string, text: string): void {
  * tailored file is recorded as it is), the absent ones as `dropped`, and every
  * wiring item as skipped, unchecked. Existing top-level keys and entries are
  * kept; new entries are appended in name order.
+ *
+ * Each entry's `cliVersion` is the release its present files match best
+ * against the shipped template history ({@link registeredPackVersion}): the
+ * running CLI's version unless an older release matches strictly more of
+ * them, in which case its `registered` line ends with
+ * `; its files match release <version>`. When no present file matches the
+ * running copy nor any eligible older release, the line instead ends with
+ * `; its files match no recorded release (recorded as <runningVersion>)`.
+ * Two cases skip the matching and print one note after the `registered`
+ * lines instead: a history that cannot be loaded
+ * (`note: <reason>; packs were registered as <runningVersion>`), and a
+ * running version `<v>` that is not a plain `x.y.z` release
+ * (`note: CLI version <v> is not a plain release -- packs were registered as <v> without matching the template history`);
+ * every pack is then recorded with the running version and no `match`
+ * suffix.
  *
  * Every check for every pack runs before the one write, so one bad pack
  * registers none: a missing or non-directory target, an unknown pack or one
@@ -291,27 +450,39 @@ export function runRegisterPack(options: CliOptions): void {
   }
 
   const now = new Date().toISOString();
-  const cliVersion = resolveCliVersion();
-  const entries = packs.map((pack) =>
-    planEntry(targetDir, pack, now, cliVersion),
+  const runningVersion = resolveCliVersion();
+  const loaded = loadTemplateHistory();
+  const history = "history" in loaded ? loaded.history : undefined;
+  const planned = packs.map((pack) =>
+    planEntry(targetDir, pack, now, runningVersion, history),
   );
   const ledger = {
     ...existing,
     schemaVersion: LEDGER_SCHEMA_VERSION,
-    packs: [...kept, ...entries],
+    packs: [...kept, ...planned.map(({ entry }) => entry)],
   };
   assertRegisterPackWriteScope(targetDir, [LEDGER_PATH, TEMP_LEDGER_PATH]);
   writeLedgerAtomically(targetDir, `${JSON.stringify(ledger, null, 2)}\n`);
 
-  for (const entry of entries) {
+  const matchedHistory =
+    history !== undefined && isPlainVersion(runningVersion);
+  for (const { entry, matchedNone } of planned) {
     const dropped =
       entry.dropped.length > 0
         ? `, ${String(entry.dropped.length)} not in the project (recorded as dropped)`
         : "";
+    const suffix = versionSuffix(
+      entry.cliVersion,
+      runningVersion,
+      matchedNone,
+      matchedHistory,
+    );
     console.log(
-      `registered ${entry.name}: ${counted(entry.files.length, "file")} recorded${dropped}`,
+      `registered ${entry.name}: ${counted(entry.files.length, "file")} recorded${dropped}${suffix}`,
     );
   }
+  const note = historyNote(loaded, runningVersion);
+  if (note !== undefined) console.log(note);
   console.log(
     `next: commit ${LEDGER_PATH} so every clone knows which packs the project has`,
   );
