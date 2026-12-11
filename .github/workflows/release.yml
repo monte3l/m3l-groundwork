@@ -252,7 +252,8 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/soak.yml
+    # `$/` is the same-repository form: the called file is from this commit.
+    uses: $/.github/workflows/soak.yml
     with:
       tarball-artifact: release-assets
 
