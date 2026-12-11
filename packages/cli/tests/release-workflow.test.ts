@@ -84,13 +84,13 @@ function jobBlock(name: string): JobBlock {
 
 /**
  * A same-repository reusable workflow runs from the caller's commit and cannot
- * carry a ref, so exactly `$/.github/workflows/<name>.yml` is allowed (GitHub's
- * `$/` syntax, which zizmor's self-repository audit asks for): no `..`, no
- * other path, and not the older `./` form.
+ * carry a ref, so exactly `./.github/workflows/<name>.yml` is allowed: no
+ * `..`, no other path, and not GitHub's `$/` form (the pinned actionlint 1.7.7
+ * rejects it; the job carries a zizmor suppression instead).
  */
 function isLocalWorkflow(uses: string): boolean {
   return (
-    /^\$\/\.github\/workflows\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.yml$/.test(uses) &&
+    /^\.\/\.github\/workflows\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.yml$/.test(uses) &&
     !uses.includes("..")
   );
 }
@@ -221,7 +221,7 @@ describe("release.yml", () => {
       );
       expect(uses.length).toBeGreaterThan(0);
       // A same-repository reusable workflow runs from this same commit and
-      // cannot carry a ref, so exactly `$/.github/workflows/<name>.yml` is exempt.
+      // cannot carry a ref, so exactly `./.github/workflows/<name>.yml` is exempt.
       const isPinned = (u: string): boolean => /^[^@\s]+@[0-9a-f]{40}$/.test(u);
       expect(uses.filter((u) => !isPinned(u) && !isLocalWorkflow(u))).toEqual(
         [],
@@ -229,17 +229,21 @@ describe("release.yml", () => {
     });
 
     it.each([
-      ["a path outside workflows", "$/scripts/x.yml", false],
-      ["a traversal", "$/.github/workflows/../x.yml", false],
+      ["a path outside workflows", "./scripts/x.yml", false],
+      ["a traversal", "./.github/workflows/../x.yml", false],
       [
         "a same-repository workflow with a ref",
-        "$/.github/workflows/soak.yml@main",
+        "./.github/workflows/soak.yml@main",
         false,
       ],
-      ["a non-yml file", "$/.github/workflows/soak.sh", false],
-      ["a nested path", "$/.github/workflows/a/b.yml", false],
-      ["the old ./ form", "./.github/workflows/soak.yml", false],
-      ["a same-repository workflow", "$/.github/workflows/soak.yml", true],
+      ["a non-yml file", "./.github/workflows/soak.sh", false],
+      ["a nested path", "./.github/workflows/a/b.yml", false],
+      [
+        "the $/ form (actionlint 1.7.7 rejects it)",
+        "$/.github/workflows/soak.yml",
+        false,
+      ],
+      ["a same-repository workflow", "./.github/workflows/soak.yml", true],
     ])("local-workflow allowance: %s", (_label, value, allowed) => {
       expect(isLocalWorkflow(value)).toBe(allowed);
     });
@@ -276,6 +280,11 @@ describe("release.yml", () => {
       const uses = /^ {4}uses: (\S+)/m.exec(jobBlock("soak").header)?.[1];
       expect(uses).toBeDefined();
       expect(isLocalWorkflow(uses ?? "")).toBe(true);
+    });
+
+    it("soak's uses line keeps the zizmor self-repository suppression", () => {
+      const line = /^ {4}uses: .*$/m.exec(jobBlock("soak").header)?.[0];
+      expect(line).toContain("# zizmor: ignore[self-repository]");
     });
 
     it("replay runs bin/replay.mjs on the release-assets tarball", () => {

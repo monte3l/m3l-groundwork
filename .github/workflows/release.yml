@@ -252,8 +252,11 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     permissions:
       contents: read
-    # `$/` is the same-repository form: the called file is from this commit.
-    uses: $/.github/workflows/soak.yml
+    # `./` runs the called file from this same commit. zizmor's
+    # self-repository audit prefers GitHub's newer `$/` form, but the pinned
+    # actionlint (workflow-lint.yml, from the org template) rejects `$/`, so
+    # the finding is ignored here until that pin moves.
+    uses: ./.github/workflows/soak.yml # zizmor: ignore[self-repository]
     with:
       tarball-artifact: release-assets
 
