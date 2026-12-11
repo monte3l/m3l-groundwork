@@ -61,6 +61,7 @@ Run any task with `pnpm <script>`.
 | `pnpm check:toolchain`                       | Grades `templates/core`'s TypeScript toolchain the same way (tsconfig chain, ESLint/vitest config, verify-step wiring, pins)                                                                       |
 | `pnpm check:license-headers`                 | Every tracked file outside `templates/**` has an SPDX header or a `REUSE.toml` glob; `-- --fix` inserts a missing header                                                                           |
 | `pnpm eval`                                  | **Paid, never in `verify`.** `claude plugin eval` suites; needs `claude`, credentials and network, skips cleanly without `claude`. Suites: `.claude/rules/evals.md`                                |
+| `pnpm replay`                                | **Network, never in `verify`.** Runs a CLI tarball against pinned real projects and checks the release properties (CONTRIBUTING.md, "Real-world replay")                                           |
 | `pnpm verify`                                | Every gate above (`bin/lib/verify-steps.mjs`). `node bin/verify.mjs --group <format\|lint\|typecheck\|build\|test>` is what `lefthook` and each `ci.yml` lane run; never `--step` there            |
 
 ## Git Workflow

@@ -37,6 +37,7 @@
     "check:toolchain": "node bin/check-toolchain.mjs",
     "check:license-headers": "node bin/check-license-headers.mjs",
     "eval": "node bin/eval.mjs",
+    "replay": "node bin/replay.mjs",
     "verify": "node bin/verify.mjs",
     "prepare": "lefthook install"
   },
