@@ -1,5 +1,13 @@
 # @monte3l/groundwork
 
+## [1.8.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.0...@monte3l/groundwork@1.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **cli:** read an adopted clone from its lock in --list-packs ([#495](https://github.com/monte3l/m3l-groundwork/issues/495)) ([5e55755](https://github.com/monte3l/m3l-groundwork/commit/5e55755baee85155323b0c018c69e101ca425e3b))
+* **cli:** stop the update's lock recording absent files as installed ([#496](https://github.com/monte3l/m3l-groundwork/issues/496)) ([2630723](https://github.com/monte3l/m3l-groundwork/commit/26307235a5602b628f83c2822feb59d11d4f0ede))
+
 ## [1.8.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.7.0...@monte3l/groundwork@1.8.0) (2026-12-10)
 
 
