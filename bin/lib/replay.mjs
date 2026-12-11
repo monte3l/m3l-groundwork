@@ -10,13 +10,14 @@
  * it in, so every property is testable on fixtures.
  *
  * The properties (G1 write scope, G2 refusal, crash and classification, G4
- * lock and ledger truth, G5 no silent keep, G7 idempotence, G8 diff against
- * the published release) are described in CONTRIBUTING.md, "Real-world
- * replay"; {@link SEVERITY} is the one source of their severities.
+ * lock and ledger truth, G5 no silent keep, G6 apply and recheck, G7
+ * idempotence, G8 diff against the published release) are described in
+ * CONTRIBUTING.md, "Real-world replay"; {@link SEVERITY} is the one source of
+ * their severities. The model of `/customize update`'s apply and record
+ * steps that G6 needs is in `replay-apply.mjs`.
  *
  * Only critical, blocking and high findings fail a run. G3 (a clean upgrade
- * from every recorded release) and G6 (apply the staged update, then check
- * again) are not covered yet.
+ * from every recorded release) is not covered yet.
  */
 
 /** Severity of each property. */
@@ -25,6 +26,7 @@ export const SEVERITY = Object.freeze({
   G2: "blocking",
   G4: "high",
   G5: "high",
+  G6: "high",
   G7: "other",
   G8: "info",
 });
@@ -489,6 +491,7 @@ export function renderReport({
   baseline,
   repos,
   skipped = [],
+  notes = [],
   findings,
 }) {
   const { failed, counts } = summarize(findings);
@@ -505,6 +508,7 @@ export function renderReport({
     `**${failed ? "FAIL" : "PASS"}**: ${tally || "no findings"}. Baseline: ${baseline ?? "none"}. Repositories: ${repos.join(", ")}.`,
     "",
   ];
+  for (const note of notes) lines.push(note, "");
   if (skipped.length > 0) {
     lines.push("Skipped:", "");
     for (const reason of skipped) lines.push(`- ${reason}`);

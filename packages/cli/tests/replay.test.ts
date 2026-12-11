@@ -122,6 +122,7 @@ interface ReplayLib {
     baseline?: string;
     repos: string[];
     skipped?: string[];
+    notes?: string[];
     findings: Finding[];
   }): string;
 }
@@ -147,6 +148,7 @@ describe("SEVERITY", () => {
       G2: "blocking",
       G4: "high",
       G5: "high",
+      G6: "high",
       G7: "other",
       G8: "info",
     });
@@ -902,6 +904,34 @@ describe("renderReport", () => {
     expect(out).toContain("Skipped:");
     expect(out).toContain("- no network");
     expect(out).toContain("- repo gone");
+  });
+
+  it("renders each note on its own line after the summary and before Skipped", () => {
+    const out = lib.renderReport({
+      ...base,
+      notes: ["note one", "note two"],
+      skipped: ["gone"],
+      findings: [],
+    });
+    const lines = out.split("\n");
+    const summary = lines.findIndex((l) => l.startsWith("**PASS**"));
+    expect(lines.slice(summary, summary + 6)).toEqual([
+      lines[summary],
+      "",
+      "note one",
+      "",
+      "note two",
+      "",
+    ]);
+    expect(lines[summary + 6]).toBe("Skipped:");
+  });
+
+  it("renders as before when there are no notes", () => {
+    const plain = lib.renderReport({ ...base, findings: [] });
+    expect(lib.renderReport({ ...base, notes: [], findings: [] })).toBe(plain);
+    const lines = plain.split("\n");
+    const summary = lines.findIndex((l) => l.startsWith("**PASS**"));
+    expect(lines.slice(summary + 1)).toEqual(["", ""]);
   });
 
   it("omits the skipped block when none", () => {
