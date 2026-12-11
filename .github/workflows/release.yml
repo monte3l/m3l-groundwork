@@ -14,6 +14,8 @@ name: Release
 #   1. prepare   shared: opens or updates the release PR, or on merge tags the
 #                commit and creates a DRAFT GitHub Release
 #   2. pack      builds, runs every gate and packs the tarball, with no secrets
+#      replay    replays that tarball on pinned real projects, and
+#      soak      soaks it on three platforms, both before anything is published
 #   3. publish   attests the tarball and its SBOM, attaches them to the draft,
 #                and stages the package on npm through trusted publishing
 #   4. finalize  shared: publishes the draft last, then tells m3l-plugins
@@ -77,6 +79,12 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read # actions/checkout
+    # The digests `publish` checks before it attests anything: `soak` runs
+    # third-party install scripts in this same run, so the artifact is not
+    # trusted on its name alone.
+    outputs:
+      tarball_sha256: ${{ steps.digest.outputs.tarball_sha256 }}
+      sbom_sha256: ${{ steps.digest.outputs.sbom_sha256 }}
     steps:
       # The commit the release PR merged as, which is also the one the draft's
       # tag points at.
@@ -171,6 +179,12 @@ jobs:
             bom.metadata.component.hashes = [{ alg: "SHA-256", content: digest }];
             fs.writeFileSync(sbomPath, JSON.stringify(bom, null, 2) + "\n");
           ' "${tarball}.cdx.json" "$tarball"
+      - name: Record the digests of the tarball and its SBOM
+        id: digest
+        run: |
+          tarball="$(find release-assets -name '*.tgz' -print -quit)"
+          echo "tarball_sha256=$(sha256sum "$tarball" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sbom_sha256=$(sha256sum "${tarball}.cdx.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
@@ -178,9 +192,79 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The real-world replay (CONTRIBUTING.md, "Real-world replay") on the exact
+  # tarball `pack` built, against the release on npm today. Any critical,
+  # blocking or high finding fails it, and `publish` does not start, so the
+  # canary runs before anyone is asked to approve `release`. The replay runs
+  # repository code, so this job holds `contents: read` and nothing else.
+  replay:
+    name: Replay the tarball
+    needs: [prepare, pack]
+    if: needs.prepare.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The replay imports only Node built-ins and calls npm and git, so no
+      # pnpm and no install.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Replay
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node bin/replay.mjs \
+            --candidate "$GITHUB_WORKSPACE/release-assets/monte3l-groundwork-${VERSION}.tgz" \
+            --baseline latest --work "$RUNNER_TEMP/replay"
+      - name: Add the report to the summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/replay/report.md" ]; then
+            cat "$RUNNER_TEMP/replay/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: replay-report
+          path: |
+            ${{ runner.temp }}/replay/report.md
+            ${{ runner.temp }}/replay/report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # bin/soak.sh on the same tarball, on Linux x64, Linux arm64 and macOS,
+  # before it is published: a bootstrap of every pack, its own install and
+  # gate run, and adopt mode on three public repositories.
+  soak:
+    name: Soak the tarball
+    needs: [prepare, pack]
+    if: needs.prepare.outputs.releases_created == 'true'
+    permissions:
+      contents: read
+    # `./` runs the called file from this same commit. zizmor's
+    # self-repository audit prefers GitHub's newer `$/` form, but the pinned
+    # actionlint (workflow-lint.yml, from the org template) rejects `$/`, so
+    # the finding is ignored here until that pin moves.
+    uses: ./.github/workflows/soak.yml # zizmor: ignore[self-repository]
+    with:
+      tarball-artifact: release-assets
+
   publish:
     name: Publish to npm
-    needs: [prepare, pack]
+    # The default success() status check applies: a failed or skipped replay
+    # or soak leaves this job, and everything after it, not run.
+    needs: [prepare, pack, replay, soak]
     if: needs.prepare.outputs.releases_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -228,6 +312,27 @@ jobs:
         with:
           name: release-assets
           path: release-assets
+      # `soak` ran third-party install scripts in this run, so the artifact is
+      # held to the digests `pack` recorded before anything is attested.
+      - name: Check the assets are the ones pack built
+        env:
+          TARBALL_SHA256: ${{ needs.pack.outputs.tarball_sha256 }}
+          SBOM_SHA256: ${{ needs.pack.outputs.sbom_sha256 }}
+        run: |
+          shopt -s nullglob
+          tarballs=(release-assets/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error title=Release assets changed::expected one tarball, found ${#tarballs[@]}"
+            exit 1
+          fi
+          got_tarball="$(sha256sum "${tarballs[0]}" | cut -d' ' -f1)"
+          got_sbom="$(sha256sum "${tarballs[0]}.cdx.json" | cut -d' ' -f1)"
+          if [ -z "$TARBALL_SHA256" ] || [ "$got_tarball" != "$TARBALL_SHA256" ] \
+            || [ -z "$SBOM_SHA256" ] || [ "$got_sbom" != "$SBOM_SHA256" ]; then
+            echo "::error title=Release assets changed::the downloaded tarball or SBOM does not match the digest pack recorded"
+            exit 1
+          fi
+          echo "tarball and SBOM match pack's digests"
       # The draft's tag is made at the commit the release PR merged as. The
       # attestations name this run's commit, so a tag anywhere else means the
       # release and the build disagree, and nothing is attested or staged.

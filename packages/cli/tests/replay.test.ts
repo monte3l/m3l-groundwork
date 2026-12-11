@@ -117,6 +117,15 @@ interface ReplayLib {
     failed: boolean;
     counts: Record<string, number>;
   };
+  applyKnown(
+    findings: (Finding & { tracker?: string })[],
+    doc: unknown,
+    today: string,
+  ): {
+    findings: (Finding & { tracker?: string })[];
+    problems: string[];
+    unused: string[];
+  };
   renderReport(run: {
     candidate: string;
     baseline?: string;
@@ -961,11 +970,169 @@ describe("renderReport", () => {
     ]);
   });
 
+  it("renders a tracked finding as known (tracker), after high and before other", () => {
+    const out = lib.renderReport({
+      ...base,
+      findings: [
+        mk("G7", "other", "o"),
+        { ...mk("G2", "known", "k"), tracker: "M3L-278" } as Finding,
+        mk("G4", "high", "h"),
+      ],
+    });
+    const rows = out.split("\n").filter((l) => /^\| (?!Severity|---)/.test(l));
+    expect(rows.map((r) => r.split(" | ")[0])).toEqual([
+      "| high",
+      "| known (M3L-278)",
+      "| other",
+    ]);
+    expect(out).toContain("1 known");
+  });
+
+  it("passes a report whose only finding is known", () => {
+    const out = lib.renderReport({
+      ...base,
+      findings: [{ ...mk("G2", "known"), tracker: "M3L-278" } as Finding],
+    });
+    expect(out).toContain("**PASS**: 1 known.");
+  });
+
   it("escapes pipes in messages", () => {
     const out = lib.renderReport({
       ...base,
       findings: [mk("G4", "high", "a|b")],
     });
     expect(out).toContain("a\\|b");
+  });
+});
+
+describe("applyKnown", () => {
+  const today = "2026-12-11";
+  const entry = {
+    property: "G2",
+    repo,
+    command,
+    tracker: "M3L-278",
+    until: "2027-01-01",
+  };
+  const doc = (...known: unknown[]): unknown => ({ known });
+
+  it("turns a matching blocking finding into known with its tracker and stops failing the run", () => {
+    const input = [mk("G2", "blocking", "boom here")];
+    expect(lib.summarize(input).failed).toBe(true);
+    const out = lib.applyKnown(input, doc({ ...entry, match: "boom" }), today);
+    expect(out.findings).toEqual([
+      { ...mk("G2", "known", "boom here"), tracker: "M3L-278" },
+    ]);
+    expect(out.problems).toEqual([]);
+    expect(out.unused).toEqual([]);
+    expect(lib.summarize(out.findings).failed).toBe(false);
+  });
+
+  it("matches any message when match is omitted", () => {
+    const out = lib.applyKnown(
+      [mk("G2", "blocking", "anything")],
+      doc(entry),
+      today,
+    );
+    expect(out.findings[0]?.severity).toBe("known");
+  });
+
+  it.each([
+    ["match", { ...entry, match: "nope" }],
+    ["property", { ...entry, property: "G3" }],
+    ["repo", { ...entry, repo: "other" }],
+    ["command", { ...entry, command: "--check-update" }],
+  ])("leaves the finding untouched when %s differs", (_name, e) => {
+    const f = mk("G2", "blocking", "boom");
+    const out = lib.applyKnown([f], doc(e), today);
+    expect(out.findings).toEqual([f]);
+    expect(out.findings[0]?.tracker).toBeUndefined();
+    expect(out.unused).toHaveLength(1);
+    expect(out.unused[0]).toContain("M3L-278");
+  });
+
+  it("still matches when until equals today", () => {
+    const out = lib.applyKnown(
+      [mk("G2", "blocking")],
+      doc({ ...entry, until: today }),
+      today,
+    );
+    expect(out.findings[0]?.severity).toBe("known");
+  });
+
+  it("does not match after until, and does not list the expired entry as unused", () => {
+    const f = mk("G2", "blocking");
+    const out = lib.applyKnown(
+      [f],
+      doc({ ...entry, until: "2026-12-10" }),
+      today,
+    );
+    expect(out.findings).toEqual([f]);
+    expect(out.unused).toEqual([]);
+    expect(out.problems).toEqual([]);
+  });
+
+  it("lists a current entry that matched nothing as unused", () => {
+    const out = lib.applyKnown([], doc(entry), today);
+    expect(out.unused).toEqual([
+      "known entry for G2 r --update (M3L-278) matched nothing",
+    ]);
+  });
+
+  it.each([
+    ["a missing field", { ...entry, tracker: undefined }, "tracker"],
+    ["an empty string", { ...entry, repo: "" }, "repo"],
+    ["a bad until format", { ...entry, until: "1/1/2027" }, "until"],
+    ["a non-string match", { ...entry, match: 5 }, "match"],
+    ["an empty match", { ...entry, match: "" }, "match (empty)"],
+    ["an until with month 13", { ...entry, until: "2027-13-45" }, "until"],
+    [
+      "an until on a non-leap Feb 30",
+      { ...entry, until: "2027-02-30" },
+      "until",
+    ],
+    [
+      "an until on a non-leap Feb 29",
+      { ...entry, until: "2027-02-29" },
+      "until",
+    ],
+  ])("reports %s as a problem", (_name, e, field) => {
+    const out = lib.applyKnown([mk("G2", "blocking")], doc(e), today);
+    expect(out.problems).toHaveLength(1);
+    expect(out.problems[0]).toContain("known entry 0 is invalid");
+    expect(out.problems[0]).toContain(field);
+    expect(out.findings[0]?.severity).toBe("blocking");
+    expect(out.unused).toEqual([]);
+  });
+
+  it("accepts a real leap day as until", () => {
+    const out = lib.applyKnown(
+      [mk("G2", "blocking")],
+      doc({ ...entry, until: "2028-02-29" }),
+      today,
+    );
+    expect(out.problems).toEqual([]);
+    expect(out.findings[0]?.severity).toBe("known");
+  });
+
+  it("reports a doc without a known array, and none for an undefined doc", () => {
+    expect(lib.applyKnown([], {}, today).problems).toHaveLength(1);
+    expect(lib.applyKnown([], { known: "x" }, today).problems).toHaveLength(1);
+    expect(lib.applyKnown([], undefined, today)).toEqual({
+      findings: [],
+      problems: [],
+      unused: [],
+    });
+  });
+
+  it("does not mutate the input findings or array", () => {
+    const f = mk("G2", "blocking", "boom");
+    const input = [f];
+    const snapshot = structuredClone(input);
+    const out = lib.applyKnown(input, doc(entry), today);
+    expect(out.findings).not.toBe(input);
+    expect(input).toEqual(snapshot);
+    expect(f.severity).toBe("blocking");
+    expect(Object.hasOwn(f, "tracker")).toBe(false);
   });
 });

@@ -3,18 +3,26 @@
 
 name: Soak (published package)
 
-# What this does: installs the PUBLISHED `@monte3l/groundwork` from the npm
-# registry, never the checkout, and runs `bin/soak.sh` against it on Linux x64,
-# Linux arm64 and macOS: the negative-path checks, a fresh bootstrap of every
-# pack combination (each one's own install and gate run), and adopt mode on
-# three public repositories. `ci.yml`'s e2e lanes run the built checkout, on
-# Linux x64 and macOS, so this is the one place the registry artifact, and
-# Linux arm64, get exercised before a promotion or after a release.
+# What this does: runs `bin/soak.sh` on Linux x64, Linux arm64 and macOS
+# against a release artifact, never the checkout: the negative-path checks, a
+# fresh bootstrap of every pack combination (each one's own install and gate
+# run), and adopt mode on three public repositories. `ci.yml`'s e2e lanes run
+# the built checkout, on Linux x64 and macOS, so this is the one place the
+# release artifact, and Linux arm64, get exercised.
 #
-# Manual only, and not a required check. Run it with
-# `gh workflow run soak.yml -f version=<dist-tag or exact version>`. It reads
-# nothing secret and holds a read-only token.
+# Two ways in, neither a required check, both with a read-only token and
+# nothing secret:
+#   - release.yml calls it with `tarball-artifact: release-assets`, so the
+#     exact tarball `pack` built is soaked before `publish` stages it.
+#   - by hand, `gh workflow run soak.yml -f version=<dist-tag or version>`,
+#     to soak what is on the npm registry.
 on:
+  workflow_call:
+    inputs:
+      tarball-artifact:
+        description: "name of this run's artifact holding the one .tgz to soak"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -25,8 +33,10 @@ on:
 
 permissions: {}
 
+# A call from release.yml runs inside the release's own run and concurrency
+# group, so it gets a group of its own run; a manual soak keeps one per version.
 concurrency:
-  group: soak-${{ inputs.version }}
+  group: soak-${{ inputs.tarball-artifact != '' && github.run_id || inputs.version }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +63,27 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
+          # No package-manager cache: release.yml calls this workflow.
+          package-manager-cache: false
+      - name: Download the tarball
+        if: inputs.tarball-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.tarball-artifact }}
+          path: ${{ runner.temp }}/candidate
+      - name: Soak the tarball
+        if: inputs.tarball-artifact != ''
+        working-directory: ${{ runner.temp }}
+        run: |
+          shopt -s nullglob
+          tarballs=("$RUNNER_TEMP"/candidate/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "expected one tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/bin/soak.sh" -t "${tarballs[0]}" -w "$RUNNER_TEMP/soak"
       - name: Soak the published package
+        if: inputs.tarball-artifact == ''
         # The input goes in through the environment, never interpolated into
         # the script text, and `bin/soak.sh` rejects anything but a version
         # or dist-tag.

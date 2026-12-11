@@ -19,6 +19,7 @@
  *     [--repos <name,name>]                                default: every snapshot
  *     [--work <dir>]                                       default: <tmp>/m3l-replay
  *     [--snapshots <file>]                                 default: bin/replay-snapshots.json
+ *     [--known <file | none>]                              default: bin/replay-known.json
  *     [--json]                                             print report.json instead of Markdown
  *
  * To replay the current checkout, pack it first:
@@ -54,6 +55,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
   UPDATABLE_ORIGINS,
+  applyKnown,
   checkClassification,
   checkIdempotence,
   checkLedgerTruth,
@@ -94,6 +96,7 @@ function parseArgs(argv) {
     baseline: "latest",
     work: join(tmpdir(), "m3l-replay"),
     snapshots: join(ROOT, "bin", "replay-snapshots.json"),
+    known: join(ROOT, "bin", "replay-known.json"),
     json: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -111,7 +114,11 @@ function parseArgs(argv) {
     else if (arg === "--repos") opts.repos = value().split(",");
     else if (arg === "--work") opts.work = resolve(value());
     else if (arg === "--snapshots") opts.snapshots = resolve(value());
-    else if (arg === "--json") opts.json = true;
+    else if (arg === "--known") {
+      const v = value();
+      opts.known = v === "none" ? v : resolve(v);
+      opts.knownGiven = true;
+    } else if (arg === "--json") opts.json = true;
     else throw new SetupError(`unknown option: ${arg}`);
   }
   if (opts.candidate === undefined)
@@ -818,6 +825,18 @@ function main() {
     }
   }
 
+  const knownDoc = opts.known === "none" ? undefined : readJson(opts.known);
+  if (knownDoc?.invalid !== undefined) throw new SetupError(knownDoc.invalid);
+  if (opts.knownGiven && opts.known !== "none" && knownDoc === undefined)
+    throw new SetupError(`--known ${opts.known}: no such file`);
+  const known = applyKnown(
+    findings,
+    knownDoc,
+    new Date().toISOString().slice(0, 10),
+  );
+  if (known.problems.length > 0)
+    throw new SetupError(`${opts.known}: ${known.problems.join("; ")}`);
+
   const report = {
     candidate: candidate.label,
     baseline: baseline?.label,
@@ -825,8 +844,9 @@ function main() {
     skipped,
     notes: [
       `The apply model re-records the ledger by the candidate skill's ${candidate.recordRule} rule.`,
+      ...known.unused,
     ],
-    findings,
+    findings: known.findings,
   };
   const markdown = renderReport(report);
   writeFileSync(
@@ -846,7 +866,7 @@ function main() {
     );
     return 2;
   }
-  return summarize(findings).failed ? 1 : 0;
+  return summarize(known.findings).failed ? 1 : 0;
 }
 
 try {

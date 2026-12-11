@@ -41,7 +41,13 @@ committed as `chore` never ships. A push to `main` runs `release.yml`:
    GitHub Release.
 2. `pack` runs `pnpm audit`, the full `pnpm verify`, `pnpm test:e2e`, packs the
    tarball once and generates its SBOM. It holds `contents: read` and nothing else.
-3. `publish`, the only job holding `id-token: write`, checks the draft's tag
+   Then `replay` (the real-world replay against the release on npm) and `soak`
+   (`soak.yml` on three platforms) run on that exact tarball, also with
+   `contents: read`; `publish` needs both to succeed. `soak` runs third-party
+   install scripts in the same run, so `pack` records the tarball's and SBOM's
+   SHA-256 as job outputs.
+3. `publish`, the only job holding `id-token: write`, first checks the
+   downloaded tarball and SBOM against those digests, then checks the draft's tag
    points at the built commit, attests the tarball (provenance, whose Sigstore
    bundle is attached as `<tarball>.sigstore.json`) and its SBOM, attaches the
    three files to the draft, reads them back, and last stages the package on
