@@ -275,9 +275,7 @@
     "claude-md-management@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true,
-    "m3l-prompt-optimizer@monte3l": true,
-    "plugin-dev@claude-plugins-official": true,
-    "m3l-mentor@monte3l": true
+    "plugin-dev@claude-plugins-official": true
   },
   "worktree": {
     "baseRef": "fresh"

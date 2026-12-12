@@ -87,6 +87,7 @@ or new branch in the main checkout itself, so work happens in a worktree off
 
 This repo runs on `templates/core`'s own harness, installed by adopting itself
 (`docs/known-gaps.md`), with `packages/*/{src,tests}/**` in every path-shape rule.
+Plugins split by scope: `.claude/settings.json` enables only `claude-plugins-official` plugins; an `m3l-*` plugin is personal, installed with `claude plugin install <name>@monte3l --scope local` (CONTRIBUTING.md, "Setup").
 
 **Hub-and-spoke is mandatory and hook-enforced, deliberately, with no
 project-level opt-out.** The hub plans and dispatches to spokes, and never
