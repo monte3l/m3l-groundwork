@@ -81,9 +81,10 @@ The detail behind each of these, and the other accepted gaps, is in
 - **Only a schema 1-4 adopt inventory still reads additions from an absolute
   `templateRoot`.** From schema 5 they are staged and hash-checked, and Step 0
   reports a vanished path and asks for a re-run. (tracker: M3L-74)
-- **This repository's harness does not enforce worktree-only development.** The
-  `worktrees` pack ships that, and this repository has not installed it.
-  (tracker: M3L-75)
+- **Worktree-only editing is enforced by `guard-shared-checkout.mjs`, not by
+  the `worktrees` pack.** The hook blocks any edit, `git commit` or new branch in
+  the main checkout, so work happens in a worktree off `origin/main`. The rest of
+  the `worktrees` pack will not be installed here. (tracker: M3L-75)
 - **GitHub settings live outside the repository.** Org-write and secret-write
   actions need a human, so they were applied by hand. The commands are in
   [`docs/github-blueprint.md`](docs/github-blueprint.md). (tracker: M3L-76)
@@ -91,9 +92,8 @@ The detail behind each of these, and the other accepted gaps, is in
 
 ## Unverified
 
-| Claim                                                                                                      | Source                                                                                         | Date       |
-| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| A manually dispatched workflow that runs the Claude Code CLI's `/code-review` directly would post reliably | This roadmap called it unproven. Carried over and not tested for this change (tracker: M3L-39) | 2026-11-20 |
+No claim is unverified right now. Automated PR review is tracked under Known
+limits (tracker: M3L-48).
 
 ## What this project will not do
 

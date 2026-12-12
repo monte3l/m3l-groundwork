@@ -22,8 +22,9 @@
   2.1.332, 2026-11-25, with a debug copy of the mod that stamped the resolved
   theme and palette into each row): a `theme` in `settings.json` and a choice
   made with `/theme` both reach the mod, and a `/theme` change shows after the
-  next start. The coloured segments themselves were not seen, because the rows
-  in that session carried no effort or elapsed time to colour. `quality`:
+  next start. **Accepted limit:** the coloured effort and elapsed-time segments
+  have not been seen in a live session, because the rows observed carried no
+  effort or elapsed time to colour, and no further live check is planned. `quality`:
   `type-design-analyzer` agent and the `check-file-budget` ratchet. `claude-github`:
   `claude-action` in mention-mode and an automated PR-review workflow, which
   need an auth secret the pack cannot create. `github`: three `gh` skills.
