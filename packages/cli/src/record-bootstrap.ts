@@ -111,6 +111,25 @@ function ledgerDefect(value: unknown): string | undefined {
 }
 
 /**
+ * Thrown by {@link readMergeableLedger} when the ledger's content is not a
+ * valid ledger (as opposed to an I/O failure reading it), so a caller can
+ * tell a fact about the project from a failure of the machine.
+ *
+ * @example
+ * ```ts
+ * import { InvalidLedgerError, readMergeableLedger } from "./record-bootstrap.js";
+ *
+ * try {
+ *   readMergeableLedger("/work/app", "--register-pack");
+ * } catch (error) {
+ *   if (error instanceof InvalidLedgerError) console.error(error.message);
+ *   else throw error;
+ * }
+ * ```
+ */
+export class InvalidLedgerError extends Error {}
+
+/**
  * The existing installed-packs ledger's top-level object, `undefined` when
  * there is none -- the one validation every CLI writer of the ledger
  * (fresh mode's record, `--register-pack`) merges through. Call it only
@@ -119,7 +138,7 @@ function ledgerDefect(value: unknown): string | undefined {
  *
  * @param rerunWith - The flags the advice tells the reader to re-run with
  *   (`"--fresh --force"` for fresh mode).
- * @throws `Error` naming {@link LEDGER_PATH} and "not a valid ledger" on
+ * @throws {@link InvalidLedgerError} naming {@link LEDGER_PATH} and "not a valid ledger" on
  *   invalid JSON, a non-object, a `schemaVersion` other than 1, a non-array
  *   `packs` or an entry named `__proto__`/`constructor`/`prototype`; the
  *   parser's own error is not chained, since its message can quote the
@@ -149,7 +168,7 @@ export function readMergeableLedger(
     defect = "invalid JSON";
   }
   if (defect !== undefined || !isRecord(value)) {
-    throw new Error(
+    throw new InvalidLedgerError(
       `${LEDGER_PATH} in ${targetDir} is not a valid ledger (${defect ?? "not a JSON object"}) -- fix or remove it, then re-run with ${rerunWith}`,
     );
   }

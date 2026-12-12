@@ -21,7 +21,10 @@ import {
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { diffPackWiring } from "../src/pack-wiring-diff.js";
+import {
+  diffPackWiring,
+  observeAppliedWiring,
+} from "../src/pack-wiring-diff.js";
 import type { PackManifest, PackWiring } from "../src/packs.js";
 import { snapshotTree } from "./add-pack-fixtures.js";
 
@@ -459,4 +462,181 @@ describe("diffPackWiring properties", () => {
       }),
     );
   });
+});
+
+const NOT_HELD =
+  "the project does not hold this pack's value for it after the update";
+
+/**
+ * `observeAppliedWiring(projectDir, manifest)`: for each item name of
+ * `wiringItemNames(manifest.wiring)`, `applied` when the project holds the
+ * manifest's value, else `skipped` with a reason. Returns
+ * `{ applied: string[], skipped: { item, reason }[] }`, the ledger's shape.
+ */
+describe("observeAppliedWiring", () => {
+  const wiring: Partial<PackWiring> = {
+    settings: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [hook("node a.mjs", 5), hook("node b.mjs", 6)],
+        },
+      ],
+    },
+    settingsTopLevel: {
+      statusLine: { type: "command", command: "node s.mjs" },
+    },
+    packageScripts: { lint: "eslint ." },
+    verifySteps: [{ id: "step", group: "lint", name: "S", cmd: ["true"] }],
+  };
+  const held = (): void => {
+    put(".claude/settings.json", {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [hook("node a.mjs", 5), hook("node b.mjs", 6)],
+          },
+        ],
+      },
+      statusLine: { type: "command", command: "node s.mjs" },
+    });
+    put("package.json", { scripts: { lint: "eslint ." } });
+    put("bin/lib/verify-steps.packs.json", [
+      { id: "step", group: "lint", name: "S", cmd: ["true"] },
+    ]);
+  };
+  const observe = (w: Partial<PackWiring> = wiring) =>
+    observeAppliedWiring(project, manifest(w));
+
+  it("reports every item applied, in wiringItemNames order, when the project holds them all", () => {
+    held();
+    expect(observe()).toEqual({
+      applied: [
+        "settings:PreToolUse",
+        "settingsTopLevel:statusLine",
+        "packageScripts:lint",
+        "verifySteps:step",
+      ],
+      skipped: [],
+    });
+  });
+
+  it("is empty for a manifest with no wiring", () => {
+    expect(observe({})).toEqual({ applied: [], skipped: [] });
+  });
+
+  it("skips a settings event when one of its hooks is missing", () => {
+    put(".claude/settings.json", {
+      hooks: {
+        PreToolUse: [{ matcher: "Bash", hooks: [hook("node a.mjs", 5)] }],
+      },
+    });
+    const result = observe({
+      settings: wiring.settings as PackWiring["settings"],
+    });
+    expect(result).toEqual({
+      applied: [],
+      skipped: [{ item: "settings:PreToolUse", reason: NOT_HELD }],
+    });
+  });
+
+  it.each([
+    ["a different timeout", "Bash", 99],
+    ["a different matcher", "Write", 5],
+  ])("skips a settings event whose hook has %s", (_n, matcher, timeout) => {
+    put(".claude/settings.json", {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher,
+            hooks: [hook("node a.mjs", timeout), hook("node b.mjs", 6)],
+          },
+        ],
+      },
+    });
+    expect(
+      observe({ settings: wiring.settings as PackWiring["settings"] }).skipped,
+    ).toEqual([{ item: "settings:PreToolUse", reason: NOT_HELD }]);
+  });
+
+  it("skips a differing top-level key, script and verify step", () => {
+    put(".claude/settings.json", { statusLine: { type: "other" } });
+    put("package.json", { scripts: { lint: "eslint --fix ." } });
+    put("bin/lib/verify-steps.packs.json", [
+      { id: "step", group: "lint", name: "S", cmd: ["false"] },
+    ]);
+    expect(observe({ ...wiring, settings: {} })).toEqual({
+      applied: [],
+      skipped: [
+        { item: "settingsTopLevel:statusLine", reason: NOT_HELD },
+        { item: "packageScripts:lint", reason: NOT_HELD },
+        { item: "verifySteps:step", reason: NOT_HELD },
+      ],
+    });
+  });
+
+  it("skips every item when the project files are absent", () => {
+    const result = observe();
+    expect(result.applied).toEqual([]);
+    expect(result.skipped.map((s) => s.item)).toEqual([
+      "settings:PreToolUse",
+      "settingsTopLevel:statusLine",
+      "packageScripts:lint",
+      "verifySteps:step",
+    ]);
+  });
+
+  it.each([
+    [".claude/settings.json", "settings:PreToolUse"],
+    ["package.json", "packageScripts:lint"],
+    ["bin/lib/verify-steps.packs.json", "verifySteps:step"],
+  ])("says %s could not be read when it is not valid JSON", (file, item) => {
+    held();
+    writeFileSync(join(project, file), "{ not json");
+    const result = observe();
+    expect(result.skipped).toContainEqual({
+      item,
+      reason: `${file} could not be read`,
+    });
+    expect(result.applied).not.toContain(item);
+  });
+
+  it("judges each item on its own file", () => {
+    held();
+    writeFileSync(join(project, "package.json"), "{ not json");
+    expect(observe().applied).toEqual([
+      "settings:PreToolUse",
+      "settingsTopLevel:statusLine",
+      "verifySteps:step",
+    ]);
+  });
+
+  it("never writes to the project", () => {
+    held();
+    const before = snapshotTree(project);
+    observe();
+    expect(snapshotTree(project)).toEqual(before);
+  });
+});
+
+describe("observeAppliedWiring: prototype-sensitive item names", () => {
+  it.each(["__proto__", "constructor", "prototype"])(
+    "skips a packageScripts key %s as 'this item cannot be checked', never applied",
+    (key) => {
+      const scripts = JSON.parse(
+        `{ ${JSON.stringify(key)}: "echo hi" }`,
+      ) as Record<string, string>;
+      put("package.json", { scripts: { lint: "eslint ." } });
+      const result = observeAppliedWiring(
+        project,
+        manifest({ packageScripts: scripts }),
+      );
+      expect(result.applied).not.toContain(`packageScripts:${key}`);
+      expect(result.skipped).toContainEqual({
+        item: `packageScripts:${key}`,
+        reason: "this item cannot be checked",
+      });
+    },
+  );
 });

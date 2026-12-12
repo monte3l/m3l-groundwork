@@ -43,7 +43,6 @@ import {
   CORE_PATHS,
   FILE_SLOTS,
   PACKS,
-  RECORD_RULE,
   REPO,
   RUNNING,
   applyStaged,
@@ -524,12 +523,7 @@ class Apply extends Step {
       ...problems.map((p) => replay.finding("G6", REPO, command, p)),
     );
     const before = snapshotTree(real.dir);
-    const applied = applyStaged(real.dir, {
-      plan,
-      ops,
-      rule: RECORD_RULE,
-      now: NOW,
-    });
+    const applied = applyStaged(real.dir, { ops, now: NOW });
     real.findings.push(
       ...applied.problems.map((p) =>
         replay.finding(

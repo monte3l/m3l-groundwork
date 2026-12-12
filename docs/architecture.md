@@ -198,7 +198,7 @@ date.
   default is accepted: each file the update brings forward gets the pristine new
   bytes as its base (never the merged text), files left alone keep their old base,
   and its `updatedAt` is the previous lock's (or the epoch) so the plan stays
-  deterministic; `/customize update` sets the real time when it writes the lock.
+  deterministic; `--record-update` sets the real time when it writes the lock.
   `plan.json` lists every file, its action and the sha256 of everything staged,
   so a changed or missing file stops the apply step. Two runs on an unchanged
   project give a byte-identical plan apart from `generatedAt`.
@@ -223,9 +223,14 @@ sweep -- checked by a test that walks the real template tree on every run.
 staged, verifies every staged file against its hash, shows the plan, refuses
 when a path it would touch has uncommitted changes, and applies on a dedicated
 `groundwork/update-<from>-to-<to>` branch after the user confirms. It refreshes
-its own skill copy last, runs the project gate, then rewrites the lock and the
-base snapshot and deletes `.groundwork/update/`. It offers a commit and never
-pushes.
+its own skill copy last and runs the project gate. Then it runs the CLI's
+`--record-update`, which works out from the disk what was applied, kept,
+skipped, resolved or deleted, rewrites the lock, the base snapshot and the
+ledger entry of every pack the update touched, and deletes
+`.groundwork/update/` ([ADR 0004](decisions/0004-record-update-in-the-cli.md)).
+The skill passes only what the disk cannot show: `--kept` for a file the owner
+kept unchanged, and `--skipped` for one changed since staging that the owner
+skipped. It offers a commit and never pushes.
 
 `/customize add-pack <name>` is a scoped entry: a short router in `SKILL.md`
 sends it to `add-pack.md`, which skips the interview, the Step 0 reconcile
@@ -235,8 +240,8 @@ The install itself lives in `pack-install.md`, shared by adopt Round 1 and
 add-pack, so both paths install a staged pack the same way. Its last step
 records the pack in `.groundwork/installed-packs.json` (the
 [ledger](glossary.md#ledger)), which `/customize` writes and the CLI's
-`--list-packs` and `--add-pack` read. Fresh `--pack` and `--register-pack`
-are the CLI's only writers of it: `--register-pack <name>` records a pack whose
+`--list-packs` and `--add-pack` read. Fresh `--pack`, `--register-pack` and
+`--record-update` are the CLI's only writers of it: `--register-pack <name>` records a pack whose
 files are already present, hashing the project's current copy of each file
 and listing the absent ones as `dropped`, and writes nothing else
 ([ADR 0003](decisions/0003-register-pack-writes-the-ledger.md)).

@@ -16,3 +16,4 @@ says so, and the old one is marked superseded with a link forward.
 | [0001](0001-add-pack-stages-only.md)            | `--add-pack` stages only; the installed-packs ledger lives in `.groundwork/`           |
 | [0002](0002-update-stages-three-way.md)         | `--update` stages a three-way merge; a tracked lock and base record what was installed |
 | [0003](0003-register-pack-writes-the-ledger.md) | `--register-pack` records a pack already present by writing only the ledger            |
+| [0004](0004-record-update-in-the-cli.md)        | `--record-update` records an applied update; `/customize update` keeps the judgement   |

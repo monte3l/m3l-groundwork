@@ -113,6 +113,11 @@ export default {
         "decision record, reached from the Decisions page as a repository file link",
     },
     {
+      glob: "docs/decisions/0004-record-update-in-the-cli.md",
+      reason:
+        "decision record, reached from the Decisions page as a repository file link",
+    },
+    {
       glob: "CLAUDE.md",
       reason: "instructions for coding agents, not reader-facing",
     },

@@ -146,33 +146,26 @@ the owner; `current`, `keep` and `skip` leave it alone.
    CLI bootstrapped, or the project's own equivalent for an adopted one.
    Report the result honestly: a failure is reported with its output, not
    hidden or retried until it passes.
-10. **Record.** Rewrite `.groundwork/groundwork.lock.json` from
-    `lock-next.json`, patched with the user's choices: `lock-next.json`
-    assumes every default was accepted, so for an `apply` entry the user
-    skipped, restore the previous lock's record of that path; for an entry
-    the user applied or resolved, record its path with `baseSha256` set to
-    `theirsSha256` and `status` `installed`; for keep yours, record
-    `theirsSha256` with `status` `kept`. For a rename, drop the old path's
-    record and record `renamedTo` with the `sha256` of its `staged.theirs`,
-    as `staged.files` lists it; for an `apply`-default rename the user skipped, remove
-    the `renamedTo` record and restore the old path's previous record; for
-    keep yours on a rename, the record is under the `renamedTo` path, where
-    the file now sits. A `review` entry whose `theirsSha256` is `null` and
-    that the user took groundwork's on is a delete: drop its lock entry, and
-    never write a `baseSha256` of `null`. Set `updatedAt` to the current
-    time. Then move the base snapshot forward: copy `files/<path>.staged` to
-    `.groundwork/base/<path>.base` (at `renamedTo` for a rename) for every
-    entry whose theirs is staged, except one the user skipped, whose old base
-    stays; for a `current` entry, copy the unchanged project file there.
-    Delete a `.base` copy only for deleted paths and the old path of every
-    rename. Write the ledger entry of each updated pack per pack-install.md's
-    **Record the pack** step, with `via: "update"` and `cliVersion` from
-    `plan.cliVersion`. An updated pack is every outdated pack, and also
-    every other ledger pack that step 8 wrote, deleted or renamed a file
-    of: an entry whose `source` is `pack:<name>` that the user applied,
-    took groundwork's on or resolved. `outdated: false` never exempts a
-    pack whose file changed, or the ledger keeps the old hashes and the
-    pack can never be recorded again. Finally, delete `.groundwork/update/`.
+10. **Record.** Run the CLI's record command, the same release that staged
+    the plan, from the project root:
+    `npx @monte3l/groundwork@<plan.cliVersion> . --record-update`, adding
+    `--kept <path>` once per entry the user chose keep yours on (for a
+    rename, its `path`, not its `renamedTo`) and `--skipped <path>` once per
+    entry the user skipped whose file step 3 found changed since staging.
+    Pass no flag for anything else: the command reads each file's hash after
+    the apply and works out whether groundwork's copy, the user's copy or a
+    merge is there, and whether a file was deleted or moved. It rewrites
+    `.groundwork/groundwork.lock.json` from `lock-next.json` patched with
+    those outcomes, moves the base snapshot under `.groundwork/base/`
+    forward, re-records the ledger entry of every outdated pack and of every
+    other ledger pack whose file the update wrote, deleted or renamed
+    (`via: "update"`), and deletes `.groundwork/update/`. Never write the
+    lock, the ledger or `.groundwork/base/` by hand, and never delete
+    `.groundwork/update/` yourself. When the command refuses (exit 2), show
+    its message verbatim and stop: it wrote nothing. A refusal that names a
+    `--kept` or `--skipped` path means the flag and the file disagree; fix
+    the flag, never the file, and run it again. Relay the command's summary
+    line in the report.
 11. **Report, briefly,** and offer a commit: what was applied, kept, skipped
     and resolved, each pack's wiring applied and skipped, the gate's result,
     the `setupSteps` still to run, and that a Claude Code restart may be

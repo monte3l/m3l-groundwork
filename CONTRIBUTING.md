@@ -109,13 +109,11 @@ properties and diffs the per-file plan against the published release
 For G6 the replay applies each staged update itself, in a copy of the
 snapshot, the way `/customize update` would: once with the defaults, and once
 answering yes wherever the skill would ask (groundwork's copy, or the merged
-bytes for a merge). The skill is prose an agent follows, so this is a model of
-its Apply and Record steps and of `pack-install.md`'s update and record rules
-(`bin/lib/replay-apply.mjs`). It follows the candidate's own `update.md`
-where releases differ (which packs the Record step re-records), and the report
-names which rule it used. It does not apply pack wiring, refresh
-`.claude/skills/customize/`, move `.groundwork/base/` forward or resolve a
-conflict with the owner. In the recheck, a merged file may plan `keep`, and
+bytes for a merge). The skill's Apply step is prose an agent follows, so the
+replay carries a model of it (`bin/lib/replay-apply.mjs`); its Record step is
+the candidate CLI's own `--record-update`, which the replay runs after the
+apply. The model does not apply pack wiring, refresh
+`.claude/skills/customize/` or resolve a conflict with the owner. In the recheck, a merged file may plan `keep`, and
 "already up to date" passes. Each policy's copy is removed after its run.
 After the apply, the project records the candidate's own version, which npm
 does not have yet on the release pull request. So the candidate's recheck runs
