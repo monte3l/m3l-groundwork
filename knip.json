@@ -59,7 +59,11 @@
         // packages/cli/tests/replay.test.ts: isAllowedWrite, historyHashes,
         // normalize and planLines are asserted on directly by the tests, and
         // are otherwise consumed only inside replay.mjs itself.
-        "bin/lib/replay.mjs"
+        "bin/lib/replay.mjs",
+        // Same reason, same dynamic-import pattern, from
+        // packages/cli/tests/mutation-summary.test.ts: mutantsOf and
+        // MAX_SURVIVOR_ROWS are asserted on directly by the tests.
+        "bin/lib/mutation-summary.mjs"
       ],
       "project": ["bin/**/*.mjs", ".claude/hooks/**/*.mjs"]
     },

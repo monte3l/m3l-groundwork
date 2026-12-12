@@ -8,6 +8,9 @@ CHANGELOG.md
 _site/
 # Wrangler's local cache/state dir -- see .gitignore.
 tools/deploy/.wrangler/
+# StrykerJS output and sandbox -- see .gitignore.
+/reports/
+/.stryker-tmp/
 # A worktree the harness creates for a background agent (Agent tool
 # `isolation: "worktree"`, or /EnterWorktree) lands under here as a full,
 # independent checkout -- including its own copy of every file this repo

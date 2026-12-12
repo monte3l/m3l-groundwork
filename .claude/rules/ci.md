@@ -200,6 +200,16 @@ paths:
   one is a ruleset change. Accepted findings live in `bin/replay-known.json`,
   each with a tracker key and an `until` date. Same setup as `release.yml`'s
   `pack` (`pnpm/action-setup`, no cache), and no `verify.mjs` text in it.
+- `mutation.yml` runs StrykerJS (`tools/mutation/`, pinned by its own
+  lockfile like `tools/deploy`) nightly and on `workflow_dispatch` over the
+  update path's modules, and writes the score and the survivors to the job
+  summary (`bin/mutation-summary.mjs`). It is report-only by design: no
+  `pull_request` or `merge_group` trigger, `thresholds.break: null`, the
+  summary step exits 0 without a report, and it is never a required check.
+  The incremental file lives in the Actions cache (restore by prefix, save
+  under the run id). It unsets `GITHUB_STEP_SUMMARY` for the Stryker step so
+  the Vitest summary reporter does not write once per mutant. No
+  `verify.mjs` text in it, for the same reason as `release.yml`.
 - **Retired workflows** (`claude-pr-review.yml`, `claude.yml`): why they are
   gone and how to restore them is in `.claude/rules/ci-retired-workflows.md`.
   Read it before re-adding either file; it auto-loads only with the
