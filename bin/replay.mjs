@@ -626,6 +626,14 @@ function replayApply({ cli, repo, dir, plan, policy, npmEnv }) {
   const copy = `${dir}-apply-${policy}`;
   rmSync(copy, { recursive: true, force: true });
   cpSync(dir, copy, { recursive: true, verbatimSymlinks: true });
+  // The plan names the directory it was staged for, and --record-update
+  // refuses a plan for another directory. The copy stands in for the
+  // project, so point its plan at the copy.
+  const planPath = join(copy, ".groundwork", "update", "plan.json");
+  writeFileSync(
+    planPath,
+    `${JSON.stringify({ ...plan, targetDir: copy }, null, 2)}\n`,
+  );
   try {
     return applyInCopy({ cli, repo, copy, plan, policy, npmEnv });
   } finally {
