@@ -20,7 +20,7 @@ The public API has been frozen since the first `1.0.0-rc`
 (see the README's ["Versioning policy"](README.md#versioning-policy)), and
 `1.0.0` shipped it unchanged. The project follows SemVer from there: `fix`
 commits ship as patch releases and backwards-compatible `feat` commits as
-minor releases (`1.4.0` is the latest), while a breaking change to the
+minor releases (the [GitHub Releases](https://github.com/monte3l/m3l-groundwork/releases) list the latest), while a breaking change to the
 public API waits for a major release. Which commit type releases what is in
 [`.claude/rules/releases.md`](.claude/rules/releases.md), which
 [`CLAUDE.md`](CLAUDE.md#releases) summarises.
@@ -31,8 +31,11 @@ Adding a pack to an existing project has shipped
 `.groundwork/add-pack/<name>/` and installs nothing, and
 `/customize add-pack <name>` confirms and installs it, then records it in
 `.groundwork/installed-packs.json`. It extends adopt mode's survey-only
-contract rather than loosening it; what is left is in
-[`docs/known-gaps.md`](docs/known-gaps.md).
+contract rather than loosening it. Updating an existing project has shipped
+too: `--check-update` reports what changed, `--update` stages a three-way plan
+under `.groundwork/update/`, and `/customize update` applies it (see the
+README's ["Updating a project"](README.md#updating-a-project) and
+[ADR 0002](docs/decisions/0002-update-stages-three-way.md)).
 
 Keeping `templates/core` and `templates/packs/` current against upstream
 TypeScript and Anthropic guidance is ongoing, ordinary maintenance, not a
@@ -78,9 +81,10 @@ The detail behind each of these, and the other accepted gaps, is in
 - **Only a schema 1-4 adopt inventory still reads additions from an absolute
   `templateRoot`.** From schema 5 they are staged and hash-checked, and Step 0
   reports a vanished path and asks for a re-run. (tracker: M3L-74)
-- **This repository's harness does not enforce worktree-only development.** The
-  `worktrees` pack ships that, and this repository has not installed it.
-  (tracker: M3L-75)
+- **Worktree-only editing is enforced by `guard-shared-checkout.mjs`, not by
+  the `worktrees` pack.** The hook blocks any edit, `git commit` or new branch in
+  the main checkout, so work happens in a worktree off `origin/main`. The rest of
+  the `worktrees` pack will not be installed here. (tracker: M3L-75)
 - **GitHub settings live outside the repository.** Org-write and secret-write
   actions need a human, so they were applied by hand. The commands are in
   [`docs/github-blueprint.md`](docs/github-blueprint.md). (tracker: M3L-76)
@@ -88,9 +92,8 @@ The detail behind each of these, and the other accepted gaps, is in
 
 ## Unverified
 
-| Claim                                                                                                      | Source                                                                                         | Date       |
-| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| A manually dispatched workflow that runs the Claude Code CLI's `/code-review` directly would post reliably | This roadmap called it unproven. Carried over and not tested for this change (tracker: M3L-39) | 2026-11-20 |
+No claim is unverified right now. Automated PR review is tracked under Known
+limits (tracker: M3L-48).
 
 ## What this project will not do
 
