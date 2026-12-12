@@ -98,6 +98,7 @@ import {
 import { CliUsageError, USAGE } from "./usage.js";
 import { runAddPack } from "./add-pack.js";
 import { runRegisterPack } from "./register-pack.js";
+import { runRecordUpdate } from "./record-update.js";
 import { runCheckUpdate } from "./check-update.js";
 import { runUpdate } from "./update.js";
 import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
@@ -131,6 +132,12 @@ export interface CliOptions {
   checkUpdate: boolean;
   /** `--update`: stage an update under `.groundwork/update/` for `/customize update`. */
   update: boolean;
+  /** `--record-update`: record the update `/customize update` applied, under `.groundwork/`. */
+  recordUpdate: boolean;
+  /** The `--kept` paths, in order, de-duplicated; empty when not given. */
+  kept: string[];
+  /** The `--skipped` paths, in order, de-duplicated; empty when not given. */
+  skipped: string[];
   /** `--base-version`: the release `--check-update` or `--update` starts from (plain `x.y.z`). */
   baseVersion: string | undefined;
   /** `--fetch-base`: with `--check-update` or `--update`, fetch the base release from npm when needed. */
@@ -141,14 +148,16 @@ export interface CliOptions {
   json: boolean;
 }
 
-// --name and --base-version take a single value; --pack, --add-pack and
-// --register-pack are repeatable. Every other recognized flag is a bare
-// boolean.
+// --name and --base-version take a single value; --pack, --add-pack,
+// --register-pack, --kept and --skipped are repeatable. Every other
+// recognized flag is a bare boolean.
 const VALUE_FLAGS = new Set(["--name", "--base-version"]);
 const REPEATABLE_VALUE_FLAGS = new Set([
   "--pack",
   "--add-pack",
   "--register-pack",
+  "--kept",
+  "--skipped",
 ]);
 const HELP_FLAGS = new Set(["--help", "-h"]);
 const VERSION_FLAGS = new Set(["--version", "-v"]);
@@ -166,6 +175,7 @@ const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
   "--reinstall",
   "--check-update",
   "--update",
+  "--record-update",
   "--fetch-base",
   "--verbose",
   "--json",
@@ -355,6 +365,54 @@ function assertRegisterPackUsage(tokenized: TokenizedArgv): void {
   }
 }
 
+/**
+ * Rejects `--kept`/`--skipped` without `--record-update`, and
+ * `--record-update` with any mode or pack flag, as usage errors (exit 2)
+ * naming the conflicting flags literally: `--record-update` only records an
+ * update `/customize update` already applied, under `.groundwork/`. Runs
+ * before every other combination check, so the message always names
+ * `--record-update`.
+ */
+function assertRecordUpdateUsage(tokenized: TokenizedArgv): void {
+  const { flags, values, repeatableValues } = tokenized;
+  if (!flags.has("--record-update")) {
+    for (const flag of ["--kept", "--skipped"]) {
+      if (repeatableValues.has(flag)) {
+        throw new CliUsageError(
+          `${flag} only applies to --record-update -- add it, or drop ${flag}`,
+        );
+      }
+    }
+    return;
+  }
+  const conflicting = [
+    ...["--pack", "--add-pack", "--register-pack"].map((flag) =>
+      repeatableValues.has(flag) ? flag : undefined,
+    ),
+    ...["--name", "--base-version"].map((flag) =>
+      values.has(flag) ? flag : undefined,
+    ),
+    ...[
+      "--update",
+      "--check-update",
+      "--reinstall",
+      "--adopt",
+      "--fresh",
+      "--force",
+      "--skip-install",
+      "--fetch-base",
+      "--verbose",
+      "--json",
+      ...LIST_PACKS_FLAGS,
+    ].map((flag) => (flags.has(flag) ? flag : undefined)),
+  ].filter((flag) => flag !== undefined);
+  if (conflicting.length > 0) {
+    throw new CliUsageError(
+      `--record-update cannot be combined with ${conflicting.join(", ")} -- --record-update only records an applied update, under .groundwork/`,
+    );
+  }
+}
+
 /** Parses argv into structured options. Throws a `CliUsageError` (`missing <target-dir>`) on a missing target dir, unless --help/--version/--list-packs is present. */
 export function parseArgs(argv: string[]): CliOptions {
   const tokenized = tokenizeArgv(argv);
@@ -365,6 +423,7 @@ export function parseArgs(argv: string[]): CliOptions {
   const listPacks = [...LIST_PACKS_FLAGS].some((flag) => flags.has(flag));
   const checkUpdate = flags.has("--check-update");
   if (!help && !version) {
+    assertRecordUpdateUsage(tokenized);
     assertRegisterPackUsage(tokenized);
     assertCheckUpdateUsage(tokenized);
   }
@@ -394,6 +453,9 @@ export function parseArgs(argv: string[]): CliOptions {
       registerPacks: [],
       checkUpdate: false,
       update: false,
+      recordUpdate: false,
+      kept: [],
+      skipped: [],
       baseVersion: undefined,
       fetchBase: false,
       verbose: false,
@@ -447,6 +509,9 @@ export function parseArgs(argv: string[]): CliOptions {
     registerPacks,
     checkUpdate,
     update: flags.has("--update"),
+    recordUpdate: flags.has("--record-update"),
+    kept: [...new Set(repeatableValues.get("--kept") ?? [])],
+    skipped: [...new Set(repeatableValues.get("--skipped") ?? [])],
     baseVersion: values.get("--base-version"),
     fetchBase: flags.has("--fetch-base"),
     verbose: flags.has("--verbose"),
@@ -1319,6 +1384,15 @@ export function main(
       targetDir: options.targetDir,
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
+    });
+  }
+
+  if (options.recordUpdate) {
+    // Writes only under .groundwork/: never through mode detection.
+    return runRecordUpdate({
+      targetDir: options.targetDir,
+      kept: options.kept,
+      skipped: options.skipped,
     });
   }
 

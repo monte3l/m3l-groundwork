@@ -43,6 +43,8 @@ export const USAGE: string = [
   "Updates",
   "  --check-update          Is the project behind this CLI's templates? (read-only; exit 3 = yes)",
   "  --update                Stage an update under .groundwork/update/ for /customize update",
+  "  --record-update         Record an update /customize update applied: writes the lock, ledger and base under .groundwork/",
+  "  --kept, --skipped <path>  With --record-update: a file the owner kept unchanged, or skipped after it changed (repeatable)",
   "  --base-version <x.y.z>  With --check-update or --update: compare against this release",
   "  --fetch-base            With --check-update or --update: download the base release (needs npm)",
   "  --verbose               With --check-update: list every file and every note subject",
