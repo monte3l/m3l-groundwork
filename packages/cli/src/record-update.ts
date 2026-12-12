@@ -108,6 +108,8 @@ interface PlanEntry {
   readonly theirsSha256: string | null;
   readonly renamedTo: string | undefined;
   readonly stagedTheirs: string | undefined;
+  /** `staged.merged`: the staged clean-merge result of a `merge` entry. */
+  readonly stagedMerged: string | undefined;
 }
 
 /** The parts of `plan.json` this command reads. */
@@ -203,6 +205,9 @@ function parseEntry(raw: unknown): PlanEntry {
   const theirs: unknown = Object.hasOwn(staged, "theirs")
     ? staged["theirs"]
     : undefined;
+  const merged: unknown = Object.hasOwn(staged, "merged")
+    ? staged["merged"]
+    : undefined;
   return {
     path: pathField(raw, "path"),
     source: stringField(raw, "source"),
@@ -213,6 +218,8 @@ function parseEntry(raw: unknown): PlanEntry {
     renamedTo: renamed === undefined ? undefined : pathField(raw, "renamedTo"),
     stagedTheirs:
       theirs === undefined ? undefined : pathField(staged, "theirs"),
+    stagedMerged:
+      merged === undefined ? undefined : pathField(staged, "merged"),
   };
 }
 
@@ -324,14 +331,23 @@ function assertBaseDestination(targetDir: string, rel: string): void {
   });
 }
 
-/** Reads one staged file, verified against `plan.staged.files`. */
-function readStaged(targetDir: string, plan: Plan, staged: string): Buffer {
-  const expected = plan.staged.get(staged);
-  if (expected === undefined) {
+/**
+ * The sha256 `plan.staged.files` lists for the staged file `staged`; an
+ * unlisted file is refused as a usage error. The one owner of that refusal.
+ */
+function listedHash(plan: Plan, staged: string): string {
+  const hash = plan.staged.get(staged);
+  if (hash === undefined) {
     throw usage(
       `${UPDATE_DIR}/${staged} is not listed in ${PLAN_FILE}'s staged files -- ${RERUN_UPDATE}`,
     );
   }
+  return hash;
+}
+
+/** Reads one staged file, verified against `plan.staged.files`. */
+function readStaged(targetDir: string, plan: Plan, staged: string): Buffer {
+  const expected = listedHash(plan, staged);
   const bytes = readProjectBytes(targetDir, `${UPDATE_DIR}/${staged}`);
   if (bytes === undefined) {
     throw usage(`${UPDATE_DIR}/${staged} is missing -- ${RERUN_UPDATE}`);
@@ -395,9 +411,33 @@ function assertFlagPaths(
   }
 }
 
-/** Works out one entry's outcome from the disk, refusing flags and renames the disk contradicts. */
+/**
+ * The sha256 `plan.staged.files` lists for a `merge` entry's staged clean
+ * merge, `undefined` for any other entry. A named but unlisted merge is
+ * refused as {@link readStaged} refuses any unlisted staged file (both go
+ * through {@link listedHash}). The lookup runs before any `--skipped` or
+ * `--kept` flag for the entry is considered, so a malformed plan is refused
+ * regardless of the flags given.
+ */
+function mergedHashOf(plan: Plan, entry: PlanEntry): string | undefined {
+  if (entry.action !== "merge" || entry.stagedMerged === undefined) {
+    return undefined;
+  }
+  return listedHash(plan, entry.stagedMerged);
+}
+
+/**
+ * Works out one entry's outcome from the disk, refusing flags and renames
+ * the disk contradicts. An explicit `--skipped`/`--kept` wins; otherwise a
+ * file holding theirs is `applied`, one holding the staged clean merge
+ * (`mergedSha256`) is `resolved` -- even when that merge equals the
+ * project's own copy, so the lock's base moves forward and the next
+ * `--update` does not plan the same merge again -- and one still holding
+ * ours is `skipped` (`kept` for a rename).
+ */
 function judge(
   entry: PlanEntry,
+  mergedSha256: string | undefined,
   disk: (path: string) => string | null,
   kept: ReadonlySet<string>,
   skipped: ReadonlySet<string>,
@@ -446,6 +486,7 @@ function judge(
     if (old !== null) return done("skipped");
   }
   if (now === entry.theirsSha256) return done("applied");
+  if (now !== null && now === mergedSha256) return done("resolved");
   if (now === entry.oursSha256) return done(renamed ? "kept" : "skipped");
   // An absent file holds no content to record as resolved.
   if (now === null) return done("skipped");
@@ -872,7 +913,9 @@ export function runRecordUpdate(
     hashes.set(path, hash);
     return hash;
   };
-  const judged = plan.entries.map((entry) => judge(entry, disk, kept, skipped));
+  const judged = plan.entries.map((entry) =>
+    judge(entry, mergedHashOf(plan, entry), disk, kept, skipped),
+  );
   for (const { outcome, target } of judged) {
     if (!isWritten(outcome)) continue;
     const bytes = readProjectBytes(targetDir, target);
