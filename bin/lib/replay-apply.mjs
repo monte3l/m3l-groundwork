@@ -2,19 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A deterministic model of `/customize update`'s Apply and Record steps
- * (`packages/plugin/skills/customize/update.md`, steps 8 and 10, and
- * `pack-install.md`'s "Update an installed pack" and "Record the pack"), for the replay's G6 property:
- * apply the staged update the way the skill would, then hold the lock and
- * the pack ledger to the disk and run the CLI again.
+ * A deterministic model of `/customize update`'s Apply step
+ * (`packages/plugin/skills/customize/update.md`, step 8), for the replay's
+ * G6 property: apply the staged update the way the skill would, then run
+ * the CLI's own `--record-update` (the skill's Record step since ADR 0004)
+ * and hold the lock and the pack ledger it wrote to the disk.
  *
  * The skill is prose an agent follows, so the replay cannot run it. This
- * model follows the text of the candidate's own skill where versions
- * differ: {@link recordRule} reads which packs its Record step re-records.
- * It does not apply pack wiring (settings, scripts, verify steps), refresh
- * `.claude/skills/customize/`, move `.groundwork/base/` forward or resolve a
- * conflict with the owner; it takes the staged bytes. Like `replay.mjs`,
- * nothing here touches the disk: the runner does the reads and writes.
+ * model does not apply pack wiring, refresh `.claude/skills/customize/` or
+ * resolve a conflict with the owner; it takes the staged bytes. Like
+ * `replay.mjs`, nothing here touches the disk: the runner does the reads
+ * and writes.
  */
 import { finding } from "./replay.mjs";
 
@@ -31,23 +29,6 @@ const CHANGES = new Set(["take", "add", "merge", "delete", "rename"]);
 
 /** Plan actions only the owner can settle; `theirs` takes groundwork's. */
 const OWNER_DECIDES = new Set(["review", "conflict"]);
-
-/**
- * Which ledger packs the candidate's Record step re-records, read from the
- * text of its `update.md`: `outdated-only` (every pack the plan marks
- * `outdated`), or `outdated-and-written` (also every ledger pack whose file
- * the update wrote, deleted or renamed), the rule since the skill says
- * `outdated: false` never exempts such a pack.
- *
- * @param {string} updateMd the candidate's `plugin/skills/customize/update.md`
- * @returns {"outdated-only" | "outdated-and-written"}
- */
-export function recordRule(updateMd) {
-  const text = String(updateMd ?? "").replace(/\s+/g, " ");
-  return text.includes("`outdated: false` never exempts")
-    ? "outdated-and-written"
-    : "outdated-only";
-}
 
 /**
  * The file operations the skill would carry out for `policy`, and the
@@ -117,141 +98,6 @@ export function planApply(plan, policy) {
 /** A copy of `files` as a path-keyed Map, in order. */
 function byPath(files) {
   return new Map((files ?? []).map((r) => [r.path, r]));
-}
-
-/**
- * The lock the Record step writes: `lock-next.json` (which assumes every
- * default was accepted), patched with what was actually applied. An applied
- * entry is recorded `installed` with `baseSha256` = its `theirsSha256`; a
- * delete drops its record; a rename moves it to `renamedTo`; an
- * `apply`-default entry that was not applied gets the previous lock's
- * record back.
- *
- * @param {{lockNext: {files?: Array<object>}, previousLock?: {files?: Array<object>}, plan: {files?: Array<object>}, ops: Array<object>, now: string}} input
- */
-export function nextLock({ lockNext, previousLock, plan, ops, now }) {
-  const records = byPath(lockNext?.files);
-  const previous = byPath(previousLock?.files);
-  const applied = new Map(ops.map((op) => [op.entry.path, op]));
-  for (const entry of plan?.files ?? []) {
-    const op = applied.get(entry.path);
-    if (op === undefined) {
-      if (entry.default === "apply" && CHANGES.has(entry.action)) {
-        if (typeof entry.renamedTo === "string")
-          records.delete(entry.renamedTo);
-        const before = previous.get(entry.path);
-        if (before === undefined) records.delete(entry.path);
-        else records.set(entry.path, before);
-      }
-      continue;
-    }
-    if (op.kind === "delete") {
-      records.delete(entry.path);
-      continue;
-    }
-    if (op.kind === "rename") records.delete(entry.path);
-    records.set(op.target, {
-      ...(records.get(op.target) ?? {}),
-      path: op.target,
-      source: entry.source,
-      baseSha256: entry.theirsSha256,
-      status: "installed",
-    });
-  }
-  return { ...lockNext, updatedAt: now, files: [...records.values()] };
-}
-
-/** The pack a plan entry belongs to, or undefined for core and skill files. */
-function packOf(entry) {
-  return typeof entry?.source === "string" && entry.source.startsWith("pack:")
-    ? entry.source.slice("pack:".length)
-    : undefined;
-}
-
-/**
- * The ledger the Record step writes. Re-records each pack {@link recordRule}
- * names: an outdated pack from the plan's entries for it (a file matching
- * groundwork's copy gets its hash, one the owner kept gets `null`); any
- * other pack from its current entry, with the hash of each file the update
- * wrote, deleted or renamed brought up to date. `diskHash(path)` is the
- * file's hash after the apply, or `undefined` when it is absent.
- *
- * @param {{ledger?: {schemaVersion?: number, packs?: Array<object>}, plan: {cliVersion?: string, files?: Array<object>, packs?: Array<{name: string, outdated?: boolean}>}, ops: Array<object>, rule: string, diskHash: (path: string) => string | undefined, manifestSha256: (name: string) => string | undefined, now: string}} input
- */
-export function nextLedger({
-  ledger,
-  plan,
-  ops,
-  rule,
-  diskHash,
-  manifestSha256,
-  now,
-}) {
-  const outdated = new Set(
-    (plan?.packs ?? []).filter((p) => p.outdated === true).map((p) => p.name),
-  );
-  const touched = new Set(
-    ops.map((op) => packOf(op.entry)).filter((n) => n !== undefined),
-  );
-  const updated = new Set(outdated);
-  if (rule === "outdated-and-written") for (const n of touched) updated.add(n);
-  if (updated.size === 0) return ledger;
-
-  const packs = [...(ledger?.packs ?? [])];
-  const applied = new Map(ops.map((op) => [op.entry.path, op]));
-  for (const name of updated) {
-    const index = packs.findIndex((p) => p.name === name);
-    const current = index >= 0 ? packs[index] : undefined;
-    // The skill re-records "every other ledger pack": a written pack the
-    // ledger does not list gets no entry invented for it.
-    if (current === undefined && !outdated.has(name)) continue;
-    let files;
-    if (outdated.has(name)) {
-      files = [];
-      for (const entry of plan.files ?? []) {
-        if (packOf(entry) !== name) continue;
-        const op = applied.get(entry.path);
-        if (op?.kind === "delete") continue;
-        const path = op?.target ?? entry.path;
-        const sha = diskHash(path);
-        if (sha === undefined) continue;
-        files.push({
-          path,
-          sha256: sha === entry.theirsSha256 || op !== undefined ? sha : null,
-        });
-      }
-    } else {
-      const records = byPath(current?.files);
-      for (const op of ops) {
-        if (packOf(op.entry) !== name) continue;
-        if (op.kind === "delete" || op.kind === "rename")
-          records.delete(op.entry.path);
-        if (op.kind !== "delete")
-          records.set(op.target, {
-            path: op.target,
-            sha256: diskHash(op.target) ?? null,
-          });
-      }
-      files = [...records.values()];
-    }
-    const present = new Set(files.map((f) => f.path));
-    const entry = {
-      ...(current ?? {}),
-      name,
-      installedAt: now,
-      via: "update",
-      cliVersion: plan.cliVersion,
-      manifestSha256: manifestSha256(name) ?? current?.manifestSha256,
-      files,
-      wiring: current?.wiring ?? { applied: [], skipped: [] },
-      dropped: (current?.dropped ?? []).filter(
-        (d) => !present.has(typeof d === "string" ? d : d?.path),
-      ),
-    };
-    if (index >= 0) packs[index] = entry;
-    else packs.push(entry);
-  }
-  return { schemaVersion: 1, ...(ledger ?? {}), packs };
 }
 
 /**

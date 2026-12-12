@@ -23,6 +23,7 @@ import {
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { LOCK_FILE, buildLock, serializeLock } from "../src/lock.js";
+import { runRecordUpdate } from "../src/record-update.js";
 import { templateFileHashes } from "../src/pack-installation.js";
 import { loadPack } from "../src/packs.js";
 import type { TemplateHistory } from "../src/template-history.js";
@@ -152,24 +153,7 @@ interface ReplayLib {
 
 interface ApplyLib {
   POLICIES: readonly ("defaults" | "theirs")[];
-  recordRule(updateMd: string): string;
   planApply(plan: Plan, policy: string): { ops: Op[]; problems: string[] };
-  nextLock(input: {
-    lockNext: unknown;
-    previousLock: unknown;
-    plan: Plan;
-    ops: Op[];
-    now: string;
-  }): Doc;
-  nextLedger(input: {
-    ledger: Doc | undefined;
-    plan: Plan;
-    ops: Op[];
-    rule: string;
-    diskHash: (path: string) => string | undefined;
-    manifestSha256: (name: string) => string | undefined;
-    now: string;
-  }): Doc | undefined;
   checkAppliedRecords(run: {
     repo: string;
     command: string;
@@ -196,14 +180,6 @@ export const replay = (await import(binLib("replay.mjs"))) as ReplayLib;
 export const replayApply = (await import(
   binLib("replay-apply.mjs")
 )) as ApplyLib;
-
-/** The record rule the plugin's own `update.md` states. */
-export const RECORD_RULE = replayApply.recordRule(
-  readFileSync(
-    join(repoRoot, "packages", "plugin", "skills", "customize", "update.md"),
-    "utf8",
-  ),
-);
 
 export const REPO = "model";
 
@@ -286,18 +262,19 @@ export interface Applied {
 }
 
 /**
- * Carries out `ops` in `dir` from its staging, then writes the lock and the
- * ledger the skill's Record step would, and removes the staging. This
- * mirrors `applyProblems` and `applyStaged` in `bin/replay.mjs` (the source
- * it is ported from: keep the two in step; `bin/` is outside this suite's
- * scope, so the runner's copy is not shared). Applies nothing and returns `problems`
- * when {@link applyProblems} finds any.
+ * Carries out `ops` in `dir` from its staging, then runs the real
+ * `--record-update` in-process (at the model's running version) and reads the
+ * lock and the ledger back from disk. This mirrors `applyProblems` and
+ * `applyStaged` in `bin/replay.mjs` (keep the two in step; `bin/` is outside
+ * this suite's scope, so the runner's copy is not shared). Applies nothing
+ * and returns `problems` when {@link applyProblems} finds any or
+ * `--record-update` refuses.
  */
 export function applyStaged(
   dir: string,
-  input: { plan: Plan; ops: Op[]; rule: string; now: string },
+  input: { ops: Op[]; now: string },
 ): Applied {
-  const { plan, ops, rule, now } = input;
+  const { ops, now } = input;
   const problems = applyProblems(dir, ops);
   if (problems.length > 0) return { problems };
   const staging = join(dir, ".groundwork", "update");
@@ -311,30 +288,18 @@ export function applyStaged(
   }
   const lockPath = join(dir, ".groundwork", "groundwork.lock.json");
   const ledgerPath = join(dir, ".groundwork", "installed-packs.json");
-  const lock = replayApply.nextLock({
-    lockNext: readJson(join(staging, "lock-next.json")),
-    previousLock: readJson(lockPath),
-    plan,
-    ops,
-    now,
-  });
-  const ledger = replayApply.nextLedger({
-    ledger: readJson(ledgerPath),
-    plan,
-    ops,
-    rule,
-    diskHash: (path) =>
-      existsSync(abs(path)) ? sha(readFileSync(abs(path))) : undefined,
-    manifestSha256: (name) => {
-      const manifest = join(staging, "packs", name, "pack.json.staged");
-      return existsSync(manifest) ? sha(readFileSync(manifest)) : undefined;
-    },
-    now,
-  });
-  writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
-  if (ledger !== undefined)
-    writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
-  rmSync(staging, { recursive: true, force: true });
+  try {
+    runRecordUpdate(
+      { targetDir: dir },
+      { runningVersion: RUNNING, now: () => new Date(now) },
+    );
+  } catch (error) {
+    if (error instanceof Error)
+      return { problems: [`--record-update failed: ${error.message}`] };
+    throw error;
+  }
+  const lock = readJson(lockPath) ?? {};
+  const ledger = readJson(ledgerPath);
   return { problems: [], lock, ledger };
 }
 

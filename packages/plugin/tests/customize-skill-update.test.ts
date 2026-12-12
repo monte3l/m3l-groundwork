@@ -291,72 +291,43 @@ describe("update.md -- applying", () => {
 });
 
 describe("update.md -- recording", () => {
-  it("rewrites the lock from lock-next.json patched with the user's choices", () => {
-    expect(update).toContain("lock-next.json");
-    expect(update).toMatch(/patch/i);
-  });
-
-  it("moves files/*.staged into .groundwork/base/*.base", () => {
-    expect(update).toContain(".groundwork/base/");
-    expect(update).toMatch(/\.base/);
-  });
-
-  it("removes the base of deleted paths", () => {
-    expect(update).toMatch(/delet[^.]*base|base[^.]*delet/i);
-  });
-
   const step10 = update.slice(
     update.indexOf("10. **Record"),
     update.indexOf("11. **Report"),
   );
 
-  it("lock patch handles a rename: drops the old path and records renamedTo with the sha256 of staged.theirs", () => {
-    expect(step10).toMatch(/rename[^.]*drop[^.]*old path|drop[^.]*old path/i);
-    expect(step10).toContain("renamedTo");
-    expect(step10).toMatch(
-      /sha256[^.]*staged\.theirs|staged\.theirs[^.]*sha256/i,
-    );
-    expect(step10).toContain("staged.files");
-  });
-
-  it("removes the renamedTo record when an apply-default rename is skipped", () => {
-    expect(step10).toMatch(
-      /skipped[^.]*rename[^.]*renamedTo|rename[^.]*skipped[^.]*(remove|drop)[^.]*renamedTo/i,
+  it("runs the CLI's --record-update at the plan's cliVersion from the project root", () => {
+    expect(step10).toContain(
+      "npx @monte3l/groundwork@<plan.cliVersion> . --record-update",
     );
   });
 
-  it("keep yours on a rename names the path recorded", () => {
-    expect(step10).toMatch(/keep yours[^.]*rename[^.]*(path|record)/i);
-  });
-
-  it("treats a review entry with null theirsSha256 as a delete and drops the lock entry instead of writing a null baseSha256", () => {
-    expect(step10).toMatch(/theirsSha256[^.]*null|null[^.]*theirsSha256/i);
-    expect(step10).toMatch(/drop[^.]*lock entry|lock entry[^.]*dropped/i);
+  it("passes --kept <path> per keep-yours entry, using a rename's path, not its renamedTo", () => {
     expect(step10).toMatch(
-      /never[^.]*baseSha256[^.]*null|not[^.]*baseSha256[^.]*null/i,
+      /`--kept <path>` once per entry the user chose keep yours on \(for a rename, its `path`, not its `renamedTo`\)/,
     );
   });
 
-  it("copies the base from files/*.staged for every entry whose theirs is staged, and from the unchanged project file for current entries", () => {
-    expect(step10).toMatch(/every entry whose theirs is staged/i);
+  it("passes --skipped <path> per skipped entry whose file changed since staging", () => {
     expect(step10).toMatch(
-      /current[^.]*unchanged project file|unchanged project file[^.]*current/i,
+      /`--skipped <path>` once per entry the user skipped whose file step 3 found changed since staging/,
     );
   });
 
-  it("deletes the base only for deleted paths and rename old paths", () => {
+  it("never writes the lock, the ledger or .groundwork/base/ by hand, nor deletes .groundwork/update/", () => {
     expect(step10).toMatch(
-      /only[^.]*deleted path[^.]*old path|only for[^.]*deleted/i,
+      /Never write the lock, the ledger or `\.groundwork\/base\/` by hand, and never delete `\.groundwork\/update\/` yourself/,
     );
-    expect(step10).not.toMatch(/any path whose new base is not staged/i);
   });
 
-  it('writes ledger entries with via: "update"', () => {
-    expect(update).toContain('via: "update"');
+  it("shows a refusal verbatim and stops", () => {
+    expect(step10).toMatch(
+      /refuses \(exit 2\), show its message verbatim and stop/,
+    );
   });
 
-  it("deletes .groundwork/update/", () => {
-    expect(update).toMatch(/delet[^.]*\.groundwork\/update\//i);
+  it('records ledger entries with via: "update"', () => {
+    expect(step10).toContain('via: "update"');
   });
 
   it("offers but never makes a commit chore(groundwork): update baseline <a> -> <b>", () => {
@@ -425,27 +396,18 @@ describe("release-please version-marker plumbing", () => {
   });
 });
 
-describe("a ledger pack the plan marks outdated: false but whose file changed", () => {
-  it("update.md's Record step counts every ledger pack step 8 wrote, deleted or renamed a file of as updated", () => {
-    expect(update).toMatch(
-      /An updated pack is every outdated pack, and also every other ledger pack that step 8 wrote, deleted or renamed a file of: an entry whose `source` is `pack:<name>`/,
+describe("pack-install.md on the update path", () => {
+  it("says not to follow Record the pack there, and that --record-update writes the ledger with via: update", () => {
+    expect(packInstall).toMatch(
+      /Do not follow \*\*Record the pack\*\* below on this path/,
     );
+    expect(packInstall).toContain("--record-update");
+    expect(packInstall).toMatch(/with `via: "update"`/);
   });
 
-  it("update.md says outdated: false never exempts a pack whose file changed", () => {
-    expect(update).toMatch(
-      /`outdated: false` never exempts a pack whose file changed/,
-    );
-  });
-
-  it("pack-install.md records such a pack with via: update, from its current entry, hashing the bytes now at each path, keeping its wiring", () => {
+  it("covers every other ledger pack whose file the update wrote, deleted or renamed", () => {
     expect(packInstall).toMatch(
-      /ledger pack the plan marks `outdated: false`[^.]*wrote, deleted or renamed any file of it[^.]*record it too[^.]*with `via: "update"`/,
+      /every other ledger pack whose file the update wrote, deleted or renamed/,
     );
-    expect(packInstall).toMatch(/Start from its current ledger entry/);
-    expect(packInstall).toMatch(
-      /give each such file the SHA-256 of the bytes now at its path/,
-    );
-    expect(packInstall).toMatch(/keep its `wiring` as it is/);
   });
 });

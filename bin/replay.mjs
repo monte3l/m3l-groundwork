@@ -74,10 +74,7 @@ import {
   POLICIES,
   checkAppliedRecords,
   checkRecheck,
-  nextLedger,
-  nextLock,
   planApply,
-  recordRule,
 } from "./lib/replay-apply.mjs";
 import { writeNpmShim } from "./lib/replay-npm-shim.mjs";
 
@@ -211,23 +208,12 @@ function resolveCli(spec, cache, npmEnv) {
   // commands it has, so it stops here.
   const help = run(process.execPath, [bin, "--help"], { env: npmEnv });
   const historyPath = join(pkgDir, "data", "template-history.json");
-  const updateMdPath = join(
-    pkgDir,
-    "plugin",
-    "skills",
-    "customize",
-    "update.md",
-  );
   return {
     label: `${manifest.version}${spec.endsWith(".tgz") ? ` (${basename(tgz)})` : ""}`,
     version: manifest.version,
     tarball: tgz,
     bin,
     help: help.stdout ?? "",
-    // Which packs the shipped /customize update re-records (replay-apply.mjs).
-    recordRule: recordRule(
-      existsSync(updateMdPath) ? readFileSync(updateMdPath, "utf8") : "",
-    ),
     history: existsSync(historyPath)
       ? JSON.parse(readFileSync(historyPath, "utf8"))
       : undefined,
@@ -497,18 +483,21 @@ function replayRepo(
         findings.push(
           ...checkIdempotence({ repo, command, first: plan, second }),
         );
-        // The staging on disk is the second run's; apply that.
-        for (const policy of POLICIES)
-          findings.push(
-            ...replayApply({
-              cli,
-              repo,
-              dir,
-              plan: second,
-              policy,
-              npmEnv: recheckEnv,
-            }),
-          );
+        // The staging on disk is the second run's; apply that. Only a CLI
+        // with --record-update can record the apply (ADR 0004); an older
+        // baseline is not applied.
+        if (cli.help.includes("--record-update"))
+          for (const policy of POLICIES)
+            findings.push(
+              ...replayApply({
+                cli,
+                repo,
+                dir,
+                plan: second,
+                policy,
+                npmEnv: recheckEnv,
+              }),
+            );
       }
     }
   }
@@ -579,11 +568,14 @@ function applyProblems(dir, ops) {
 }
 
 /**
- * Carries out `ops` in `dir` from its staging, then writes the lock and the
- * ledger the skill's Record step would, and removes the staging. Applies
- * nothing and returns `problems` when {@link applyProblems} finds any.
+ * Carries out `ops` in `dir` from its staging, then records the apply the
+ * way the skill's Record step does: by running the CLI's own
+ * `--record-update` (ADR 0004), which writes the lock, the base snapshot
+ * and the ledger and removes the staging. Returns the lock and ledger it
+ * wrote. Applies nothing and returns `problems` when {@link applyProblems}
+ * finds any, and returns the command's refusal as a problem.
  */
-function applyStaged(dir, { plan, ops, rule, now }) {
+function applyStaged(dir, { cli, ops, npmEnv }) {
   const problems = applyProblems(dir, ops);
   if (problems.length > 0) return { problems };
   const staging = join(dir, ".groundwork", "update");
@@ -595,32 +587,24 @@ function applyStaged(dir, { plan, ops, rule, now }) {
     mkdirSync(dirname(abs(op.target)), { recursive: true });
     cpSync(join(staging, ...op.from.split("/")), abs(op.target));
   }
-  const lockPath = join(dir, ".groundwork", "groundwork.lock.json");
-  const ledgerPath = join(dir, ".groundwork", "installed-packs.json");
-  const lock = nextLock({
-    lockNext: readJson(join(staging, "lock-next.json")),
-    previousLock: readJson(lockPath),
-    plan,
-    ops,
-    now,
+  const record = run(process.execPath, [cli.bin, dir, "--record-update"], {
+    cwd: dir,
+    env: npmEnv,
+    must: false,
   });
-  const ledger = nextLedger({
-    ledger: readJson(ledgerPath),
-    plan,
-    ops,
-    rule,
-    diskHash: (path) =>
-      existsSync(abs(path)) ? sha256(readFileSync(abs(path))) : undefined,
-    manifestSha256: (name) => {
-      const manifest = join(staging, "packs", name, "pack.json.staged");
-      return existsSync(manifest) ? sha256(readFileSync(manifest)) : undefined;
-    },
-    now,
-  });
-  writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
-  if (ledger !== undefined)
-    writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
-  rmSync(staging, { recursive: true, force: true });
+  if (record.status !== 0) {
+    const why = (record.error?.message ?? record.stderr ?? "")
+      .replaceAll(dir, "<project>")
+      .trim()
+      .split("\n")[0];
+    return {
+      problems: [`--record-update exited ${record.status}: ${why}`],
+    };
+  }
+  const lock = readJson(join(dir, ".groundwork", "groundwork.lock.json"));
+  if (lock === undefined)
+    return { problems: ["--record-update exited 0 but wrote no lock"] };
+  const ledger = readJson(join(dir, ".groundwork", "installed-packs.json"));
   return { lock, ledger, problems: [] };
 }
 
@@ -654,13 +638,7 @@ function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
   const command = `apply (${policy})`;
   const { ops, problems } = planApply(plan, policy);
   const findings = problems.map((p) => finding("G6", repo, command, p));
-  const now = new Date().toISOString();
-  const applied = applyStaged(copy, {
-    plan,
-    ops,
-    rule: cli.recordRule,
-    now,
-  });
+  const applied = applyStaged(copy, { cli, ops, npmEnv });
   findings.push(
     ...applied.problems.map((p) =>
       finding("G6", repo, command, `the staged update cannot be applied: ${p}`),
@@ -717,12 +695,7 @@ function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
 
   const before = projectFiles(snapshotTree(copy));
   const second = planApply(replan, policy);
-  const reapplied = applyStaged(copy, {
-    plan: replan,
-    ops: second.ops,
-    rule: cli.recordRule,
-    now,
-  });
+  const reapplied = applyStaged(copy, { cli, ops: second.ops, npmEnv });
   const again = `${command} twice`;
   for (const p of second.problems) findings.push(finding("G6", repo, again, p));
   for (const p of reapplied.problems)
@@ -877,7 +850,9 @@ function main() {
     repos: snapshots.map((s) => `${s.name}@${s.sha.slice(0, 7)}`),
     skipped,
     notes: [
-      `The apply model re-records the ledger by the candidate skill's ${candidate.recordRule} rule.`,
+      candidate.help.includes("--record-update")
+        ? "The applied updates are recorded by the candidate's own --record-update."
+        : "The candidate has no --record-update, so no staged update was applied (G6 and G7 did not run).",
       ...known.unused,
     ],
     findings: known.findings,

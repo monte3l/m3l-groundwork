@@ -95,26 +95,19 @@ it, and drop a `removed` item only when the plan marks it `removable` and
 the user confirmed the removal: update.md's Confirm step asks each once,
 showing the project's current entry and the new fragment, so do not ask
 again here. An item whose `applies` or `removable` flag is false stays as
-the project has it, and the report gives the plan's `reason`. Then record the pack as below, with `via: "update"`,
-`cliVersion` from the update plan's `cliVersion`, and the `files` the update
-left installed for it.
-
-A ledger pack the plan marks `outdated: false` has no wiring to update, but
-when the update wrote, deleted or renamed any file of it (an entry whose
-`source` is `pack:<name>` that the user applied, took groundwork's on or
-resolved), record it too, as below, with `via: "update"` and that
-`cliVersion`. Start from its current ledger entry: give each such file the
-SHA-256 of the bytes now at its path (at `renamedTo` for a rename), drop a
-deleted file from `files`, add a file the update added and take it out of
-`dropped`, keep every other file's record, and keep its `wiring` as it is.
-`manifestSha256` is the SHA-256 of its verified `pack.json.staged`.
+the project has it, and the report gives the plan's `reason`. Do not
+follow **Record the pack** below on this path: update.md's Record step runs
+the CLI's `--record-update`, which writes the ledger entry of every outdated
+pack, and of every other ledger pack whose file the update wrote, deleted or
+renamed, with `via: "update"`. It reads each wiring item's state from the
+project's wiring files, so apply the wiring answers before that step runs.
 
 ## Record the pack
 
 The final step, once the pack's files and wiring are in place: record it in
 `.groundwork/installed-packs.json`, the installed-packs ledger. It is written
-only by this step of `/customize` and, for fresh `--pack` and
-`--register-pack`, by the CLI. Read the existing ledger first.
+only by this step of `/customize` and, for fresh `--pack`,
+`--register-pack` and `--record-update`, by the CLI. Read the existing ledger first.
 When it is absent, start from `{ "schemaVersion": 1, "packs": [] }`. If it is
 invalid JSON, has an unknown or higher `schemaVersion` than 1, or holds an
 entry whose `name` is `__proto__`, `constructor` or `prototype`, stop, show it
@@ -142,12 +135,13 @@ is re-serialised, so their formatting may change). The entry's shape:
 ```
 
 `name` is the pack's name and `installedAt` the current time as an ISO 8601
-string. `via` is `"add-pack"` (followed from add-pack.md),
-`"adopt-round-1"` (followed from adopt Round 1) or `"update"` (followed from
-update.md); `"fresh"` names a pack the CLI installed at bootstrap with
-`--pack`, and `"register"` one the CLI's `--register-pack` recorded from files
-already in the project; the CLI writes those entries itself, so this skill
-never writes either value, but keeps such entries as it keeps any other. `cliVersion` is `plan.cliVersion` for add-pack and update, or
+string. `via` is `"add-pack"` (followed from add-pack.md)
+or `"adopt-round-1"` (followed from adopt Round 1); `"fresh"` names a pack
+the CLI installed at bootstrap with `--pack`, `"register"` one the CLI's
+`--register-pack` recorded from files already in the project, and `"update"`
+one the CLI's `--record-update` re-recorded after `/customize update`; the
+CLI writes those entries itself, so this skill never writes any of those
+values, but keeps such entries as it keeps any other. `cliVersion` is `plan.cliVersion` for add-pack, or
 `inventory.cliVersion` for adopt. `manifestSha256` is the SHA-256
 of the verified `pack.json.staged` bytes. `files` lists every file the pack
 installed by its project path, and each `sha256` is the SHA-256 of the
