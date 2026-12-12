@@ -78,6 +78,13 @@ path = ["tools/deploy/*.jsonc"]
 SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"
 SPDX-License-Identifier = "MIT"
 
+# The same gap for tools/mutation's .npmrc: it carries the header as a
+# comment, but the gate's extension list has no entry for a bare dotfile.
+[[annotations]]
+path = ["tools/mutation/.npmrc"]
+SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"
+SPDX-License-Identifier = "MIT"
+
 # Everything else with no comment syntax of its own to carry a header in:
 # data files, prose, and dotfiles.
 [[annotations]]

@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+# SPDX-License-Identifier: MIT
+
+name: Mutation
+
+# What this does: runs StrykerJS (tools/mutation/stryker.config.mjs) over the
+# update path's modules (update-*.ts, lock.ts, register-pack.ts and
+# pack-installation.ts in packages/cli/src) and writes the mutation score and
+# every surviving mutant to the job summary. tracker: M3L-277.
+#
+# Report only. It runs nightly on `main` and by hand, never on a pull request
+# or in the merge queue, so it cannot be a required check. Stryker's
+# `thresholds.break` is null, so a low score never fails the run, and the
+# summary step exits 0 even with no report. Only a broken setup (install,
+# checkout) turns the run red.
+#
+# Incremental mode: the Actions cache carries Stryker's incremental file from
+# one run to the next, so a night reruns only the mutants whose code or tests
+# changed. With no cache entry (the first run, or one evicted after seven days
+# unused), it runs every mutant, which takes a few hours.
+#
+# It reads nothing secret, and the tests it runs are repository code, so the
+# job holds `contents: read` only.
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    name: Mutation testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      # The exact Stryker version, from tools/mutation's own lockfile.
+      - name: Install Stryker
+        working-directory: tools/mutation
+        run: npm ci --ignore-scripts
+      # The key never matches (run ids are unique), so the restore always
+      # falls back to the newest entry and the save below always writes a
+      # fresh one.
+      - name: Restore the incremental result
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation/stryker-incremental.json
+          key: mutation-incremental-${{ github.run_id }}
+          restore-keys: mutation-incremental-
+      # The Vitest summary reporter writes to the job summary when
+      # GITHUB_STEP_SUMMARY is set, and Stryker runs Vitest once per mutant,
+      # so unset it in the shell, where no `env:` default can put it back.
+      - name: Run Stryker
+        run: env -u GITHUB_STEP_SUMMARY tools/mutation/node_modules/.bin/stryker run tools/mutation/stryker.config.mjs
+      - name: Add the score and survivors to the summary
+        if: always()
+        env:
+          INCREMENTAL: ${{ steps.restore.outputs.cache-matched-key != '' }}
+        run: |
+          if [ "$INCREMENTAL" = true ]; then
+            node bin/mutation-summary.mjs reports/mutation/mutation.json --incremental
+          else
+            node bin/mutation-summary.mjs reports/mutation/mutation.json
+          fi
+      - name: Save the incremental result
+        if: always() && hashFiles('reports/mutation/stryker-incremental.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reports/mutation/stryker-incremental.json
+          key: mutation-incremental-${{ github.run_id }}
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: |
+            reports/mutation/mutation.html
+            reports/mutation/mutation.json
+          if-no-files-found: warn
+          retention-days: 14

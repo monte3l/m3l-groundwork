@@ -83,8 +83,9 @@ tools/                  Pinned CI tooling, kept out of `.github/` because
                          unauthorized changes"). deploy/ pins the exact
                          wrangler version docs.yml's deploy job installs;
                          release/ pins the npm version release.yml's publish
-                         job installs. Each is a package.json plus a committed
-                         lockfile.
+                         job installs; mutation/ pins StrykerJS and holds the
+                         config mutation.yml's nightly run uses. Each is a
+                         package.json plus a committed lockfile.
 
 bin/                    This repo's own gate scripts: verify.mjs, check-*.mjs,
                          eval.mjs, ci-docs-only.mjs, soak.sh, and

@@ -1,0 +1,14 @@
+{
+  "name": "m3l-groundwork-mutation-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pins the exact StrykerJS version the nightly mutation workflow installs, so the pin is verified by a committed lockfile's integrity hash rather than a bare version string in YAML -- same pattern as tools/deploy/package.json. The vitest runner uses the repository's own vitest, found from the root node_modules (.npmrc keeps npm from installing a second copy as a peer). The overrides lift two transitive pins past moderate advisories the OSV scan would report: minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) and qs (GHSA-q8mj-m7cp-5q26, GHSA-x5fp-wj9c-mxmx, GHSA-4mjr-xmp4-gh2g, GHSA-6pq8-jhm2-2vcw). Drop each once Stryker's own range includes a fixed version.",
+  "dependencies": {
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1"
+  },
+  "overrides": {
+    "minimatch": "11.0.12",
+    "qs": "6.17.2"
+  }
+}

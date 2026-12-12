@@ -108,6 +108,23 @@ updates:
     labels:
       - "dependencies"
 
+  # tools/mutation/ pins the exact StrykerJS version mutation.yml installs,
+  # the same lockfile pattern as tools/deploy below. The job is report-only
+  # and holds no secret.
+  - package-ecosystem: "npm"
+    directory: "/tools/mutation"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: "ci"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    labels:
+      - "dependencies"
+
   # tools/deploy/ pins the exact wrangler version docs.yml's deploy
   # job installs, the same lockfile-integrity-hash pattern as release-tools
   # above. Its job holds a Cloudflare API token (see docs/cloudflare-docs.md),

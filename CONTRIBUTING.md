@@ -153,6 +153,24 @@ replaying. `release.yml`'s `replay` and `soak` jobs run on the exact tarball
 `pack` built, and `publish` waits for both. The replay reads GitHub and npm,
 so an outage there fails the run: re-run it rather than add a known entry.
 
+### Mutation testing
+
+`mutation.yml` runs StrykerJS (`tools/mutation/stryker.config.mjs`) every
+night on `main` over the update path: `update-*.ts`, `lock.ts`,
+`register-pack.ts` and `pack-installation.ts` in `packages/cli/src`. A
+surviving mutant is a change to that code that no test noticed. The job
+summary gives the score and lists every survivor by file, line and mutator,
+and the HTML report is the `mutation-report` artifact.
+
+It only reports. It never runs on a pull request, it is not a required
+check, and a low score never fails it. The Actions cache carries Stryker's
+incremental file between nights, so a run retests only the mutants whose code
+or tests changed; the first run, or one after the cache expires, retests all
+of them and takes a few hours. To run it locally, install the pinned version
+with `npm ci --ignore-scripts` in `tools/mutation`, then run
+`tools/mutation/node_modules/.bin/stryker run tools/mutation/stryker.config.mjs`
+from the repository root and read `reports/mutation/mutation.html`.
+
 ### Where they run and what triggers them
 
 | Environment                                                                  | What runs                                                                                                                              | Trigger                                                                                                   |
@@ -165,6 +183,7 @@ so an outage there fails the run: re-run it rather than add a known entry.
 | GitHub-hosted `ubuntu-latest`, the LTS line before that (`lts/-2`, Node 22)  | The same, until Node 22 reaches end of life on 2027-04-30                                                                              | The same                                                                                                  |
 | The release tarball on `ubuntu-24.04`, `ubuntu-24.04-arm` and `macos-latest` | `bin/soak.sh` against the packed tarball or the registry artifact, not the checkout. This is the only run on Linux arm64               | Every release, before publish (`release.yml` calls `soak.yml`); manual for a dist-tag or an exact version |
 | GitHub-hosted `ubuntu-latest`, Node from `.node-version`                     | The real-world replay (`replay.yml`) of the packed checkout against the release on npm                                                 | The release pull request, every pull request in the merge queue, and nightly on `main`                    |
+| GitHub-hosted `ubuntu-latest`, Node from `.node-version`                     | Mutation testing (`mutation.yml`) of the update path's modules, report only (see "Mutation testing" above)                             | Nightly on `main`, and by hand                                                                            |
 | Windows                                                                      | Nothing. Fresh mode refuses to run there (Linux and macOS only), and no test run covers Windows                                        | None                                                                                                      |
 
 A documentation-only pull request (every changed path under `docs/` or a
