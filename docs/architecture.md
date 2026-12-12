@@ -244,12 +244,11 @@ and listing the absent ones as `dropped`, and writes nothing else
 ## Update flow
 
 > [!NOTE]
-> Designed in [ADR 0002](decisions/0002-update-stages-three-way.md) and landing
-> across seven pull requests. Shipped so far: the template history and the
-> `outdated` pack status, the lock and base snapshot a fresh bootstrap writes,
-> `--check-update`, the per-file decision table with the three-way JSON merge,
-> and `--update` staging. The apply step (`/customize update`) is still a plan,
-> not behaviour.
+> Designed in [ADR 0002](decisions/0002-update-stages-three-way.md) and shipped
+> across its seven pull requests: the template history and the `outdated` pack
+> status, the lock and base snapshot a fresh bootstrap writes, `--check-update`,
+> the per-file decision table with the three-way JSON merge, `--update` staging
+> and the apply step, `/customize update`.
 
 A project that already adopted groundwork, or was bootstrapped by it, moves to a
 newer release in two steps that mirror add-pack: `npx @monte3l/groundwork .

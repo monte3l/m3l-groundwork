@@ -215,9 +215,12 @@ allowlist applies to the actions a called workflow uses too, and a missing
 entry fails the run at startup, where it cannot be re-run. The
 `changesets/action/*` pattern stays in the organization: this repository no
 longer uses it, but the `publishing` pack's `release.yml` does. GitHub documents `*` as a general wildcard (`octocat/*` allows a
-whole organization) but does not spell out sub-path matching, so treat the
-first `release.yml` run after row 5 as the test, and widen the pattern only if it
-fails. To recompute the list, run
+whole organization) but does not spell out sub-path matching, so the first
+`release.yml` run after row 5 was the test. It passed: `1.0.0-rc.3`
+(2026-10-03), the first release after row 5 was fixed in #81, ran
+`changesets/action/pack` and its siblings under `changesets/action/*`. Sub-path
+matching still holds: since 2026-11-30 only `google/osv-scanner-action/*` covers
+the reusable workflows `supply-chain.yml` calls, and that workflow runs green. To recompute the list, run
 `grep -rhE '^\s*-?\s*uses:' .github | sed -E 's/^\s*-?\s*uses:\s*//; s/ #.*//' | sort -u`
 and remove the `actions/` and `github/` entries, which `github_owned_allowed`
 covers.

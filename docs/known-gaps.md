@@ -49,15 +49,6 @@
   `mise.toml` and `mise.lock` the pack also ships; fresh mode only and
   `recommended: false`, and its Dependabot entries arrive through a setup
   step, since a pack never edits YAML.
-- **Updating an existing project is a re-run of adopt.** There is no recorded
-  base, so an upstream change and a local edit look the same, an installed pack
-  never shows as outdated, and every re-run asks the keep-or-take questions
-  again. The fix is designed in
-  [ADR 0002](decisions/0002-update-stages-three-way.md) (`--update`,
-  `--check-update`, a tracked lock and base) and lands across seven pull
-  requests. This entry goes when the last one ships. `--list-packs` already
-  marks an installed pack **outdated** (offline, from the shipped template
-  history).
 - **CI uses `pnpm/setup` only in part.** Re-checked 2026-11-25 against
   v3.2.0 (#319): no open hang report, and the one possible network bug
   (pnpm/setup#97, `tls handshake eof`) comes from behind a corporate registry.

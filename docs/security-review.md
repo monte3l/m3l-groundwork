@@ -143,12 +143,14 @@ decision: the bundled copies are gone, not excused. The pin to watch now is
 Dependabot's npm entries cover, so a new advisory against their tree arrives as
 an ordinary fix PR (and `overrides` work there, since nothing is bundled).
 
-**What stays unverified.** The OIDC-to-npm token exchange in
-`bin/npm-stage-publish.mjs` is ported from npm's `lib/utils/oidc.js` and was
-exercised against local fakes only. A real rc release is its acceptance check
-(the job must print a stage id, and the approved version must carry
-provenance), and it must be re-read against npm whenever trusted publishing
-changes upstream. The reachability analysis in the table above was read from
+**What is verified, and what to re-read.** The OIDC-to-npm token exchange in
+`bin/npm-stage-publish.mjs` is ported from npm's `lib/utils/oidc.js`. It was
+first exercised against local fakes only; real releases have since passed its
+acceptance check (the job prints a stage id, and the approved version carries
+provenance): `npm view @monte3l/groundwork@1.8.2
+dist.attestations.provenance.predicateType` returns
+`https://slsa.dev/provenance/v1`, as it does for the 1.0.0 rc releases. It must
+still be re-read against npm whenever trusted publishing changes upstream. The reachability analysis in the table above was read from
 unpacked tarballs, not from running the code; it no longer matters for the
 shipped workflows but explains why the alerts were not dismissed in the
 meantime.
@@ -217,7 +219,7 @@ sharp 0.35.4, because miniflare pins it exactly.
 dependency, so an `overrides` entry works. `tools/deploy/package.json`
 overrode `sharp` to `^0.35.5` beside the existing `undici` entry, and the
 lockfile resolves sharp 0.35.5 (with its platform packages and libvips 1.3.4)
-while wrangler stays out of the fix (4.141.0 at that check; the pin is 4.149.0 now). Checked on 2026-10-08: every changed
+while wrangler stays out of the fix (4.141.0 at that check; `tools/deploy/package.json` holds the current pin). Checked on 2026-10-08: every changed
 integrity hash matches the registry, a clean `npm ci --ignore-scripts` succeeds,
 `npm audit` in that directory reports no vulnerabilities, and the same
 `wrangler deploy --dry-run` completes. The alert should close when Dependabot
