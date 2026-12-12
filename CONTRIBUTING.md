@@ -44,6 +44,21 @@ pnpm install
 pnpm prepare   # installs lefthook git hooks
 ```
 
+If you work with Claude Code, `.claude/settings.json` enables the
+`claude-plugins-official` plugins this repo relies on (`typescript-lsp`,
+`context7`, `github` and others) for everyone at project scope. The `m3l-*`
+plugins from the `monte3l` marketplace are personal tools and stay out of
+that file. To use one, install it for your clone only:
+
+```bash
+claude plugin marketplace add monte3l/m3l-plugins   # once per machine
+claude plugin install <name>@monte3l --scope local
+```
+
+That enables it in `.claude/settings.local.json`, which Claude Code
+configures git to ignore when it creates the file, so it stays out of
+commits.
+
 ## Before opening a PR
 
 Run `pnpm verify` -- it's the same aggregator `lefthook`'s `pre-push` hook
