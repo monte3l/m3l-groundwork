@@ -406,6 +406,101 @@ describe("runRecordUpdate: the lock", () => {
   });
 });
 
+describe("runRecordUpdate: a clean merge the project already held (M3L-305)", () => {
+  // The project already carried the change, so the clean merge returned the
+  // project's own file and merged === ours.
+  const mergeEntry = (merged: string): EntrySpec =>
+    entry({ path: "ci.yml", action: "merge", merged });
+
+  it("records a merge whose result equals the project's file as resolved", () => {
+    const built = make({
+      entries: [mergeEntry(O)],
+      disk: { "ci.yml": O },
+      prevLock: [installed("ci.yml", sha(X))],
+      nextLock: [installed("ci.yml", sha(T))],
+    });
+    expect(record(built)).toBe(0);
+    expect(output()).toContain(summary("1 resolved"));
+    expect(lockRecord(built.dir, "ci.yml")).toEqual({
+      path: "ci.yml",
+      source: "core",
+      baseSha256: sha(T),
+      status: "installed",
+    });
+  });
+
+  it("moves the base snapshot forward to theirs for it", () => {
+    const built = make({
+      entries: [mergeEntry(O)],
+      disk: { "ci.yml": O },
+      base: { "ci.yml": "stale base\n" },
+    });
+    record(built);
+    expect(read(built.dir, basePath("ci.yml"))).toBe(T);
+  });
+
+  it("still skips a merge whose result differs from the project's file", () => {
+    const built = make({
+      entries: [mergeEntry("merged result\n")],
+      disk: { "ci.yml": O },
+      prevLock: [installed("ci.yml", sha(X))],
+      nextLock: [installed("ci.yml", sha(T))],
+    });
+    record(built);
+    expect(output()).toContain(summary("1 skipped"));
+    expect(lockRecord(built.dir, "ci.yml")).toEqual(
+      installed("ci.yml", sha(X)),
+    );
+  });
+
+  it("records a merge whose result differs from the project's old file as resolved when the disk holds it", () => {
+    // ours (O) differs from merged, so the "still ours" arm is not what fires.
+    const merged = "merged result\n";
+    const built = make({
+      entries: [{ ...mergeEntry(merged), ours: O }],
+      disk: { "ci.yml": merged },
+      prevLock: [installed("ci.yml", sha(X))],
+      nextLock: [installed("ci.yml", sha(T))],
+    });
+    expect(record(built)).toBe(0);
+    expect(output()).toContain(summary("1 resolved"));
+    expect(lockRecord(built.dir, "ci.yml")).toEqual(
+      installed("ci.yml", sha(T)),
+    );
+  });
+
+  it("records a JSON merge whose result equals the project's file as resolved", () => {
+    const json = '{ "a": 1 }\n';
+    const built = make({
+      entries: [
+        entry({ path: "settings.json", action: "merge", merged: json }),
+      ],
+      disk: { "settings.json": json },
+      prevLock: [installed("settings.json", sha(X))],
+      nextLock: [installed("settings.json", sha(T))],
+    });
+    expect(record(built)).toBe(0);
+    expect(output()).toContain(summary("1 resolved"));
+    expect(lockRecord(built.dir, "settings.json")).toEqual(
+      installed("settings.json", sha(T)),
+    );
+  });
+
+  it("honours --skipped on it", () => {
+    const built = make({
+      entries: [mergeEntry(O)],
+      disk: { "ci.yml": O },
+      prevLock: [installed("ci.yml", sha(X))],
+      nextLock: [installed("ci.yml", sha(T))],
+    });
+    expect(record(built, { skipped: ["ci.yml"] })).toBe(0);
+    expect(output()).toContain(summary("1 skipped"));
+    expect(lockRecord(built.dir, "ci.yml")).toEqual(
+      installed("ci.yml", sha(X)),
+    );
+  });
+});
+
 describe("runRecordUpdate: the base snapshot", () => {
   it.each([
     ["applied", T, false],

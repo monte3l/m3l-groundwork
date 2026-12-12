@@ -38,6 +38,8 @@ export interface EntrySpec {
   readonly default?: "apply" | "ask" | "skip";
   readonly ours?: string | null;
   readonly theirs?: string | null;
+  /** A clean merge result, staged under `merged/` (an action `merge` entry). */
+  readonly merged?: string;
   readonly renamedTo?: string;
 }
 
@@ -147,6 +149,11 @@ export function build(spec: Spec = {}): Built {
       theirsStaged = `files/${entry.path}.staged`;
       stage(entry.path, theirsStaged, theirs);
     }
+    let mergedStaged: string | undefined;
+    if (entry.merged !== undefined) {
+      mergedStaged = `merged/${entry.path}.staged`;
+      stage(entry.path, mergedStaged, entry.merged);
+    }
     return {
       path: entry.path,
       source: entry.source ?? "core",
@@ -158,7 +165,10 @@ export function build(spec: Spec = {}): Built {
       theirsSha256: typeof theirs === "string" ? sha(theirs) : null,
       baseFrom: null,
       ...(entry.renamedTo === undefined ? {} : { renamedTo: entry.renamedTo }),
-      staged: theirsStaged === undefined ? {} : { theirs: theirsStaged },
+      staged: {
+        ...(theirsStaged === undefined ? {} : { theirs: theirsStaged }),
+        ...(mergedStaged === undefined ? {} : { merged: mergedStaged }),
+      },
     };
   });
 

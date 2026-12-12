@@ -362,6 +362,28 @@ describe("runRecordUpdate refusals: the lock and the staged files", () => {
     refused(built);
   });
 
+  it("refuses a staged merged file the plan does not list, naming it", () => {
+    const built = make({
+      entries: [
+        { path: "ci.yml", action: "merge", ours: O, theirs: T, merged: O },
+      ],
+      disk: { "ci.yml": O },
+    });
+    editPlan(built.dir, (plan) => {
+      const staged = plan["staged"] as { files: { staged: string }[] };
+      staged.files = staged.files.filter(
+        (f) => f.staged !== "merged/ci.yml.staged",
+      );
+    });
+    const lockBefore = read(built.dir, LOCK_FILE);
+    // `refused` also proves the whole tree, staging included, is unchanged.
+    const error = refused(built);
+    expect(error.message).toContain(`${UPDATE}/merged/ci.yml.staged`);
+    expect(error.message).toContain("not listed");
+    expect(read(built.dir, LOCK_FILE)).toBe(lockBefore);
+    expect(has(built.dir, `${UPDATE}/merged/ci.yml.staged`)).toBe(true);
+  });
+
   const withPack = (): Built =>
     make({
       entries: [take()],
