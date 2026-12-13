@@ -124,7 +124,8 @@ org's: the repository has no `.github/ISSUE_TEMPLATE/`, because one local file
 hides every org form. The PR template lives under `.github/`. `ROADMAP.md` has
 the five sections of the org's
 [tracking policy](https://github.com/monte3l/.github/blob/main/blueprint/tracking.md),
-and `docs/decisions/` holds the decision records. Read GitHub's own view with
+and the decision records are kept in the owners' private planning space,
+not in the repository. Read GitHub's own view with
 `gh api repos/monte3l/m3l-groundwork/community/profile`.
 
 `scancode.yml` runs `aboutcode-org/scancode-action` with `check-compliance`,

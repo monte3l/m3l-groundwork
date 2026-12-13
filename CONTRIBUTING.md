@@ -470,6 +470,13 @@ bug fails a gate next time.
   this repo's jargon.
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
+## Decision records
+
+Decision records are kept in the owners' private Confluence space, not in this
+repository. The owners edit them there directly, without a PR, and the page
+history records each change. A PR that a decision shapes says so in its
+description. The docs name a record by number, such as ADR 0002.
+
 ## Reporting a security issue
 
 Don't open a public issue -- see [`SECURITY.md`](SECURITY.md).

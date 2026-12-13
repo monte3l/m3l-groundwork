@@ -35,7 +35,7 @@ contract rather than loosening it. Updating an existing project has shipped
 too: `--check-update` reports what changed, `--update` stages a three-way plan
 under `.groundwork/update/`, and `/customize update` applies it (see the
 README's ["Updating a project"](README.md#updating-a-project) and
-[ADR 0002](docs/decisions/0002-update-stages-three-way.md)).
+ADR 0002).
 
 Keeping `templates/core` and `templates/packs/` current against upstream
 TypeScript and Anthropic guidance is ongoing, ordinary maintenance, not a

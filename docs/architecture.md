@@ -227,7 +227,7 @@ its own skill copy last and runs the project gate. Then it runs the CLI's
 `--record-update`, which works out from the disk what was applied, kept,
 skipped, resolved or deleted, rewrites the lock, the base snapshot and the
 ledger entry of every pack the update touched, and deletes
-`.groundwork/update/` ([ADR 0004](decisions/0004-record-update-in-the-cli.md)).
+`.groundwork/update/` (ADR 0004).
 The skill passes only what the disk cannot show: `--kept` for a file the owner
 kept unchanged, and `--skipped` for one changed since staging that the owner
 skipped. It offers a commit and never pushes.
@@ -244,12 +244,12 @@ records the pack in `.groundwork/installed-packs.json` (the
 `--record-update` are the CLI's only writers of it: `--register-pack <name>` records a pack whose
 files are already present, hashing the project's current copy of each file
 and listing the absent ones as `dropped`, and writes nothing else
-([ADR 0003](decisions/0003-register-pack-writes-the-ledger.md)).
+(ADR 0003).
 
 ## Update flow
 
 > [!NOTE]
-> Designed in [ADR 0002](decisions/0002-update-stages-three-way.md) and shipped
+> Designed in ADR 0002 and shipped
 > across its seven pull requests: the template history and the `outdated` pack
 > status, the lock and base snapshot a fresh bootstrap writes, `--check-update`,
 > the per-file decision table with the three-way JSON merge, `--update` staging

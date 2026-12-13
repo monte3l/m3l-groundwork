@@ -49,12 +49,6 @@ export default {
       label: "Roadmap",
     },
     {
-      src: "docs/decisions/README.md",
-      out: "decisions.html",
-      group: "Project",
-      label: "Decisions",
-    },
-    {
       src: "CODE_OF_CONDUCT.md",
       out: "CODE_OF_CONDUCT.html",
       group: "Project",
@@ -92,31 +86,6 @@ export default {
     },
   ],
   exclude: [
-    {
-      glob: "docs/decisions/0000-template.md",
-      reason:
-        "decision-record skeleton with placeholders, copied rather than read",
-    },
-    {
-      glob: "docs/decisions/0001-add-pack-stages-only.md",
-      reason:
-        "decision record, reached from the Decisions page as a repository file link",
-    },
-    {
-      glob: "docs/decisions/0002-update-stages-three-way.md",
-      reason:
-        "decision record, reached from the Decisions page as a repository file link",
-    },
-    {
-      glob: "docs/decisions/0003-register-pack-writes-the-ledger.md",
-      reason:
-        "decision record, reached from the Decisions page as a repository file link",
-    },
-    {
-      glob: "docs/decisions/0004-record-update-in-the-cli.md",
-      reason:
-        "decision record, reached from the Decisions page as a repository file link",
-    },
     {
       glob: "CLAUDE.md",
       reason: "instructions for coding agents, not reader-facing",
