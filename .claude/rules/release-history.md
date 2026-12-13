@@ -101,8 +101,9 @@ breaks publishing** until it is reconfigured on npmjs.com. The release PR is ope
 `GITHUB_TOKEN` (see "The release PR authenticates as a GitHub App" below),
 so despite an earlier version of this doc, the repo's own
 **Allow GitHub Actions to create and approve pull requests** toggle
-(`can_approve_pull_request_reviews`) is not actually needed for that step --
-see CLAUDE.md's "Known gaps" for turning it off. The trusted publisher's
+(`can_approve_pull_request_reviews`) is not actually needed for that step,
+and it is off (`gh api repos/monte3l/m3l-groundwork/actions/permissions/workflow`
+returns `false`). The trusted publisher's
 **allowed actions is staged-only** (`npm stage publish`, no direct
 `npm publish`) -- npm's own default for any trusted publisher created since
 2026-09-03, and its explicit recommendation over direct publish; see

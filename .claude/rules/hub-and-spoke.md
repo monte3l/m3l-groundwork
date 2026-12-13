@@ -201,7 +201,7 @@ baseline's five agents.
 ## Decision record (moved from the root `CLAUDE.md`)
 
 This repo runs on `templates/core`'s own harness -- installed onto its own
-root by adopting itself (see "Known gaps" for how), same shape as every
+root by adopting itself (see `docs/known-gaps.md` for how), same shape as every
 project it bootstraps, with one adaptation: `packages/*/src/**` and
 `packages/*/tests/**` in every path-shape rule below, not a flat `src/`/`tests/`,
 matching this repo's real two-package layout.

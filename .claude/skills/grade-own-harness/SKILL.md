@@ -44,7 +44,7 @@ Run it from the repo root. It reports:
 - **Structural checks** — hook wiring, frontmatter shape, path-glob
   validity, `disallowedTools`/tool-grant sanity. A structural failure is a
   real defect; expect **0** (this repo's `.claude/` was installed by
-  self-adopting `templates/core`, and CLAUDE.md's "Known gaps" states 0
+  self-adopting `templates/core`, and `docs/known-gaps.md` states 0
   structural findings is the standing expectation).
 - **Rubric checks** — softer, Anthropic-guidance-shaped recommendations.
   These only warn; a rubric score below 100% is not on its own a defect,

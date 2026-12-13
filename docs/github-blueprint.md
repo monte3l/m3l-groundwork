@@ -8,7 +8,8 @@ distills the parts that live on GitHub's side.
 
 > [!NOTE]
 > Every item in the settings checklist was applied by hand and confirmed on
-> 2026-10-04 (see "Known gaps" in [`CLAUDE.md`](../CLAUDE.md)). Live values
+> 2026-10-04 (see "GitHub settings live outside the repo" in
+> [`known-gaps.md`](known-gaps.md)). Live values
 > are not copied into this page: each "today" cell names the read-only
 > `gh api` command that returns it. Read each change command against the
 > linked GitHub docs page before running it on a new repository: they
@@ -296,7 +297,8 @@ With `prevent_self_review` on, whoever triggers a release run cannot approve it,
 so the other reviewer must. That is the point, and it means a release run waits,
 at `Prepare` and again at `publish`, whenever the second reviewer is away.
 
-For the applied state, see "Known gaps" in [`CLAUDE.md`](../CLAUDE.md).
+For the applied state, see "GitHub settings live outside the repo" in
+[`known-gaps.md`](known-gaps.md).
 
 ## Sources
 
