@@ -42,7 +42,7 @@ packages/plugin/        Phase B: the /customize skill
                          self-adopting `templates/core`'s harness plus the
                          `statusline` pack. See "Agent
                          Operating Model". worktrees/ is unrelated -- see
-                         "Known gaps".
+                         docs/known-gaps.md.
 
 .github/                THIS repo's own CI (not the baseline's): ci.yml (five
                          verify lanes + e2e + e2e-macos + node-current + node-previous-lts + node-lts-2
@@ -122,7 +122,8 @@ docs/security-review.md The Gold-level `dynamic_analysis` write-up -- see
 docs/glossary.md        Term definitions shared across the other docs pages.
 docs/github-blueprint.md
                          The exact `gh api` commands for the GitHub settings
-                         that live outside the repo -- see "Known gaps".
+                         that live outside the repo -- see
+                         docs/known-gaps.md.
 docs/cloudflare-docs.md Pointer to the org docs-site runbook plus the
                          groundwork-specific facts -- see
                          .claude/rules/docs-site.md.
@@ -149,6 +150,6 @@ templates/packs/        Optional add-on bundles installed on top of the
                          `harness-extras/`, `licensing/`, `publishing/`, `quality/`, `service/`,
                          `statusline/`, `supply-chain/`, and `worktrees/` ship
                          today; see its own README.md for the wiring
-                         contract and "Known gaps" below for the deferred
+                         contract and docs/known-gaps.md for the deferred
                          candidates.
 ```
