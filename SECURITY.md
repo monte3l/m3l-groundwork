@@ -349,10 +349,10 @@ job before any release ships. They exercise the CLI's parsers and boundary
 logic (JSONC parsing, token substitution, the dotfile-escaping map, the
 pack-merge functions) across their full input domain, generated rather than
 hand-picked, and differentially fuzz the harness grader's TypeScript
-`frontmatter.ts` implementation against its emitted JavaScript twin (the
-toolchain grader's own property tests check it never throws and degrades to
-`{checked:0}` rather than guessing, not a twin diff -- see
-[`docs/security-review.md`](docs/security-review.md) for the distinction).
+`frontmatter.ts` implementation and the toolchain grader against their
+emitted JavaScript twins (the toolchain grader's property tests also check
+that it never throws and degrades to `{checked:0}` rather than guessing --
+see [`docs/security-review.md`](docs/security-review.md)).
 `node:assert` invariants at the trust boundaries named in
 [`docs/assurance-case.md`](docs/assurance-case.md) run live whenever the
 guarded code path executes -- in these property tests, in the rest of
