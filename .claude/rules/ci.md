@@ -92,11 +92,13 @@ paths:
   never runs in CI (paid model calls). **CodeQL is GitHub-managed default
   setup and has no file in this repo -- do not add a `codeql.yml`**, it
   collides with default setup.
-- **`pnpm/setup` is allowed in the `ci.yml` pinned-toolchain lanes and
-  `security-audit.yml` only (#319)**, with `node-version-file: .node-version`,
-  `install: false` and no `cache`, pinned to a commit SHA. Never in
-  `release.yml` (it restores a lockfile-verification cache whatever `cache`
-  says, and those jobs hold the OIDC token), `soak.yml` or `templates/core`.
+- **`pnpm/setup` is allowed in the `ci.yml` pinned-toolchain lanes,
+  `security-audit.yml` and `mutation.yml` only (#319)**, with
+  `node-version-file: .node-version`, `install: false` and no `cache`, pinned
+  to a commit SHA. Never in `release.yml` (it restores a lockfile-verification
+  cache whatever `cache` says, and those jobs hold the OIDC token),
+  `replay.yml` (it stands in for `release.yml`'s `pack` and puts an `npm` shim
+  first on PATH), `soak.yml` or `templates/core`.
 - `bin/check-node-version.mjs` is live here now: every lane that runs the
   pinned toolchain takes Node from `node-version-file: .node-version`, and a
   `runtime: node@N` literal fails it too;

@@ -54,7 +54,7 @@
   v3.2.0 (#319): no open hang report, and the one possible network bug
   (pnpm/setup#97, `tls handshake eof`) comes from behind a corporate registry.
   The `ci.yml` lanes that read `.node-version` (format, lint, typecheck, build,
-  test, `e2e`, `e2e-macos`) and `security-audit.yml` now use it, with
+  test, `e2e`, `e2e-macos`), `security-audit.yml` and `mutation.yml` now use it, with
   `node-version-file: .node-version`, `install: false` and its store cache off
   (pnpm/setup#67 and #102: it restores almost nothing, or a stale store).
   `check-node-version.mjs` also rejects a `runtime: node@N` literal now, so
@@ -64,6 +64,10 @@
     lockfile-verification cache on every run, whatever `cache` says, and the
     file forbids any restored cache; it has no `registry-url` for the
     Scorecard Packaging check either.
+  - `replay.yml` stands in for `release.yml`'s `pack`, so it keeps the same
+    setup. It also puts an `npm` shim first on PATH and calls the real npm
+    behind it, which is where pnpm/setup#66 (PATH after the runtime install)
+    bites.
   - `soak.yml` stands in for an adopter, runs `npx` (pnpm/setup#66) and runs
     on arm (pnpm/setup#29).
   - `node-current`, `node-previous-lts` and `node-lts-2` pin Node release lines
