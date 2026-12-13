@@ -160,9 +160,10 @@ dynamic-analysis tool for OpenSSF Best Practices' Gold-level
 They generate input across a parser's or boundary function's full domain
 (`jsonc.ts`, `tokens.ts`, `assets.ts`'s dotfile mapping, `merge-json.ts`) and
 differentially fuzz the harness grader's `frontmatter.ts` implementation
-against its emitted JavaScript twin (the toolchain grader's own property
-tests check it never throws and degrades to `{checked:0}` rather than
-guessing, not a twin diff). See
+and the toolchain grader against their emitted JavaScript twins
+(`toolchain-parity.property.test.ts` compares the whole grade on generated
+project trees; `rules.property.test.ts` checks the toolchain rules never
+throw and degrade to `{checked:0}` rather than guessing). See
 [`docs/security-review.md`](../../docs/security-review.md) and `SECURITY.md`'s
 "Dynamic analysis" for the full write-up.
 

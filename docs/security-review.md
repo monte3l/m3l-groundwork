@@ -58,13 +58,15 @@ logic (`jsonc.ts`, `tokens.ts`, `assets.ts`'s dotfile mapping, `merge-json.ts`)
 against generated input across their full domain, and differentially fuzz
 the harness grader's `frontmatter.ts` TypeScript implementation against its
 emitted JavaScript twin (see `CLAUDE.md`'s "The harness grader has two
-implementations that must not drift"). The toolchain grader's property tests
-check a narrower property -- that every rule never throws and degrades to
-`{checked:0}` rather than guessing on unparseable input -- not a twin diff;
-extending it to a full differential fuzz against
-`templates/core/bin/lib/toolchain-rules.mjs` (see CLAUDE.md's "The toolchain
-grader has the same two-implementations shape") is real follow-up work, not
-yet done. `node:assert/strict` invariants at the trust boundaries named in
+implementations that must not drift"). The toolchain grader is fuzzed the
+same way: `toolchain-parity.property.test.ts` writes generated project trees
+(each config file absent, a structured variant or fuzzed text) to a temporary
+directory and asserts that `gradeToolchain` in `packages/cli/src/toolchain/`
+and in `templates/core/bin/lib/toolchain-rules.mjs` return the same grade --
+every finding, the structural and rubric tallies and the rubric score.
+`rules.property.test.ts` adds a narrower check: every rule never throws and
+degrades to `{checked:0}` rather than guessing on unparseable input.
+`node:assert/strict` invariants at the trust boundaries named in
 the table above run live wherever the guarded code path executes -- in these
 property tests, in `pnpm test`'s example-based suite (`emit.test.ts` already
 exercises `emitTemplate` directly), and in the e2e suite -- so a violation
