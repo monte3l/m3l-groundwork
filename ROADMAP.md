@@ -44,9 +44,11 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
 
 ## Next 12 months
 
-- **`pnpm/setup` for the rest of CI.** The main lanes have moved. The publish
-  jobs, the soak, the two Node-line lanes and the emitted baseline stay on
-  `pnpm/action-setup` until the upstream cache and PATH bugs are fixed -- see
+- **`pnpm/setup` for the rest of CI.** The main lanes, the daily audit and
+  mutation testing have moved. The publish jobs, the replay, the soak, the
+  Node-line lanes and the emitted baseline stay on `pnpm/action-setup` until
+  the upstream cache and PATH bugs (pnpm/setup#29, #66, #67, #102, all open on
+  2026-12-13) are fixed -- see
   [`docs/known-gaps.md`](docs/known-gaps.md). (tracker: M3L-47)
 - **Automated PR review, only if it can be made reliable.** This repository
   has none: the `claude-code-action` workflow was removed because it could

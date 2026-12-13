@@ -43,11 +43,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # pnpm and Node in one step, set up as in ci.yml's pinned lanes (#319):
+      # `.node-version` is the Node pin, `install: false` keeps the explicit
+      # install below, and `cache` stays off (pnpm/setup#67, #102).
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           node-version-file: .node-version
-          package-manager-cache: false
+          install: false
       - run: pnpm install --frozen-lockfile
       # The exact Stryker version, from tools/mutation's own lockfile.
       - name: Install Stryker
