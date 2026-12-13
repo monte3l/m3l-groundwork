@@ -138,6 +138,25 @@ Promise<void>` whose arrow body returns a value fails typecheck (TS2322);
   `packages/cli/templates/**`), never `**/templates/**`, which would
   silently skip this directory.
 
+### Tests under the sandbox
+
+Claude Code runs commands in the organization's sandbox, so a test that
+works in a plain shell can fail there. Three rules keep them working
+(tracker: M3L-168):
+
+- **A fixture that makes a git commit passes `-c commit.gpgsign=false`**
+  (and `-c tag.gpgsign=false` for a tag). The sandbox cannot reach
+  `~/.gnupg`, so a global `commit.gpgsign` fails the commit.
+- **Temporary files go under `$TMPDIR`.** In TypeScript use
+  `mkdtempSync(join(tmpdir(), "name-"))`: `os.tmpdir()` reads `$TMPDIR`.
+  A shell script uses a template, `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"`,
+  because on macOS a bare `mktemp` writes under `/var/folders`, which the
+  sandbox refuses. Never a fixed path such as `/tmp/fixture`.
+- **Node's built-in `fetch` ignores the proxy** and fails with `ENOTFOUND`.
+  Set `NODE_USE_ENV_PROXY=1` on the one command that needs the network,
+  never globally: a stub server on `127.0.0.1` would then go through the
+  proxy.
+
 ## Testing strategy
 
 > Moved verbatim from the root `CLAUDE.md` ("Testing") so it loads only when you edit a test.
