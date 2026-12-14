@@ -140,22 +140,15 @@ Promise<void>` whose arrow body returns a value fails typecheck (TS2322);
 
 ### Tests under the sandbox
 
-Claude Code runs commands in the organization's sandbox, so a test that
-works in a plain shell can fail there. Three rules keep them working
-(tracker: M3L-168):
+The three sandbox rules are in `.claude/rules/sandbox-tests.md`, which the
+template sync keeps the same in every monte3l repository (tracker: M3L-168).
+How this repository meets them today:
 
-- **A fixture that makes a git commit passes `-c commit.gpgsign=false`**
-  (and `-c tag.gpgsign=false` for a tag). The sandbox cannot reach
-  `~/.gnupg`, so a global `commit.gpgsign` fails the commit.
-- **Temporary files go under `$TMPDIR`.** In TypeScript use
-  `mkdtempSync(join(tmpdir(), "name-"))`: `os.tmpdir()` reads `$TMPDIR`.
-  A shell script uses a template, `mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"`,
-  because on macOS a bare `mktemp` writes under `/var/folders`, which the
-  sandbox refuses. Never a fixed path such as `/tmp/fixture`.
-- **Node's built-in `fetch` ignores the proxy** and fails with `ENOTFOUND`.
-  Set `NODE_USE_ENV_PROXY=1` on the one command that needs the network,
-  never globally: a stub server on `127.0.0.1` would then go through the
-  proxy.
+| Rule                             | Here                                                                                                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No signing in a fixture commit   | A fixture that commits passes `-c commit.gpgsign=false`, and `-c tag.gpgsign=false` for a tag (`core-hooks.test.ts`, `build-template-history.test.ts`)                     |
+| Temporary files under `$TMPDIR`  | TypeScript uses `mkdtempSync(join(tmpdir(), "name-"))`: `os.tmpdir()` reads `$TMPDIR`. `bin/soak.sh` uses the `mktemp` template. Never a fixed path such as `/tmp/fixture` |
+| Proxy variable only where needed | `pnpm test` stays offline. `pnpm test:e2e` and `pnpm replay` reach the network, so in the sandbox set the variable on that one command                                     |
 
 ## Testing strategy
 
