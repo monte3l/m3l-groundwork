@@ -132,7 +132,7 @@ paths:
   same**, or a published install silently loses those files. The name list and
   both directions of the mapping live in `assets.ts`; `vendor-assets.mjs`
   imports them from the build, so `pnpm build` must precede `pnpm pack`.
-  `templates/core/package.json` is _not_ escaped -- `caps.ts` reads it
+  `templates/core/package.json` is **not** escaped -- `caps.ts` reads it
   directly -- so publint prints a known, harmless warning that its `exports`
   field is ignored.
 - **The CLI has zero runtime dependencies it can avoid**, and makes no

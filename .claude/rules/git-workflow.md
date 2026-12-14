@@ -51,8 +51,8 @@ repository ruleset named `main` enforces the rest. It targets
 `~DEFAULT_BRANCH` with an empty `bypass_actors` list -- nobody, the org owner
 included, can push to `main` directly, force-push it, or delete it while the
 ruleset is active. Every change lands through a pull request whose `verify`
-(the aggregator), `Dependency Review`, `Gitleaks`, `DCO sign-off` and
-`Commit lint` checks are green, which has one approval, whose review threads
+(the aggregator), `Dependency Review`, `Gitleaks`, `DCO sign-off`,
+`Commit lint` and `Replay` checks are green, which has one approval, whose review threads
 are resolved, and whose commits are all signed. `CodeQL` is not a required
 check: the `code_scanning` rule (merge protection) blocks a pull request with
 a new error-level or high-or-critical security alert, because CodeQL default
@@ -82,7 +82,7 @@ Signing is machine-local: `commit.gpgsign` is in `~/.gitconfig` but
 configured. Fix the key -- never `commit.gpgsign=false`, which produces
 commits the ruleset rejects only at merge time. No guard blocks it
 (`bin/soak.sh` sets it false through `GIT_CONFIG` env, the one sanctioned exception). `guard-branch-isolation.mjs`
-**is** installed on this repo's own root (see "Agent Operating Model" below)
+**is** installed on this repo's own root (see CLAUDE.md's "Agent Operating Model")
 and blocks a `packages/*/src/`/`packages/*/tests/` write while `HEAD` is
 `main` -- but nothing in this repo's own hooks blocks committing any other
 file straight to `main` locally; the ruleset is the remote-side catch: it rejects a

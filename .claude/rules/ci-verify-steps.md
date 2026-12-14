@@ -12,7 +12,7 @@ paths:
 
 - **`bin/lib/verify-steps.mjs` is the single source of truth `pnpm verify`,
   every `lefthook.yml` `pre-push` lane, and every CI job reads from --
-  keyed by _group_ (`format`/`lint`/`typecheck`/`build`/`test`), not by
+  keyed by **group** (`format`/`lint`/`typecheck`/`build`/`test`), not by
   individual step id.** Both YAML files name a group, never a step, which
   is what lets a pack register a gate (appended to the
   emitted project's `bin/lib/verify-steps.packs.json`, a plain JSON array,

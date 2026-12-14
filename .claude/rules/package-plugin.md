@@ -43,8 +43,8 @@ paths:
   full authority over their entire domain**, not just the facets an
   interview answer happens to emphasize -- see both skills' own "Authority"
   section and `packages/plugin/skills/customize/SKILL.md`'s "Round 2". The
-  interview scopes research _priority_, never _what a sweep is allowed to
-  touch_. Don't narrow a sweep's scope to "just the facet the user asked
+  interview scopes research **priority**, never **what a sweep is allowed to
+  touch**. Don't narrow a sweep's scope to "just the facet the user asked
   about" when adjusting either skill. `typescript-guidance` also has a third
   mode, `gaps` (merged in from the retired `ts-advisor` pack): it recommends
   tooling the project does not have at all, every recommendation carrying a
@@ -54,7 +54,7 @@ paths:
   `typescript-sources.md`.
 - **`packages/plugin/src/domain-map.ts` is a structural guarantee, not
   documentation.** `packages/plugin/tests/domain-map.test.ts` walks the
-  _real_ `templates/core` tree on every test run and asserts every file is
+  **real** `templates/core` tree on every test run and asserts every file is
   claimed by exactly one of `typescript-guidance`'s domain,
   `harness-guidance`'s domain, or an explicit neutral allowlist. Adding a
   new file under `templates/core/` that doesn't match any of the three glob
