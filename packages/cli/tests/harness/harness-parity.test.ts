@@ -402,6 +402,44 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
     },
   );
 
+  it("claudemd-refs: identical grades when only .claude/CLAUDE.md exists", () => {
+    write(".claude/rules/named.md", "body\n");
+    write(".claude/rules/unnamed.md", "body\n");
+    write(".claude/CLAUDE.md", "`.claude/rules/named.md` `.claude/gone.md`\n");
+
+    const ts = gradeHarness(root);
+    expect(
+      ts.findings
+        .filter((f) => f.ruleId === "claudemd-refs")
+        .map((f) => f.subject)
+        .sort(),
+    ).toEqual([".claude/CLAUDE.md", ".claude/rules/unnamed.md"]);
+    expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
+  });
+
+  it("claudemd-refs: identical grades when both CLAUDE.md files exist", () => {
+    write(".claude/rules/root-named.md", "body\n");
+    write(".claude/rules/inner-named.md", "body\n");
+    write(".claude/rules/unnamed.md", "body\n");
+    write(
+      "CLAUDE.md",
+      "`.claude/rules/root-named.md` `.claude/root-gone.md`\n",
+    );
+    write(
+      ".claude/CLAUDE.md",
+      "`.claude/rules/inner-named.md` `.claude/inner-gone.md`\n",
+    );
+
+    const ts = gradeHarness(root);
+    expect(
+      ts.findings
+        .filter((f) => f.ruleId === "claudemd-refs")
+        .map((f) => f.subject)
+        .sort(),
+    ).toEqual([".claude/CLAUDE.md", ".claude/rules/unnamed.md", "CLAUDE.md"]);
+    expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
+  });
+
   it("parse frontmatter identically across every scalar form", () => {
     const samples = [
       "---\nname: a\ndescription: >-\n  folded\n  text\n---\nbody",

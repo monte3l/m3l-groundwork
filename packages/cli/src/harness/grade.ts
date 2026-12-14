@@ -3,7 +3,7 @@
 
 /**
  * Grades a project's Claude Code harness. `gradeHarness` reads the `.claude/`
- * tree and `CLAUDE.md` once into a `HarnessSnapshot`, then runs every rule in
+ * tree and each `CLAUDE.md` (root and `.claude/`) once into a `HarnessSnapshot`, then runs every rule in
  * `rules.ts` over it. Offline and read-only -- safe to point at an adopted
  * project.
  */
@@ -13,7 +13,11 @@ import { parseJsonc } from "../jsonc.js";
 import type { JsoncReadResult } from "../jsonc.js";
 import { walkBoundedForGrading } from "../survey/fs-walk.js";
 import { RULES } from "./rules.js";
-import type { HarnessSnapshot, SkillSnapshot } from "./rules.js";
+import type {
+  ClaudeMdSnapshot,
+  HarnessSnapshot,
+  SkillSnapshot,
+} from "./rules.js";
 import { HARNESS_CATEGORIES } from "./types.js";
 import type {
   CheckTally,
@@ -63,6 +67,18 @@ function readSettings(path: string): HarnessSnapshot["settings"] {
   return result.ok
     ? { present: true, error: undefined, parsed: result.value }
     : { present: true, error: result.error, parsed: undefined };
+}
+
+/** Root `CLAUDE.md` first, then `.claude/CLAUDE.md`: Claude Code reads either. */
+const CLAUDE_MD_PATHS = ["CLAUDE.md", ".claude/CLAUDE.md"] as const;
+
+function readClaudeMds(root: string): ClaudeMdSnapshot[] {
+  const found: ClaudeMdSnapshot[] = [];
+  for (const path of CLAUDE_MD_PATHS) {
+    const text = readText(join(root, ...path.split("/")));
+    if (text !== undefined) found.push({ path, text });
+  }
+  return found;
 }
 
 function loadSnapshot(root: string): HarnessSnapshot {
@@ -123,7 +139,7 @@ function loadSnapshot(root: string): HarnessSnapshot {
     agents: readEach(/^\.claude\/agents\/[^/]+\.md$/, ".claude/agents/"),
     skills,
     rules: readEach(/^\.claude\/rules\/[^/]+\.md$/, ".claude/rules/"),
-    claudeMd: readText(join(root, "CLAUDE.md")),
+    claudeMds: readClaudeMds(root),
     claudeTree: new Set(claudeEntries.map((entry) => entry.relPath)),
     projectFiles: entries
       .filter((entry) => !entry.isDirectory)

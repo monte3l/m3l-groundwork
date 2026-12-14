@@ -285,6 +285,107 @@ describe("gradeHarness -- structural defects", () => {
     ]);
   });
 
+  describe("claudemd-refs reads .claude/CLAUDE.md as well as a root CLAUDE.md", () => {
+    function refFindings(): { subject: string; message: string }[] {
+      return gradeHarness(root)
+        .findings.filter((f) => f.ruleId === "claudemd-refs")
+        .map(({ subject, message }) => ({ subject, message }))
+        .sort((a, b) => a.subject.localeCompare(b.subject));
+    }
+    const NAMES_ALL =
+      "`.claude/rules/src.md` `.claude/skills/starting-work/`\n";
+
+    it(".claude/CLAUDE.md only: a missing .claude path it names fails under its own subject", () => {
+      writeCleanHarness();
+      rmSync(join(root, "CLAUDE.md"));
+      write(".claude/CLAUDE.md", `${NAMES_ALL}\`.claude/skills/deleted/\`\n`);
+      expect(refFindings()).toEqual([
+        {
+          subject: ".claude/CLAUDE.md",
+          message: "names .claude/skills/deleted, which does not exist",
+        },
+      ]);
+    });
+
+    it(".claude/CLAUDE.md only: a rule it never names fails", () => {
+      writeCleanHarness();
+      rmSync(join(root, "CLAUDE.md"));
+      write(".claude/CLAUDE.md", NAMES_ALL);
+      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
+      expect(refFindings()).toEqual([
+        {
+          subject: ".claude/rules/x.md",
+          message: "exists but CLAUDE.md never names it",
+        },
+      ]);
+    });
+
+    it(".claude/CLAUDE.md only: naming every rule with every path existing is clean", () => {
+      writeCleanHarness();
+      rmSync(join(root, "CLAUDE.md"));
+      write(".claude/CLAUDE.md", NAMES_ALL);
+      expect(refFindings()).toEqual([]);
+      expect(ids(gradeHarness(root))).toEqual([]);
+    });
+
+    it("both present: a rule named by only one of the files is not a failure", () => {
+      writeCleanHarness();
+      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
+      write("CLAUDE.md", "`.claude/rules/src.md` `.claude/rules/x.md`\n");
+      write(".claude/rules/y.md", '---\npaths:\n  - "src/**"\n---\n');
+      write(
+        ".claude/CLAUDE.md",
+        "`.claude/skills/starting-work/` `.claude/rules/y.md`\n",
+      );
+      expect(refFindings()).toEqual([]);
+    });
+
+    it("both present: a broken path is reported under the subject of the file that names it", () => {
+      writeCleanHarness();
+      write(
+        "CLAUDE.md",
+        "`.claude/rules/src.md` `.claude/skills/starting-work/` `.claude/agents/root-gone.md`\n",
+      );
+      write(".claude/CLAUDE.md", "`.claude/agents/inner-gone.md`\n");
+      expect(refFindings()).toEqual([
+        {
+          subject: ".claude/CLAUDE.md",
+          message: "names .claude/agents/inner-gone.md, which does not exist",
+        },
+        {
+          subject: "CLAUDE.md",
+          message: "names .claude/agents/root-gone.md, which does not exist",
+        },
+      ]);
+    });
+
+    it("both present: a rule neither file names fails exactly once", () => {
+      writeCleanHarness();
+      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
+      write(".claude/CLAUDE.md", "`.claude/skills/starting-work/`\n");
+      expect(refFindings()).toEqual([
+        {
+          subject: ".claude/rules/x.md",
+          message: "exists but CLAUDE.md never names it",
+        },
+      ]);
+    });
+
+    it("neither present: checked 0 and no failure even with rule files on disk", () => {
+      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
+      const without = gradeHarness(root);
+      expect(
+        without.findings.filter((f) => f.ruleId === "claudemd-refs"),
+      ).toEqual([]);
+      // Naming the rule in a root CLAUDE.md adds exactly this rule's two
+      // checks (one path ref, one rule file), so the delta proves the
+      // absent case contributed 0.
+      write("CLAUDE.md", "`.claude/rules/x.md`\n");
+      const withRoot = gradeHarness(root);
+      expect(withRoot.structural.checked - without.structural.checked).toBe(2);
+    });
+  });
+
   it("counts a script wired through a top-level command key like statusLine as registered", () => {
     writeCleanHarness();
     write(".claude/hooks/statusline.mjs", "// status line\n");

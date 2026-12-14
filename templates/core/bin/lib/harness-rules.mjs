@@ -190,6 +190,18 @@ function readText(path) {
   }
 }
 
+/** Root `CLAUDE.md` first, then `.claude/CLAUDE.md`: Claude Code reads either. */
+const CLAUDE_MD_PATHS = ["CLAUDE.md", ".claude/CLAUDE.md"];
+
+function readClaudeMds(root) {
+  const found = [];
+  for (const path of CLAUDE_MD_PATHS) {
+    const text = readText(join(root, ...path.split("/")));
+    if (text !== undefined) found.push({ path, text });
+  }
+  return found;
+}
+
 function loadSnapshot(root) {
   const entries = walkBounded(root, PROJECT_WALK_DEPTH);
   const claudeEntries = entries.filter((entry) =>
@@ -259,7 +271,7 @@ function loadSnapshot(root) {
     agents: readEach(/^\.claude\/agents\/[^/]+\.md$/, ".claude/agents/"),
     skills,
     rules: readEach(/^\.claude\/rules\/[^/]+\.md$/, ".claude/rules/"),
-    claudeMd: readText(join(root, "CLAUDE.md")),
+    claudeMds: readClaudeMds(root),
     claudeTree: new Set(claudeEntries.map((entry) => entry.relPath)),
     projectFiles: entries
       .filter((entry) => !entry.isDirectory)
@@ -604,40 +616,47 @@ const ruleShape = {
   },
 };
 
-/** CLAUDE.md naming a `.claude/` path that doesn't exist misleads whoever reads it next; a rule file CLAUDE.md never mentions is just as easy to forget was ever wired in. */
+/** A CLAUDE.md -- root `CLAUDE.md` or `.claude/CLAUDE.md`, each present one checked -- naming a `.claude/` path that doesn't exist misleads whoever reads it next; a rule file neither CLAUDE.md mentions is just as easy to forget was ever wired in. */
 const claudeMdRefs = {
   id: "claudemd-refs",
   level: "structural",
   category: "claude-md",
   check: (s) => {
-    if (s.claudeMd === undefined) return { checked: 0, failures: [] };
+    if (s.claudeMds.length === 0) return { checked: 0, failures: [] };
     const failures = [];
-    const refs = new Set();
-    for (const match of s.claudeMd.matchAll(CLAUDE_PATH)) {
-      const path = match[0].replace(/[.,;:]+$/, "").replace(/\/+$/, "");
-      if (path.includes("*") || path === ".claude/settings.local.json") {
-        continue;
+    let refCount = 0;
+    for (const claudeMd of s.claudeMds) {
+      const refs = new Set();
+      for (const match of claudeMd.text.matchAll(CLAUDE_PATH)) {
+        const path = match[0].replace(/[.,;:]+$/, "").replace(/\/+$/, "");
+        if (path.includes("*") || path === ".claude/settings.local.json") {
+          continue;
+        }
+        if (path === ".claude") continue;
+        refs.add(path);
       }
-      if (path === ".claude") continue;
-      refs.add(path);
-    }
-    for (const path of refs) {
-      if (!s.claudeTree.has(path)) {
-        failures.push({
-          subject: "CLAUDE.md",
-          message: `names ${path}, which does not exist`,
-        });
+      for (const path of refs) {
+        if (!s.claudeTree.has(path)) {
+          failures.push({
+            subject: claudeMd.path,
+            message: `names ${path}, which does not exist`,
+          });
+        }
       }
+      refCount += refs.size;
     }
     for (const file of s.rules.keys()) {
-      if (!s.claudeMd.includes(`.claude/rules/${file}`)) {
+      const named = s.claudeMds.some((claudeMd) =>
+        claudeMd.text.includes(`.claude/rules/${file}`),
+      );
+      if (!named) {
         failures.push({
           subject: `.claude/rules/${file}`,
           message: "exists but CLAUDE.md never names it",
         });
       }
     }
-    return { checked: refs.size + s.rules.size, failures };
+    return { checked: refCount + s.rules.size, failures };
   },
 };
 

@@ -27,9 +27,11 @@ not in the pack, since a pack cannot ship a rule (see below).
 
 **A pack never edits YAML or JavaScript.** It may add files under `files/`.
 **A pack also can't ship a `.claude/rules/*.md` file**: the harness grader's
-structural `claudemd-refs` rule fails on any rule `CLAUDE.md` doesn't name
-by path, and a pack has no way to edit `CLAUDE.md` (that's not one of the
-three JSON files below either). If a pack needs to state a project-wide
+structural `claudemd-refs` rule fails on any rule that neither `CLAUDE.md`
+nor `.claude/CLAUDE.md` names by path, and a pack has no way to edit either
+file (neither is one of the three JSON files below). A pack must not ship
+`.claude/CLAUDE.md` to get round this: it would compete with the owner's own
+memory file. If a pack needs to state a project-wide
 policy, put it in the body of a skill it ships instead — see the `worktrees`
 pack's `working-in-worktrees` skill for the pattern.
 It may also extend three JSON files the baseline already reads at runtime:
