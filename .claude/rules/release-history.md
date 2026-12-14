@@ -94,7 +94,7 @@ option is documented for `publish` only, so nothing here relies on it.
 configure a trusted publisher for a package that does not exist yet, so
 `@monte3l/groundwork` was first published once as a `0.0.0` placeholder with a
 temporary token (`@monte3l/groundwork-plugin` needs none of this -- it never
-touches npm). That is also why `latest` points at `0.0.0` until the first
+touches npm). That is also why `latest` pointed at `0.0.0` until the first
 stable release. **The trusted publisher is bound to the workflow filename
 `release.yml` (the bare name, not a path): renaming or moving that file
 breaks publishing** until it is reconfigured on npmjs.com. The release PR is opened with a GitHub App installation token, not the default
@@ -106,27 +106,39 @@ and it is off (`gh api repos/monte3l/m3l-groundwork/actions/permissions/workflow
 returns `false`). The trusted publisher's
 **allowed actions is staged-only** (`npm stage publish`, no direct
 `npm publish`) -- npm's own default for any trusted publisher created since
-2026-09-03, and its explicit recommendation over direct publish; see
-"staged, not direct" below for what that costs and why it was kept rather
-than switched off.
+2026-09-03, and its explicit recommendation over direct publish. What that
+costs is in `releases.md`'s "Staged, not direct". Checking "allow npm publish"
+instead was considered and rejected. The package is a solo-maintainer CLI, not
+the "high-impact, widely-used" case npm is targeting, but the release PR is
+already a reviewed gate before anything reaches `publish`, and the `publish`
+job's own containment (no build or test code, `--ignore-scripts`) already
+limits what a compromised token could do. Staging adds a second, stronger gate
+on top of a design that already had one.
 
 **The release PR authenticates as a GitHub App, not the default
 `GITHUB_TOKEN`.** `main`'s branch ruleset (see CLAUDE.md's "Git Workflow")
-requires `verify`, `Dependency Review`, `CodeQL` and `Gitleaks` on every PR, with an
-empty bypass list -- including this one. A PR opened with the default
+requires its status checks on every PR, with an empty bypass list -- including
+this one. A PR opened with the default
 `GITHUB_TOKEN` never triggers `pull_request`-event workflows (GitHub's own
 anti-recursion rule), so those checks would never post and the PR could
 never merge. The shared `release-prepare.yml` in `monte3l/.github` instead
 mints a one-hour installation token from the organisation's `monte3l-release`
 GitHub App (`actions/create-github-app-token@v3`, reading the
-`RELEASE_APP_CLIENT_ID` / `RELEASE_APP_PRIVATE_KEY` organisation secrets shared
-with this repository), scoped to this repository with `contents: write` and
+`RELEASE_APP_CLIENT_ID` / `RELEASE_APP_PRIVATE_KEY` secrets of the `release`
+environment, see `releases.md`), scoped to this repository with `contents: write` and
 `pull-requests: write`. That makes the PR behave like any human-opened one, and
 GitHub signs commits made through the API as the App, so the signed-commits
 rule holds with no bypass actor. release-please signs the commit off as the
 App (`signoff` in `release-please-config.json`), which the `dco` lane needs.
 This replaced a repository-specific `m3l-groundwork-release` App that served
 the Changesets version PR.
+
+**Why `publish` checks the release tag against the built commit.** Under
+Changesets the tag was made after the staged publish, and
+`@monte3l/groundwork@1.0.3`, built from `2850f8e`, waited about 3.5 hours at
+the publish gate (then the `npm-publish` environment) while `main` moved, so
+its tag landed on `73af011`. The tag was moved back by hand on 2026-10-19, the
+only time that procedure (`releases.md`) has been used.
 
 ## Immutable releases
 

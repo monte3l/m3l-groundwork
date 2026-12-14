@@ -51,7 +51,7 @@ paths:
   that cannot tell the answer returns `{ checked: 0 }` rather than a failure. And
   **it does not restate what `tsc` or ESLint already reject** -- a structural rule
   that only fires once `tsc` has failed adds nothing, which is why removed
-  options are a rubric warning about the _next_ major
+  options are a rubric warning about the **next** major
   (`tsconfig-option-lifecycle`), not a gate. For the same reason it keeps no
   table of "current" package majors: whether a pin has fallen behind upstream is
   `typescript-guidance`'s question, answered by a live sweep, and a closed-loop

@@ -4,27 +4,11 @@ paths:
   - "bin/check-license-headers.mjs"
 ---
 
-# Definition of Done (full wording) and the SPDX header rule
+# The SPDX header rule (Definition of Done detail)
 
-> Moved verbatim from the root `CLAUDE.md` ("Definition of Done"). The root
-> file keeps a summary; this loads when you edit the license-header gate.
-
-`pnpm verify` passes here; `pnpm test:e2e` passes if the change touched
-`packages/cli/src/`, `templates/core/`, or the `/customize` skill (CI runs it on
-every PR except documentation-only ones, where its steps are skipped, and
-`verify` gates on it, but no local pre-push hook does, so run it before
-pushing); the
-baseline's caps (above) still hold if a `.claude/` file was added or
-removed from `templates/core`. Anything that changes what the CLI's tarball
-ships or how it locates its data is proved by `pack.e2e.test.ts`, not by
-running the CLI from the checkout, where every path resolves regardless. If
-you touched this repo's _own_ `.claude/` (agents, hooks, skills, rules,
-`settings.json` at root, not `templates/core/`), grade it the same way the
-baseline's `bin/check-harness.mjs` grades `templates/core` -- there is no
-`package.json` script for this (the root `check:harness` grades `templates/core`, and the emitted baseline has no harness script at all), so use
-the `grade-own-harness` skill (`/grade-own-harness`), which points the same
-rule module at the repo root instead. Structural failures gate, rubric
-findings only warn -- same rule as the baseline.
+> Loads when you edit the license-header gate. The Definition of Done itself
+> is CLAUDE.md's "Definition of Done", which loads in every session; this
+> file keeps only the header rule's detail.
 
 **A new tracked file outside `templates/**` needs an SPDX header** (a
 `SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors` +

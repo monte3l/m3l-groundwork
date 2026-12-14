@@ -80,10 +80,11 @@ paths:
   (`monte3l/.github`, `blueprint/labels.json`); a repo-specific label is
   created by hand with `gh label create <name> --color 554d50 --description ...`,
   because one the action creates itself comes out in GitHub's default grey.
-  `pull-requests: write` is enough to apply them. There is
-  `.github/CODEOWNERS`, which names both org owners and is enforced:
-  `require_code_owner_review` is on, so keep the file valid and never remove
-  an owner without a replacement.
+  `pull-requests: write` is enough to apply them. `.github/CODEOWNERS` names
+  both org owners and requests their review, but the `main` ruleset no longer
+  requires a code-owner approval (`require_code_owner_review` is off; why is
+  in `.claude/rules/git-workflow.md`). Keep the file valid and never remove an
+  owner without a replacement.
 - **Two rules keep `gate-lane-parity` (the toolchain grader) working against
   this repo: never name a step id in a workflow** (name a group), **and
   never matrix the lanes** -- `--group ${{ matrix.group }}` reads as
@@ -115,59 +116,10 @@ paths:
   Dependabot (`.github/dependabot.yml`) opens a PR to move the pin forward,
   the same as it would for a floating tag, so this costs nothing in
   maintenance and closes the "a compromised upstream tag" class of
-  supply-chain risk a floating `@v7` doesn't. `scorecard.yml` runs
-  `ossf/scorecard-action` weekly (plus on push to `main` and
-  `workflow_dispatch`) and publishes results for the README badge; it is
-  never writes repo contents (only the SARIF upload and OIDC) and is not a
-  required check. `supply-chain.yml` runs OSV-Scanner through Google's
-  reusable workflows (pinned by SHA like every action): on a pull request it
-  fails only on a vulnerability the PR introduces, and on push, weekly and on
-  demand it scans every lockfile in the tree (the npm lockfiles under `tools/`
-  too, which the daily `pnpm audit` never reads) and checks each package's
-  license against the allowed list. OSV.dev includes the OpenSSF
-  malicious-packages reports, so a known-malicious package fails the same
-  scan. `osv-scanner.toml` holds the exemptions, each with a `reason` and an
-  `effectiveUntil`; the full scan passes `--config` explicitly because the file
-  is auto-loaded only for lockfiles in its own directory, and the PR scan does
-  not pass it, because the base-branch scan would fail in the PR that first
-  adds the file. Keep `--licenses` in step with `allow-licenses` in
-  `dependency-review.yml`, and `osv-scanner.toml`'s license exemptions in step
-  with `.github/dependency-review-config.yml`. It is not a required check until
-  it has a clean run on `main`. Scorecard scores the **repo's** practices; the
-  README's badge for the supply-chain workflow replaces a per-package score
-  badge, because no free badge gives one. Bundlephobia was considered and
-  rejected: it measures browser-bundle size, which doesn't apply to a bin-only
-  CLI with no importable entry point (see `packages/cli/package.json`'s
-  `exports`). Snyk overlaps with OSV-Scanner and `dependency-review.yml` for a
-  package that has zero runtime dependencies to begin with. `reuse.yml` runs `reuse lint`
-  against `REUSE.toml` (the `license-headers` verify step checks only the
-  header extensions, never that REUSE itself is satisfied), and
-  `workflow-lint.yml` runs actionlint and zizmor on any change to a workflow;
-  both are copied from the org's `workflow-templates/` and neither is a
-  required check. `gitleaks.yml` runs
-  `gitleaks/gitleaks-action` (secret scanning) on the same
-  push/PR/weekly/dispatch shape as `scorecard.yml`, and is a required check on
-  `main`'s ruleset (alongside `verify`, `Dependency Review` and `CodeQL`). Its
-  `GITLEAKS_VERSION` is pinned above the action's own stale built-in
-  default and Dependabot doesn't track it, so bump it by hand periodically;
-  `GITLEAKS_LICENSE` (a free org license, required because this repo is
-  org-owned) is an org-level secret set up outside this repo.
-  `.gitleaks.toml` allowlists `generic-api-key` for
-  `packages/cli/data/template-history.json` alone: it maps template paths to
-  sha256 digests, and a path containing a word like `api` or `secret` next to
-  a digest reads as a key. Do not widen it, and expect any new generated file
-  that pairs names with digests to need the same scoped entry.
-- `security-audit.yml` runs `pnpm audit --audit-level=high` daily (and on
-  dispatch) and opens one `security`-labelled issue if it fails. Root
-  Dependabot has npm updates off on purpose and Dependency Review only sees
-  what a PR changes, so this is the only thing that notices an advisory
-  published against an already-locked dependency. It mirrors the workflow
-  `templates/core` emits, except that the root copy sets up pnpm and Node with
-  `pnpm/setup` (see `docs/known-gaps.md`) and the emitted one keeps
-  `pnpm/action-setup`.
-  `release.yml`'s `pack` job runs the same audit before any release, so the daily
-  run and the release gate agree; the policy behind both is `SECURITY.md`'s
-  "Dependency and code-scanning findings".
+  supply-chain risk a floating `@v7` doesn't.
+  The scanning workflows (`scorecard.yml`, `supply-chain.yml`, `reuse.yml`,
+  `workflow-lint.yml`, `gitleaks.yml`, `security-audit.yml`) are in
+  `.claude/rules/ci-security-scans.md`.
 - `docs.yml` ends with a `smoke` job (`needs: deploy`) that runs
   `node design/source/docs-kit/check-live.mjs --site _site` against the `docs-site`
   artifact the `build` job produced: every page, the 404 page and every asset
@@ -198,8 +150,8 @@ paths:
   pull request skips the work in `scope`, never with a `paths:` filter. Its
   `gate` job (check name `Replay`) is the one status to require. It runs
   with `always()`, and it fails unless `scope` succeeded and `replay` succeeded when
-  wanted (or was skipped when not). It is not a required check yet; making it
-  one is a ruleset change. Accepted findings live in `bin/replay-known.json`,
+  wanted (or was skipped when not). It is a required check on the `main`
+  ruleset. Accepted findings live in `bin/replay-known.json`,
   each with a tracker key and an `until` date. Same setup as `release.yml`'s
   `pack` (`pnpm/action-setup`, no cache), and no `verify.mjs` text in it.
 - `mutation.yml` runs StrykerJS (`tools/mutation/`, pinned by its own

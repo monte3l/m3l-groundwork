@@ -10,10 +10,16 @@ paths:
 > Moved verbatim from the root `CLAUDE.md` ("Agent Operating Model") so it
 > loads when you edit the hooks, agents or settings it describes. The root
 > file keeps the loop and the forbidden-patterns list.
+>
+> Sources: [hooks](https://code.claude.com/docs/en/hooks),
+> [managed settings](https://code.claude.com/docs/en/managed-settings),
+> [mods events](https://code.claude.com/docs/en/plugins/mods/events),
+> [sub-agents](https://code.claude.com/docs/en/sub-agents) and
+> [agent teams](https://code.claude.com/docs/en/agent-teams).
 
 **The guard covers `Bash` as well as `Write|Edit`, but it raises the bar
 rather than proving anything.** `guard-hub-src-writes.mjs` also runs on every
-`Bash` call, Monitor commands included (registered under the `Bash` matcher too
+`Bash` call, Monitor commands included (probed on Claude Code 2.1.318; registered under the `Bash` matcher too
 -- same file, no extra hook, so the baseline's 10-hook cap is untouched) and applies the same
 writer-spoke allowlist to a conservative scan of `tool_input.command`: it
 blocks output redirects, `tee`, `sed -i`/`perl -i`, `cp`/`mv`/`install`/
@@ -118,7 +124,8 @@ The baseline's six blocking guards (`guard-secret-writes`,
 `guard-git-push-signed`, `guard-double-background`) carry
 `"onFailure": "block"` (Claude Code 2.1.295 or later), so a hook that cannot
 start, times out, exits with a code other than 0 or 2, or prints invalid JSON
-blocks the call instead of letting it through; only the two style guards
+blocks the call instead of letting it through (it has no effect on `Stop`,
+`SubagentStop`, `TaskCompleted`, `TeammateIdle` or async hooks); only the two style guards
 (`guard-js-extension`, `guard-no-commonjs`) stay fail-open. `onFailure` does not
 cover a deliberate `exit 0`, so the three guards adopted from the org's
 starters (`guard-secret-writes`, `guard-git-push-signed`,
@@ -151,32 +158,9 @@ that field, bound a spoke. Claude Code lets a subagent spawn subagents three
 layers deep by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`);
 `disallowedTools: Agent` keeps the roster flat.
 
-Full dispatch-sizing and recovery guidance:
-`.claude/rules/agent-dispatch.md` (auto-loads when editing
-`.claude/skills/**` or `.claude/agents/**`). Path-scoped rules auto-load on
-matching files the same way: `.claude/rules/src.md` on `packages/*/src/**`,
-`.claude/rules/tests.md` on `**/tests/**`/`**/*.test.ts`,
-`.claude/rules/refactoring.md` on both (behavior-preserving changes),
-`.claude/rules/docs.md` on this repo's own markdown (`templates/**`
-excluded, since it ships brand-neutral into every bootstrapped project) --
-the m3l-design content conventions (bold not italics, GitHub alerts for a
-must-not-miss point, plain copy, tabular data in tables) -- and six more
-covering this repo's own area-specific surfaces: `.claude/rules/ci.md`,
-`.claude/rules/releases.md`, `.claude/rules/design-system.md`,
-`.claude/rules/docs-site.md`, `.claude/rules/environments.md`, and
-`.claude/rules/evals.md` -- and fifteen more, one per shipped artifact, for a
-narrower focus than this file gives: `.claude/rules/package-cli.md` on
-`packages/cli/**`, `.claude/rules/package-plugin.md` on `packages/plugin/**`,
-`.claude/rules/baseline-core.md` on `templates/core/**`, and one per pack on
-`templates/packs/<name>/**`: `.claude/rules/pack-claude-github.md`,
-`.claude/rules/pack-devcontainer.md`,
-`.claude/rules/pack-frontend.md`,
-`.claude/rules/pack-github.md`, `.claude/rules/pack-harness-extras.md`,
-`.claude/rules/pack-licensing.md`, `.claude/rules/pack-publishing.md`, `.claude/rules/pack-quality.md`,
-`.claude/rules/pack-service.md`, `.claude/rules/pack-statusline.md`, `.claude/rules/pack-supply-chain.md` and
-`.claude/rules/pack-worktrees.md`. A pack cannot ship a rule of its own (see
-`templates/packs/README.md`), which is why these live here and not in the
-pack. Each names its own trigger paths in its frontmatter.
+Dispatch sizing and recovery: `.claude/rules/agent-dispatch.md`, which loads
+on `.claude/skills/**` and `.claude/agents/**`. The index of every
+path-scoped rule is CLAUDE.md's "Architecture notes".
 
 **Root harness inventory.** The root `.claude/` also carries these wired
 surfaces beyond the guards and spokes named above. `.claude/agents/Explore.md`
@@ -205,23 +189,10 @@ baseline's five agents.
 | `.claude/hooks/require-signoff.sh`           | Hook     | A verbatim org starter (monte3l/.github `blueprint/files/`): blocks a `git commit` without `-s`/`--signoff`, so a missing DCO trailer is caught before the `commit-msg` hook or the `DCO sign-off` check                                                                                                                                                                                                                                                                                               | `PreToolUse` `Bash`, first in the list; exit 2 blocks; `onFailure: block`                                        |
 | `bin/strip-claude-trailers.mjs`              | Git hook | Removes harness-injected `Claude-*` trailer lines (never `Co-Authored-By:`) so they do not reach `lint-commit.mjs`                                                                                                                                                                                                                                                                                                                                                                                     | `lefthook.yml` `commit-msg`, run before `node bin/lint-commit.mjs --edit`                                        |
 
-## Decision record (moved from the root `CLAUDE.md`)
+## Why there is no opt-out
 
-This repo runs on `templates/core`'s own harness -- installed onto its own
-root by adopting itself (see `docs/known-gaps.md` for how), same shape as every
-project it bootstraps, with one adaptation: `packages/*/src/**` and
-`packages/*/tests/**` in every path-shape rule below, not a flat `src/`/`tests/`,
-matching this repo's real two-package layout.
-
-**Hub-and-spoke is mandatory and hook-enforced, deliberately, with no
-project-level opt-out.** The hub plans and dispatches to spokes, and never
-writes `packages/*/src/` or `packages/*/tests/` itself -- enforced
-unconditionally by `.claude/hooks/guard-hub-src-writes.mjs` (blocks any
-Write/Edit whose PreToolUse payload does not carry both a writer-spoke
-`agent_type` and an `agent_id`, i.e. every direct top-level edit, including
-one from a session started with `--agent`) and `guard-branch-isolation.mjs` (the same block
-specifically on `main`), plus `disallowedTools: Agent` on every spoke. This
-was a deliberate choice among real alternatives (installing the harness
-minus these two hooks, or holding off entirely) confirmed with the
-maintainer during the self-adoption's Step 0 -- not a default nobody looked
-at. For a piece of work with a clear contract:
+CLAUDE.md's "Agent Operating Model" states the loop. The mandatory,
+hook-enforced shape was chosen with the maintainer during the self-adoption's
+Step 0, over two real alternatives: installing the harness without
+`guard-hub-src-writes.mjs` and `guard-branch-isolation.mjs`, or holding off
+entirely. It is not a default nobody looked at.

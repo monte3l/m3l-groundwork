@@ -98,17 +98,10 @@ release are in `CONTRIBUTING.md`'s "Release QA".
   the staging step records the stage id in `STAGED_IDS_FILE` and a later
   "Show the staged ids to approve" step prints it and annotates the run; it also
   goes in the job summary. The
-  workflow never approves anything. The alternative --
-  checking "allow npm publish" -- was considered and rejected: this package
-  is a solo-maintainer pre-1.0 CLI, not the "high-impact, widely-used"
-  case npm is targeting, but the release PR is already a real, reviewed gate
-  before anything reaches `publish` at all, and the `publish` job's own
-  containment (no build/test code, `--ignore-scripts`) already limits what a
-  compromised token could do -- staging adds a second, stronger gate on top
-  of a design that already had one. That trade means accepting the ordering
-  cost above: the GitHub Release is published by `finalize` right after the
-  staging, so it can exist for a few minutes to however long approval takes
-  before `npm install` actually resolves the version.
+  workflow never approves anything. Why "allow npm publish" was rejected is
+  in `.claude/rules/release-history.md`. The cost: `finalize` publishes the
+  GitHub Release right after the staging, so it can exist for a few minutes
+  to however long approval takes before `npm install` resolves the version.
 - **`bin/npm-stage-publish.mjs` stages through `libnpmpublish`, not the npm
   CLI.** The npm CLI's own bundled dependencies (undici, ip-address,
   brace-expansion, ...) carried advisories that no override can reach and no npm
@@ -195,14 +188,11 @@ the live state with `gh api repos/monte3l/m3l-groundwork/environments/release`.
 means the tag and the build disagree, and nothing was attested or staged.**
 release-please creates the draft's tag at the commit the release pull request
 merged as. The `publish` job compares it with the commit it is running for
-before it attests anything. The history behind the check: under Changesets the
-tag was made after the staged publish, and `@monte3l/groundwork@1.0.3`, built
-from `2850f8e`, waited about 3.5 hours at the publish gate (then the `npm-publish` environment) while `main`
-moved, so its tag landed on `73af011`. Moving a tag is a maintainer action,
-because the `tags` ruleset blocks updating and deleting a tag with no bypass:
-set that ruleset's `enforcement` to `disabled`, point the tag at the built
-commit (`gh api -X PATCH repos/monte3l/m3l-groundwork/git/refs/tags/<tag>
--f sha=<built commit> -F force=true`), and set it back to `active`. It was used
-once, on 2026-10-19, to move the 1.0.3 tag from `73af011` to `2850f8e`.
+before it attests anything (the 1.0.3 incident behind the check is in
+`release-history.md`). Moving a tag is a maintainer action, because the `tags`
+ruleset blocks updating and deleting a tag with no bypass: set that ruleset's
+`enforcement` to `disabled`, point the tag at the built commit
+(`gh api -X PATCH repos/monte3l/m3l-groundwork/git/refs/tags/<tag>
+-f sha=<built commit> -F force=true`), and set it back to `active`.
 
 Split-out detail: `.claude/rules/release-supply-chain.md` (Scorecard signals, SBOM, audit, OpenVEX) and `.claude/rules/release-history.md` (GA record, one-time setup, superseding versions, immutable releases, which are on, and the recovery for a run that fails before the staged publish, which cannot be re-run with the fix and toggles the `tags` ruleset).

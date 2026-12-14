@@ -72,8 +72,8 @@ every commit needs a DCO `Signed-off-by:` trailer (`git commit -s`), a GPG
 or SSH signature, and a `Co-Authored-By:` trailer when Claude authored or substantially
 assisted it. Nobody can push to `main`: every change lands through a pull
 request with one approval, resolved threads, signed commits and green
-`verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off` and `Commit lint`
-checks; `CodeQL` gates through code-scanning merge protection. The merge
+`verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off`, `Commit lint` and
+`Replay` checks; `CodeQL` gates through code-scanning merge protection. The merge
 queue squashes each pull request and tests it on top of `main`, so the
 branch need not be up to date and the title becomes the commit
 release-please reads. Signing is machine-local: fix a missing `user.signingkey`,
@@ -127,10 +127,10 @@ live here; each names its trigger paths in its frontmatter.
 - **`/customize`, `domain-map.ts`, `pack-map.ts`:** `.claude/rules/package-plugin.md`
 - **The baseline and its caps:** `.claude/rules/baseline-core.md` (≤5 agents, ≤8 skills, ≤10 hooks, ≤3 workflows, ≤12 scripts)
 - **This repo's harness:** `.claude/rules/hub-and-spoke.md`, `.claude/rules/agent-dispatch.md`
-- **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
+- **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-security-scans.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
 - **Releases:** `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`
 - **Design system, docs site, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-site.md`, `.claude/rules/evals.md`
-- **Packs:** `pack-claude-github.md`, `pack-devcontainer.md`, `pack-frontend.md`, `pack-github.md`, `pack-harness-extras.md`, `pack-licensing.md`, `pack-publishing.md`, `pack-quality.md`, `pack-service.md`, `pack-statusline.md`, `pack-supply-chain.md` and `pack-worktrees.md`, all in `.claude/rules/`
+- **Packs, one rule each:** `.claude/rules/pack-claude-github.md`, `.claude/rules/pack-devcontainer.md`, `.claude/rules/pack-frontend.md`, `.claude/rules/pack-github.md`, `.claude/rules/pack-harness-extras.md`, `.claude/rules/pack-licensing.md`, `.claude/rules/pack-publishing.md`, `.claude/rules/pack-quality.md`, `.claude/rules/pack-service.md`, `.claude/rules/pack-statusline.md`, `.claude/rules/pack-supply-chain.md` and `.claude/rules/pack-worktrees.md`
 
 ## Releases
 
