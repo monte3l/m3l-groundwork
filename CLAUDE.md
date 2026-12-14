@@ -121,6 +121,7 @@ cannot ship a rule of its own (`templates/packs/README.md`), so the pack rules
 live here; each names its trigger paths in its frontmatter.
 
 - **Source, tests, refactors:** `.claude/rules/src.md`, `.claude/rules/tests.md`, `.claude/rules/refactoring.md`
+- **Tests under the sandbox (synced from `monte3l/.github`, change it there):** `.claude/rules/sandbox-tests.md`
 - **Markdown (`templates/**` excluded):** `.claude/rules/docs.md`
 - **CLI internals, adopt mode, graders:** `.claude/rules/package-cli.md`, `.claude/rules/adopt-mode.md`, `.claude/rules/harness-graders.md` (two implementations that must not drift)
 - **`/customize`, `domain-map.ts`, `pack-map.ts`:** `.claude/rules/package-plugin.md`
