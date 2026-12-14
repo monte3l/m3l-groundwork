@@ -14,13 +14,15 @@
  *
  * The seam: this guard requires both the top-level `agent_type` and
  * `agent_id` payload fields to count a call as a writer spoke: a call naming
- * a writer in `agent_type` but carrying no non-blank string `agent_id` is
+ * a writer in `agent_type` but carrying no non-blank string `agent_id`, or an
+ * `agent_id` shaped like an agent-teams teammate's (`a<agent_type>-...`), is
  * treated as the hub.
  *
  * The decision: block when BOTH conditions hold:
  *   (a) the target path is a guarded source/test path, AND
  *   (b) the call is not from an authorised writer spoke -- i.e. `agent_id`
- *       is absent/empty/whitespace-only/non-string, or `agent_type` is NOT the name of a
+ *       is absent/empty/whitespace-only/non-string or teammate-shaped
+ *       (`a<agent_type>-...`), or `agent_type` is NOT the name of a
  *       writer (`code-implementer` or `test-author`, per WRITER_SPOKES in
  *        bin/lib/agent-roster.mjs).
  *
@@ -1808,10 +1810,23 @@ function isEntryPoint() {
 // only when a string `agent_id` that is non-empty after `.trim()` is present;
 // otherwise (absent, non-string, empty or whitespace-only) undefined, i.e. the
 // hub. A call counts as a spoke only with both fields.
+//
+// An agent_id shaped `a<agent_type>-...` is also the hub. A live probe on
+// Claude Code 2.1.346 showed an in-process agent-teams teammate
+// reports its NAME as agent_type and an agent_id of the form `a<name>-<hex>`,
+// so a teammate merely named code-implementer would otherwise pass as a
+// writer; real subagent and fork ids are `a<hex>`. The id format is
+// undocumented upstream, so this check rests on observed behaviour only.
 function spokeAgentType(input) {
-  return typeof input.agent_id === "string" && input.agent_id.trim() !== ""
-    ? input.agent_type
-    : undefined;
+  const id = input.agent_id;
+  if (typeof id !== "string" || id.trim() === "") return undefined;
+  if (
+    typeof input.agent_type === "string" &&
+    id.startsWith(`a${input.agent_type}-`)
+  ) {
+    return undefined;
+  }
+  return input.agent_type;
 }
 
 function runWriteGuard(input) {

@@ -87,23 +87,30 @@ with managed settings or for a user signed in with a Team or Enterprise plan.
 writer spoke only with both present, so a call carrying `agent_type` but no
 `agent_id` is treated as the hub and is blocked.
 
-**Agent teams (experimental) are not covered or verified.** A split-pane
-teammate is a full session with no `agent_id`, so the guard treats it as the
-hub and blocks it (fail-closed). An in-process teammate has a documented
-`agent_id` (hooks reference), but its `agent_type` is documented only for
-subagents and `--agent` sessions, so whether one reports a writer
-`agent_type` is unconfirmed. If it does, a teammate built from `code-implementer`
-or `test-author` passes the guard as a writer spoke. A split-pane teammate does
-not get `disallowedTools` (only an in-process one does), which is why every
-spoke's `tools` list also omits `Agent`.
+**Agent teams (experimental): every teammate counts as the hub.** A live
+probe on Claude Code 2.1.346 (tracker: M3L-11) recorded what the hooks
+reference leaves out. An in-process teammate's payload carries its own
+**name** as `agent_type`, never the agent definition it was built from, and an
+`agent_id` of the form `a<name>-<hex>`. A subagent's id is `a<hex>`. Before
+the fix, a teammate merely named `code-implementer`, with no definition,
+passed the guard and wrote `packages/cli/src/`. The guard now treats an
+`agent_id` that starts with `a<agent_type>-` as the hub, so no teammate writes
+a guarded path, whatever it is named or built from. This rests on an
+undocumented id format: if Claude Code changes it, a teammate named after a
+writer passes again, so re-run the probe after an agent-teams change in the
+changelog. A split-pane teammate is a full session with no `agent_id`, so it is
+the hub as well. A split-pane teammate does not get `disallowedTools` (only an
+in-process one does), which is why every spoke's `tools` list also omits
+`Agent`.
 
 **Fork subagents are on by default in every surface since Claude Code 2.1.302**
 (`CLAUDE_CODE_FORK_SUBAGENT=0` turns them off). A fork inherits the hub's
-conversation; at the depth limit its `Agent` tool returns an error. The docs don't say what its hook
-payload carries; the guard treats it as the hub unless the payload reports a
-writer `agent_type` together with an `agent_id` (a hub started with
-`--agent code-implementer` could produce that), and the hub is blocked from
-guarded paths.
+conversation; at the depth limit its `Agent` tool returns an error. The same
+probe showed a fork's payload carries `agent_type: "fork"` and an `a<hex>`
+`agent_id`, so the guard treats it as the hub, and a fork's `Write` to
+`packages/cli/src/` was blocked. The hooks reference sends `agent_id` only
+inside a subagent or an in-process teammate, so a hub started with
+`--agent code-implementer` is blocked too.
 
 **Guards that block on a crash, the secrets deny rule and `permissionMode`.**
 The baseline's six blocking guards (`guard-secret-writes`,

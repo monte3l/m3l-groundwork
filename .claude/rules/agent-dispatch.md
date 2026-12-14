@@ -74,13 +74,15 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   `/login` a call a `PreToolUse` hook blocked stays blocked, and with neither
   the mod can approve it. Check `/plugin` alongside `/status`.
 - **Who counts as a writer.** The guard needs a writer-spoke `agent_type` and a
-  non-empty `agent_id`. A fork subagent (on by default in every surface since
-  Claude Code 2.1.302) is not a writer spoke, so unless its payload reports a
-  writer `agent_type` it is treated as the hub (the docs don't say what a
-  fork's payload carries). At the depth limit a fork's `Agent` tool returns an error. With agent teams on, an in-process
-  teammate has a documented `agent_id`; one built from a writer definition that
-  also reports that `agent_type` passes as a writer. A split-pane teammate does
-  not get `disallowedTools` (only an in-process one does), so every spoke's
+  non-empty `agent_id` that does not have the teammate shape
+  `a<agent_type>-...`. As observed on Claude Code 2.1.346 (the docs don't
+  say), a fork subagent (on by default in every surface since 2.1.302)
+  reports `agent_type: "fork"`, so it is treated as the hub. An in-process
+  agent-teams teammate reports its own name as `agent_type`, not its agent
+  definition, and an `agent_id` of the form `a<name>-<hex>`, so every teammate
+  is treated as the hub, including one named after a writer spoke. The id
+  format is undocumented and could change. At the depth limit a fork's `Agent`
+  tool returns an error. A split-pane teammate does not get `disallowedTools` (only an in-process one does), so every spoke's
   `tools` list also omits `Agent`.
 - **What `onFailure: "block"` covers.** A failure is a hook that cannot start,
   times out, exits with any code other than 0 or 2, or prints invalid JSON. It
