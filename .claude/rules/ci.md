@@ -27,7 +27,8 @@ paths:
   on `lts/-2`, Node 22, until it ends on 2027-04-30: then delete the job, drop it
   from `needs` and raise the floor), and a `verify` aggregator (which `needs` all of them) -- the check the `main` ruleset gates on
   (see CLAUDE.md's "Git Workflow"). The aggregator demands an explicit
-  `success` from every lane, since testing only for `failure` reports green
+  `success` from every lane (the merge-queue skip of `e2e-macos` below is the
+  one exception), since testing only for `failure` reports green
   over a cancelled or skipped one.
 - **`dco` is a lane `verify` waits on, and it never skips.** It checks that
   every non-merge commit a PR adds carries `Signed-off-by: Name <email>` with
@@ -46,7 +47,11 @@ paths:
 - **The `main` ruleset merges through a merge queue**, so every workflow
   behind a required check listens to `merge_group`. `ci.yml` runs in full
   there (`dco` passes as on a push, and `bin/ci-docs-only.mjs` reads a
-  non-PR event as "run everything"); `Commit lint`, `Dependency Review` and
+  non-PR event as "run everything"), except `e2e-macos`, which a job-level
+  `if:` skips in `merge_group` (M3L-334): a PR passed it before it was
+  queued, and a macOS runner shortage cancels it with 0 steps, which dropped
+  green PRs from the queue. `verify` accepts that one skip, and only in
+  `merge_group`; any other skip, cancel or failure still fails it. `Commit lint`, `Dependency Review` and
   `Gitleaks` pass at once, because the queue takes a pull request only after
   they passed on it. `dependabot-automerge.yml` is the org template
   (monte3l/.github `workflow-templates/`), pinned to the shared

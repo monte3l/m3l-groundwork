@@ -190,8 +190,17 @@ jobs:
   # A separate job, never a matrix over `os`, for the same reason the lanes
   # above are not matrixed. Same invocation as `e2e`, same
   # `.node-version` pin.
+  #
+  # Skipped in the merge queue (M3L-334). A pull request passes this lane
+  # before it can be queued, and the queue's merge commit changes nothing that
+  # only macOS would catch. When GitHub is short of macOS runners the job is
+  # cancelled with no steps, which failed `verify` and dropped green pull
+  # requests from the queue. A job-level `if:` is safe here, unlike the
+  # docs-only skip, because `verify` below accepts a skip of this one lane, and
+  # only in `merge_group`.
   e2e-macos:
     name: End-to-end (macOS)
+    if: github.event_name != 'merge_group'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -450,15 +459,21 @@ jobs:
       # Testing only for 'failure' is a hole: a lane that was cancelled or
       # skipped is not a failure, so it would pass and this job would report
       # green over a run that never finished. Require an explicit success
-      # from every lane instead, so anything else fails closed.
+      # from every lane instead, so anything else fails closed. The one
+      # exception is `e2e-macos` skipped in `merge_group`, where the lane is
+      # skipped on purpose (see the lane), so `verify` still reports there.
       - name: Check lane results
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "lane results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "A required lane did not succeed: $RESULTS" >&2
-              exit 1
-            fi
-          done
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          failed=$(jq -r --arg event "$EVENT" '
+            to_entries[]
+            | select(.value.result != "success")
+            | select(($event == "merge_group" and .key == "e2e-macos" and .value.result == "skipped") | not)
+            | .key' <<<"$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "Required lanes did not succeed: ${failed//$'\n'/ }" >&2
+            exit 1
+          fi
