@@ -91,10 +91,11 @@ only for visible writes into `src/`/`tests/`, and an indirect write (a script,
 `eval`, a formatter, `git rm`) gets past it. A managed deployment or an
 installed mod can disable the guards without a trace: on a machine you don't
 control, check `/status` ("Setting sources") and `/plugin`. A call counts as a
-writer spoke only with both `agent_type` and `agent_id`, so a fork subagent is
-treated as the hub unless its payload reports a writer `agent_type`. To override deliberately, run the command yourself with the
-`!` prefix at the Claude Code prompt, or edit the hook's registration in
-`.claude/settings.json`.
+writer spoke only with both `agent_type` and `agent_id`, and not when the
+`agent_id` has an agent-teams teammate's shape (`a<agent_type>-...`), so a fork
+subagent and every teammate are treated as the hub. To override deliberately,
+run the command yourself with the `!` prefix at the Claude Code prompt, or edit
+the hook's registration in `.claude/settings.json`.
 
 Six guards (`guard-secret-writes`, `guard-hub-src-writes`,
 `guard-branch-isolation`, `guard-protected-paths`, `guard-git-push-signed`,

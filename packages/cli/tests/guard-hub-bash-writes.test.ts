@@ -2137,6 +2137,60 @@ describe.each([
         }),
       ).toBe(0);
     });
+
+    // An in-process agent-teams teammate reports agent_type equal to its NAME
+    // and agent_id `a<name>-<16 hex>`; it is treated as the hub.
+    it.each<[string, string]>([
+      ["code-implementer", "acode-implementer-71bafdfd1ddcfc63"],
+      ["test-author", "atest-author-0123456789abcdef"],
+    ])(
+      "blocks writer agent_type %s with the teammate-shaped agent_id %s",
+      (agentType, agentId) => {
+        expect(
+          runIn({
+            tool_name: name,
+            ...guarded,
+            agent_type: agentType,
+            agent_id: agentId,
+          }),
+        ).toBe(2);
+      },
+    );
+
+    it("allows a writer with a real subagent-shaped agent_id (a + 16 hex)", () => {
+      expect(
+        runIn({
+          tool_name: name,
+          ...guarded,
+          agent_type: "code-implementer",
+          agent_id: "a9d5bf7b20b7cc723",
+        }),
+      ).toBe(0);
+    });
+
+    // The prefix rule is exact: only "a" + THIS agent_type + "-" marks a
+    // teammate. Another agent's teammate shape does not match, so it is allowed.
+    it("allows a writer whose agent_id has a different agent's teammate shape", () => {
+      expect(
+        runIn({
+          tool_name: name,
+          ...guarded,
+          agent_type: "code-implementer",
+          agent_id: "atest-author-0123456789abcdef",
+        }),
+      ).toBe(0);
+    });
+
+    it("allows a teammate-shaped agent_id on an unguarded path", () => {
+      expect(
+        runIn({
+          tool_name: name,
+          ...unguarded,
+          agent_type: "code-implementer",
+          agent_id: "acode-implementer-71bafdfd1ddcfc63",
+        }),
+      ).toBe(0);
+    });
   });
 });
 
