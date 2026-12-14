@@ -28,6 +28,20 @@ export interface SkillSnapshot {
   files: string[];
 }
 
+/**
+ * One CLAUDE.md the grader read.
+ *
+ * @example
+ * ```ts
+ * const root: ClaudeMdSnapshot = { path: "CLAUDE.md", text: "# Project\n" };
+ * ```
+ */
+export interface ClaudeMdSnapshot {
+  /** Project-relative path: `CLAUDE.md` or `.claude/CLAUDE.md`. */
+  readonly path: string;
+  readonly text: string;
+}
+
 export interface HarnessSnapshot {
   settings: { present: boolean; error: string | undefined; parsed: unknown };
   /** `.claude/settings.local.json`, parsed, or `undefined` when absent/unparseable. */
@@ -51,7 +65,11 @@ export interface HarnessSnapshot {
   skills: SkillSnapshot[];
   /** Rule filename (with `.md`) to text. */
   rules: Map<string, string>;
-  claudeMd: string | undefined;
+  /**
+   * Every CLAUDE.md present, root `CLAUDE.md` first, then `.claude/CLAUDE.md`:
+   * Claude Code loads the project memory file from either location.
+   */
+  claudeMds: ClaudeMdSnapshot[];
   /** Every file and directory under `.claude/`, as project-relative paths. */
   claudeTree: Set<string>;
   /** Every project file (bounded walk), as project-relative paths. */
@@ -462,39 +480,46 @@ const ruleShape: HarnessRule = {
   },
 };
 
-/** CLAUDE.md naming a `.claude/` path that doesn't exist misleads whoever reads it next; a rule file CLAUDE.md never mentions is just as easy to forget was ever wired in. */
+/** A CLAUDE.md -- root `CLAUDE.md` or `.claude/CLAUDE.md`, each present one checked -- naming a `.claude/` path that doesn't exist misleads whoever reads it next; a rule file neither CLAUDE.md mentions is just as easy to forget was ever wired in. */
 const claudeMdRefs: HarnessRule = {
   id: "claudemd-refs",
   level: "structural",
   category: "claude-md",
   check: (s) => {
-    if (s.claudeMd === undefined) return { checked: 0, failures: [] };
+    if (s.claudeMds.length === 0) return { checked: 0, failures: [] };
     const failures: RuleFailure[] = [];
-    const refs = new Set<string>();
-    for (const match of s.claudeMd.matchAll(CLAUDE_PATH)) {
-      const path = match[0].replace(/[.,;:]+$/, "").replace(/\/+$/, "");
-      if (path.includes("*") || path === ".claude/settings.local.json")
-        continue;
-      if (path === ".claude") continue;
-      refs.add(path);
-    }
-    for (const path of refs) {
-      if (!s.claudeTree.has(path)) {
-        failures.push({
-          subject: "CLAUDE.md",
-          message: `names ${path}, which does not exist`,
-        });
+    let refCount = 0;
+    for (const claudeMd of s.claudeMds) {
+      const refs = new Set<string>();
+      for (const match of claudeMd.text.matchAll(CLAUDE_PATH)) {
+        const path = match[0].replace(/[.,;:]+$/, "").replace(/\/+$/, "");
+        if (path.includes("*") || path === ".claude/settings.local.json")
+          continue;
+        if (path === ".claude") continue;
+        refs.add(path);
       }
+      for (const path of refs) {
+        if (!s.claudeTree.has(path)) {
+          failures.push({
+            subject: claudeMd.path,
+            message: `names ${path}, which does not exist`,
+          });
+        }
+      }
+      refCount += refs.size;
     }
     for (const file of s.rules.keys()) {
-      if (!s.claudeMd.includes(`.claude/rules/${file}`)) {
+      const named = s.claudeMds.some((claudeMd) =>
+        claudeMd.text.includes(`.claude/rules/${file}`),
+      );
+      if (!named) {
         failures.push({
           subject: `.claude/rules/${file}`,
           message: "exists but CLAUDE.md never names it",
         });
       }
     }
-    return { checked: refs.size + s.rules.size, failures };
+    return { checked: refCount + s.rules.size, failures };
   },
 };
 
