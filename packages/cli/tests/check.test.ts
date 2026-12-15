@@ -69,8 +69,17 @@ const fixture = (
   const root = sandbox("check-fixture-");
   mkdirSync(join(root, "bin"), { recursive: true });
   writeFileSync(
+    join(root, "bin", "parity-messages.json"),
+    JSON.stringify(parity),
+  );
+  writeFileSync(
     join(root, "bin", "doc-parity.mjs"),
-    `export default () => ${JSON.stringify(parity)};\n`,
+    [
+      'import { readFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      'export default ({ root }) => JSON.parse(readFileSync(join(root, "bin", "parity-messages.json"), "utf8"));',
+      "",
+    ].join("\n"),
   );
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
