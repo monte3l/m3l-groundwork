@@ -178,10 +178,12 @@ possible (it publishes a draft release).
 
 ## Advisory in the docs deploy tooling (deploy-tools lockfile)
 
-**Dated 2026-10-08; fixed by an override, since dropped (see "The fix" below).** Dependabot opened one
-alert in `tools/deploy/package-lock.json`, the lockfile that pins the wrangler
-the docs workflow's deploy job installs. That job holds a Cloudflare API token
-(see [`cloudflare-docs.md`](cloudflare-docs.md)).
+**Dated 2026-10-08; fixed by an override, since dropped (see "The fix" below).
+Closed 2026-12-15: the docs site, its deploy job and `tools/deploy/` were
+removed (tracker: M3L-298), so the lockfile below no longer exists.** Dependabot
+opened one alert in `tools/deploy/package-lock.json`, the lockfile that pinned
+the wrangler the docs workflow's deploy job installed. That job held a
+Cloudflare API token.
 
 | Advisory            | Package      | Severity | Vulnerable range | Patched | Reachable from our commands?                                                                                                                                            |
 | ------------------- | ------------ | -------- | ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -240,7 +242,7 @@ shows one copy, 7.30.2. With the override removed (and `overrides` gone from
 `tools/deploy/package.json`) the lockfile is unchanged, `npm audit` reports 0
 vulnerabilities before and after, a clean `npm ci --ignore-scripts` installs and
 `wrangler deploy --dry-run` completes. The same condition was in
-[`cloudflare-docs.md`](cloudflare-docs.md), which no longer lists an override.
+`docs/cloudflare-docs.md` (removed since), which no longer listed an override.
 
 **Decision.** Nothing is dismissed. The reachability analysis above stands
 even with the fix: a change that adds an Images binding to `wrangler.jsonc`, or runs `wrangler dev`

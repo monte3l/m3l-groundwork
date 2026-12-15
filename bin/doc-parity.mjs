@@ -8,8 +8,8 @@
 // names against `engines` and `packageManager`, and the `/customize` skill
 // against the plugin's skills.
 //
-// The docs kit runs this as a parity module (docs.config.mjs `parity`), and
-// `build.mjs --check` is part of `pnpm verify`, so a drift fails the same gate as
+// `bin/check.mjs` runs this as a parity module (its `PARITY` list), and that
+// runner is the `docs` step of `pnpm verify`, so a drift fails the same gate as
 // a broken link. Standalone: `node bin/doc-parity.mjs` prints ok or the drift and
 // exits 1. A file it cannot read or parse is reported as a message, never thrown,
 // because a pack scaffolded without its pack.json is an ordinary state in the
@@ -19,7 +19,7 @@
 // as sentences about `fatal.ts` and `mode.ts` and would need a parser as
 // brittle as the text it checks.
 //
-// Limits it inherits from the kit's table helper: a cell is cut at every `|`
+// Limits it inherits from the table helper (bin/lib/parity.mjs): a cell is cut at every `|`
 // (so a pipe inside a cell breaks that row), and only the first table under a
 // heading is read.
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -32,7 +32,7 @@ import {
   codeSpans,
   section,
   tableColumn,
-} from "../design/source/docs-kit/lib/parity.mjs";
+} from "./lib/parity.mjs";
 
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 

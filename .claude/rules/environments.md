@@ -18,8 +18,10 @@ paths:
 stale GitHub Deployments/Environments this repo's own CI leaves behind --
 GitHub auto-creates an environment the first time a workflow job references
 it and never removes it again on its own, so a renamed or retired workflow
-(or one that fails partway through, as the old `pages.yml` once did before
-it was replaced by `docs.yml`) leaves a permanent trail.
+(or one that fails partway through, as the old `pages.yml` once did) leaves
+a permanent trail. The retired docs site's `docs-cloudflare` environment is
+no longer in `.github/environments.json`; while it still holds secrets the
+cleanup leaves it alone and reports it.
 
 `bin/lib/environment-cleanup.mjs` is a pure planner (`planCleanup`) over the
 repo's real environments/deployments plus `.github/environments.json`'s

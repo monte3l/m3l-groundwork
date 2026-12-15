@@ -4,10 +4,6 @@ coverage/
 .vitest/
 pnpm-lock.yaml
 CHANGELOG.md
-# The docs site build output -- see .gitignore.
-_site/
-# Wrangler's local cache/state dir -- see .gitignore.
-tools/deploy/.wrangler/
 # StrykerJS output and sandbox -- see .gitignore.
 /reports/
 /.stryker-tmp/

@@ -138,7 +138,6 @@ depends on, concretely:
 
 - **GitHub org ownership** -- controls the `main` branch ruleset, repo
   secrets (`release` environment: `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`;
-  `docs-cloudflare` environment: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`;
   `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`; org:
   `GITLEAKS_LICENSE`), the `release`
   environment's reviewer list, and the two GitHub App installations

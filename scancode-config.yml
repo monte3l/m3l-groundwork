@@ -8,7 +8,7 @@ ignored_patterns:
   # The license texts themselves.
   - "LICENSES/*"
   # License ids as data: REUSE.toml records them, osv-scanner.toml names the
-  # MPL and LGPL packages it exempts and why, dependency-review.yml lists
+  # MPL packages it exempts and why, dependency-review.yml lists
   # the allowed ones, and the test that keeps the template's list inside this
   # repository's own names the two it must not copy.
   - "REUSE.toml"
@@ -30,7 +30,3 @@ ignored_patterns:
   - "templates/core/.github/workflows/dependency-review.yml"
   - "templates/packs/licensing/files/*"
   - "templates/packs/publishing/files/*"
-  # This page says the dependency-review allowlist permits the LGPL libvips
-  # binaries by package name. ScanCode reads the bare word LGPL as a license
-  # clue. The page is prose and is not licensed under it.
-  - "docs/cloudflare-docs.md"

@@ -89,11 +89,10 @@ id instead.
 
 ### Environments (L3)
 
-| Environment       | Protection                                                                                                   | Holds                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `release`         | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/release` | `RELEASE_APP_*` secrets (npm trusted publishing uses OIDC) |
-| `docs-cloudflare` | `main` only                                                                                                  | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`            |
-| `env-janitor`     | `main` only                                                                                                  | `JANITOR_APP_*` secrets                                    |
+| Environment   | Protection                                                                                                   | Holds                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `release`     | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/release` | `RELEASE_APP_*` secrets (npm trusted publishing uses OIDC) |
+| `env-janitor` | `main` only                                                                                                  | `JANITOR_APP_*` secrets                                    |
 
 ### Actions and security (L3, L4)
 
@@ -116,7 +115,7 @@ either `{}` or read-only (`contents: read` in `ci`, `dependency-review` and
 covers `github-actions` and three pinned-tool npm directories
 (`tools/release`,
 `templates/packs/publishing/files/tools/release` and
-`tools/deploy`). Community files at the root: `README`,
+`tools/mutation`). Community files at the root: `README`,
 `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `GOVERNANCE`, `ROADMAP`,
 `LICENSE`, plus `.editorconfig` and `.gitattributes` (check with `ls -a`;
 GitHub's community profile does not list them). The issue forms are the

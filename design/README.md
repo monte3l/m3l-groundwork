@@ -49,13 +49,12 @@ rewrites the version lines at the top of this file; it never touches
   (see `source/licenses/`). Chosen for character distinctiveness, which
   helps both dyslexia and dyscalculia accessibility -- see the brand book's
   "Typography" section.
-- `source/docs-kit/` -- the docs-site builder and its gates, vendored like
-  the rest of `source/`. `docs.config.mjs` at the repo root configures it, and
-  `source/docs-kit/README.md` is its contract. See `docs/architecture.md`'s
-  "Design system".
+- `source/docs-kit/` -- the docs-site builder, vendored like the rest of
+  `source/`. This repository no longer builds a site, so nothing runs it;
+  `bin/check.mjs` holds the Markdown and design-copy checks it used to make.
 - `source/brand-book.md` -- the full design brief and its "Built" record:
   personality, color system, typography, shape, motion, accessibility bar,
-  token architecture, governance. Read this first for _why_ a token or
+  token architecture, governance. Read this first for **why** a token or
   component looks the way it does.
 
 ## What this repo generates from it
@@ -105,8 +104,5 @@ specific to this repo), that divergence goes in a new `design/local/`
 directory, clearly separated from the vendored `source/` tree, rather than
 edited into `source/` where a re-sync would silently discard it.
 
-Nothing is there today. The docs site's page shell used to live in
-`local/site.css`; it now ships in the vendored docs kit
-(`source/docs-kit/site.css`), so this repo has no local divergence. A future
-override stylesheet goes in `design/local/`, and the kit's `--check` holds it
-to `var(--token)` values only.
+Nothing is there today. A future override stylesheet goes in
+`design/local/` and uses `var(--token)` values only.

@@ -85,7 +85,7 @@
 
 "area:docs":
   - changed-files:
-      - any-glob-to-any-file: ["docs/**", "*.md", "docs.config.mjs"]
+      - any-glob-to-any-file: ["docs/**", "*.md"]
 
 "area:design":
   - changed-files:

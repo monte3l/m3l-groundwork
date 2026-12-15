@@ -79,7 +79,7 @@
   (`docs/github-blueprint.md`, row 5). Revisit the rest when #66, #67 and #102
   are fixed upstream.
 
-- **`.claude/` harness support for working _in this repo_ (as opposed to what
+- **`.claude/` harness support for working **in this repo** (as opposed to what
   it emits) is now installed** -- see "Agent Operating Model" above for what
   and why. It arrived by running this repo's own published CLI against
   itself (`npx @monte3l/groundwork@next .` at the time, adopt mode; an adopter now
@@ -94,7 +94,7 @@
   hooks and `guard-readonly-bash`) and `github` (`reviewing-dependabot-prs`,
   `triaging-scan-alerts`, `watching-pr-checks`). It kept every toolchain and
   CI file as this repo's own, as the first pass did.
-  What _does_ already exist independently is `.claude/worktrees/**`,
+  What **does** already exist independently is `.claude/worktrees/**`,
   created ad hoc whenever a subagent runs with
   `isolation: "worktree"`: a full second checkout of this repo, uncommitted
   state included. `.gitignore`, `.prettierignore`, `eslint.config.js` and both

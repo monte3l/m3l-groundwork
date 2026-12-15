@@ -109,8 +109,8 @@ export const VERIFY_STEPS = [
   {
     id: "docs",
     group: "build",
-    name: "Check docs site builds cleanly",
-    cmd: ["node", "design/source/docs-kit/build.mjs", "--check"],
+    name: "Check docs parity, links and the design copy",
+    cmd: ["node", "bin/check.mjs"],
   },
   {
     id: "test",

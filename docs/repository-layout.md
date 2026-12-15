@@ -49,13 +49,7 @@ packages/plugin/        Phase B: the /customize skill
                          + the `verify` aggregator; the four heavy jobs skip their work on a
                          documentation-only PR, see .claude/rules/ci.md),
                          labeler.yml (area labels from .github/labeler.yml),
-                         release.yml (see "Releases"), docs.yml
-                         (builds the docs site and deploys it to Cloudflare
-                         Workers Static Assets -- see .claude/rules/docs-site.md
-                         and docs/cloudflare-docs.md; its `smoke` job and the
-                         daily docs-live.yml compare the live site and the
-                         package metadata with the docs kit's
-                         check-live.mjs),
+                         release.yml (see "Releases"),
                          environments.yml (weekly
                          cleanup of stale GitHub Deployments/Environments --
                          see .claude/rules/environments.md),
@@ -80,23 +74,17 @@ packages/plugin/        Phase B: the /customize skill
 tools/                  Pinned CI tooling, kept out of `.github/` because
                          Dependabot cannot open a PR that changes files there
                          (every attempt fails with a 400 "invalid or
-                         unauthorized changes"). deploy/ pins the exact
-                         wrangler version docs.yml's deploy job installs;
-                         release/ pins the npm version release.yml's publish
+                         unauthorized changes"). release/ pins the npm version release.yml's publish
                          job installs; mutation/ pins StrykerJS and holds the
                          config mutation.yml's nightly run uses. Each is a
                          package.json plus a committed lockfile.
 
 bin/                    This repo's own gate scripts: verify.mjs, check-*.mjs,
-                         eval.mjs, ci-docs-only.mjs, soak.sh, and
-                         doc-parity.mjs (the docs kit's parity module,
-                         run by its --check), and
-                         docs-statusline-preview.mjs (the docs kit generator
-                         for the "Status line" page, which renders the
-                         statusline pack's script over sample data; its role
-                         colors are design/local/statusline-preview.css). The docs
-                         site builder is not here: it is the vendored kit,
-                         design/source/docs-kit/.
+                         eval.mjs, ci-docs-only.mjs, soak.sh,
+                         check.mjs (the docs check: parity, links, anchors,
+                         emphasis, alerts and the design copy -- see
+                         .claude/rules/docs-check.md), and doc-parity.mjs
+                         (its parity module).
                          The step list they all read from is
                          bin/lib/verify-steps.mjs.
 
@@ -107,7 +95,8 @@ design/                 m3l-design, vendored -- see design/README.md and
                          .claude/rules/design-system.md. source/ is a
                          verbatim copy of an m3l-design release, tokens.css
                          is vendored with it. source/docs-kit/ is the
-                         docs-site builder. local/ would hold this repo's
+                         docs-site builder, vendored but no longer run here.
+                         local/ would hold this repo's
                          own overrides; it does not exist today (see
                          design/README.md's "design/local/").
 
@@ -124,11 +113,6 @@ docs/github-blueprint.md
                          The exact `gh api` commands for the GitHub settings
                          that live outside the repo -- see
                          docs/known-gaps.md.
-docs/cloudflare-docs.md Pointer to the org docs-site runbook plus the
-                         groundwork-specific facts -- see
-                         .claude/rules/docs-site.md.
-docs.config.mjs         (repo root) The docs kit's config: pages, nav,
-                         excluded Markdown and the manifest.
 docs/environment-janitor.md
                          The environment-cleanup GitHub App's permissions and
                          one-time setup -- see .claude/rules/environments.md.
