@@ -187,13 +187,13 @@ to avoid holding one at all.
 As of 2026-11-26, read from the workflows and from the GitHub API (which lists
 secret names and dates, never values):
 
-| Secret                                             | What it is                                                                                                                       | Stored at                                                                    | Used by                                              | Scope and expiry                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` | Client ID and private key of the organisation's `monte3l-release` GitHub App                                                     | Repository secrets                                                           | `release.yml`, `version` job, to open the version PR | App installed on every organisation repository. The token it mints is limited to this repository, with `contents: write` and `pull-requests: write`, lasts an hour and is revoked when the job ends. The private key has no expiry date in GitHub and is rotated by hand every year. |
-| `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY` | Client ID and private key of the `monte3l-env-janitor` GitHub App                                                                | Secrets of the `env-janitor` environment, which only deploys from `main`     | `environments.yml`, the weekly cleanup               | Token limited to the repository running the job: `administration: write`, `deployments: write`, `environments: read`, never repository secrets. The private key has no expiry date in GitHub and is rotated by hand every year.                                                      |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`    | A Cloudflare API token (Workers Scripts: Edit on the account, Workers Routes: Edit on the `monte3l.com` zone) and the account id | Secrets of the `docs-cloudflare` environment, which only deploys from `main` | `docs.yml`, `deploy` job                             | Its setup guide ([`docs/cloudflare-docs.md`](docs/cloudflare-docs.md)) calls for a one-year expiry. It cannot be limited to one Worker, which is why it is an environment secret and not a repository secret.                                                                        |
-| `GITLEAKS_LICENSE`                                 | The license key the gitleaks action needs for an organization-owned repository                                                   | Organization secret, visible to every organisation repository                | `gitleaks.yml`                                       | It licenses a scanner and authenticates to nothing else.                                                                                                                                                                                                                             |
-| `GITHUB_TOKEN`                                     | GitHub's automatic per-run token                                                                                                 | Created for each run                                                         | Every workflow                                       | Each job sets its own `permissions:` block, and the repository default is read-only.                                                                                                                                                                                                 |
+| Secret                                             | What it is                                                                     | Stored at                                                                | Used by                                                                                        | Scope and expiry                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` | Client ID and private key of the organisation's `monte3l-release` GitHub App   | Repository secrets                                                       | `release.yml`, `version` job, to open the version PR                                           | App installed on every organisation repository. The token it mints is limited to this repository, with `contents: write` and `pull-requests: write`, lasts an hour and is revoked when the job ends. The private key has no expiry date in GitHub and is rotated by hand every year. |
+| `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY` | Client ID and private key of the `monte3l-env-janitor` GitHub App              | Secrets of the `env-janitor` environment, which only deploys from `main` | `environments.yml`, the weekly cleanup                                                         | Token limited to the repository running the job: `administration: write`, `deployments: write`, `environments: read`, never repository secrets. The private key has no expiry date in GitHub and is rotated by hand every year.                                                      |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`    | A Cloudflare API token and the account id, left from the retired docs site     | Secrets of the `docs-cloudflare` environment, limited to `main`          | No workflow reads them since this repository stopped publishing a docs site (tracker: M3L-298) | Nothing here. They are deleted with the environment. The token was issued for one year at most (last rotated 2026-12-01)                                                                                                                                                             |
+| `GITLEAKS_LICENSE`                                 | The license key the gitleaks action needs for an organization-owned repository | Organization secret, visible to every organisation repository            | `gitleaks.yml`                                                                                 | It licenses a scanner and authenticates to nothing else.                                                                                                                                                                                                                             |
+| `GITHUB_TOKEN`                                     | GitHub's automatic per-run token                                               | Created for each run                                                     | Every workflow                                                                                 | Each job sets its own `permissions:` block, and the repository default is read-only.                                                                                                                                                                                                 |
 
 `claude.yml` and its `CLAUDE_CODE_OAUTH_TOKEN` were retired on 2026-10-16, so
 no secret for them is listed or needed.
@@ -214,7 +214,7 @@ no secret for them is listed or needed.
   replace or delete a secret. GitHub never shows a stored value back. The
   organization requires two-factor authentication, by authenticator app or
   hardware key (see [`CONTRIBUTING.md`](CONTRIBUTING.md#account-security)).
-- Environment secrets reach only jobs running on `main`. The Cloudflare,
+- Environment secrets reach only jobs running on `main`. The
   `JANITOR_APP_*` and `RELEASE_APP_*` secrets are environment secrets; an organization secret
   reaches every workflow of the repositories it is shared with, so
   `apply-repo-baseline.sh` reports any organization secret of those names still
@@ -228,8 +228,7 @@ no secret for them is listed or needed.
 1. **At once** when a secret is exposed or suspected to be, or when someone with
    access to it leaves or loses a device that held a key.
 2. **A credential that can expire is issued with an expiry of at most one
-   year.** The Cloudflare token's setup guide already calls for one. It and
-   the GitHub App private keys were last rotated on 2026-12-01 and are next due
+   year.** The GitHub App private keys were last rotated on 2026-12-01 and are next due
    on 2027-12-01.
 3. **A credential that cannot expire is replaced at least once a year.** That is
    the two GitHub App private keys: generate a new key in the App's settings,
@@ -250,8 +249,7 @@ values) with `gh api repos/monte3l/m3l-groundwork/actions/secrets`,
 
 ### If one is exposed
 
-Revoke it at the source first (the Cloudflare token, the App's private key, the
-license), then replace it, update the GitHub secret, and re-run the workflow
+Revoke it at the source first (the App's private key, the license), then replace it, update the GitHub secret, and re-run the workflow
 that uses it. Review the runs since the exposure. If it could have affected a
 released artifact, handle it as a vulnerability report under
 "Response process" above.
@@ -413,7 +411,7 @@ standing bypass that undermines the design:
 One finding is a partial, external gap: this project registered for an
 [OpenSSF Best Practices badge](https://www.bestpractices.dev/projects/14937)
 (project 14937) and has achieved Silver (Passing included), linked from the
-README and the docs site. The repository is intended to meet the Gold criteria, excluding
+README. The repository is intended to meet the Gold criteria, excluding
 the handful that need more than one active author or an outside contributor
 (`bus_factor`, `contributors_unassociated`, `two_person_review` -- see
 [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor), stated honestly as unmet rather

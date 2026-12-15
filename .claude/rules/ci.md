@@ -125,16 +125,9 @@ paths:
   The scanning workflows (`scorecard.yml`, `supply-chain.yml`, `reuse.yml`,
   `workflow-lint.yml`, `gitleaks.yml`, `security-audit.yml`) are in
   `.claude/rules/ci-security-scans.md`.
-- `docs.yml` ends with a `smoke` job (`needs: deploy`) that runs
-  `node design/source/docs-kit/check-live.mjs --site _site` against the `docs-site`
-  artifact the `build` job produced: every page, the 404 page and every asset
-  on the live site must equal the built file, with every `_headers` header at
-  its exact value, retried for about a minute after a deploy.
-  `docs-live.yml` runs the same check daily against a fresh build of `main`
-  and adds `--metadata` (package.json against the GitHub repo's description,
-  homepage and topics). It never deploys. The check ships in the vendored docs kit and is tested in m3l-design.
-  A 403 from either run means Bot Fight Mode or another Cloudflare
-  bot-protection setting was turned back on (`docs/cloudflare-docs.md`).
+- There is no docs workflow: this repo stopped publishing a docs site
+  (M3L-298). The docs checks run in the `build` lane as `node bin/check.mjs`
+  (`.claude/rules/docs-check.md`).
 - `soak.yml` is not a required check and has two ways in. `release.yml`'s
   `soak` job calls it (`workflow_call`, input `tarball-artifact`) to soak the
   exact tarball `pack` built, through `bin/soak.sh -t`, before `publish`. By
@@ -160,7 +153,7 @@ paths:
   each with a tracker key and an `until` date. Same setup as `release.yml`'s
   `pack` (`pnpm/action-setup`, no cache), and no `verify.mjs` text in it.
 - `mutation.yml` runs StrykerJS (`tools/mutation/`, pinned by its own
-  lockfile like `tools/deploy`) nightly and on `workflow_dispatch` over the
+  lockfile like `tools/release`) nightly and on `workflow_dispatch` over the
   update path's modules, and writes the score and the survivors to the job
   summary (`bin/mutation-summary.mjs`). It is report-only by design: no
   `pull_request` or `merge_group` trigger, `thresholds.break: null`, the

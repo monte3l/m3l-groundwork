@@ -170,5 +170,5 @@ paths:
   `node bin/build-npm-readme.mjs` and commit both; `--check` is the `npm-readme`
   `lint`-group verify step. The package's `description`, `homepage` and
   `keywords` are kept equal to the GitHub repo's description, homepage and
-  topics by hand: change both together. `docs-live.yml` compares them daily
-  (`node design/source/docs-kit/check-live.mjs --metadata`) and fails when they differ.
+  topics by hand: change both together. Nothing checks them since the docs
+  site was retired (M3L-298), so compare them when you change either.

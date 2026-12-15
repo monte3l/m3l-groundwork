@@ -129,7 +129,7 @@ live here; each names its trigger paths in its frontmatter.
 - **This repo's harness:** `.claude/rules/hub-and-spoke.md`, `.claude/rules/agent-dispatch.md`
 - **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-security-scans.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
 - **Releases:** `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`
-- **Design system, docs site, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-site.md`, `.claude/rules/evals.md`
+- **Design system, docs check, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-check.md`, `.claude/rules/evals.md`
 - **Packs, one rule each:** `.claude/rules/pack-claude-github.md`, `.claude/rules/pack-devcontainer.md`, `.claude/rules/pack-frontend.md`, `.claude/rules/pack-github.md`, `.claude/rules/pack-harness-extras.md`, `.claude/rules/pack-licensing.md`, `.claude/rules/pack-publishing.md`, `.claude/rules/pack-quality.md`, `.claude/rules/pack-service.md`, `.claude/rules/pack-statusline.md`, `.claude/rules/pack-supply-chain.md` and `.claude/rules/pack-worktrees.md`
 
 ## Releases

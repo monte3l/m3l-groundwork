@@ -54,11 +54,6 @@ export default defineConfig(
       // the original.
       ".claude/skills/customize/*.ts",
       "packages/plugin/skills/**/*.md",
-      // The docs site build output -- generated HTML/CSS, never hand-edited
-      // or linted; see .gitignore.
-      "_site/**",
-      // Wrangler's local cache/state dir -- see .gitignore.
-      "tools/deploy/.wrangler/**",
       // StrykerJS output and its sandbox copy of the project -- see .gitignore.
       "reports/**",
       ".stryker-tmp/**",

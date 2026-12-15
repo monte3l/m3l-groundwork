@@ -41,7 +41,6 @@ export default {
     "tools/mutation/node_modules",
     "reports",
     "coverage",
-    "_site",
   ],
   incremental: true,
   incrementalFile: "reports/mutation/stryker-incremental.json",

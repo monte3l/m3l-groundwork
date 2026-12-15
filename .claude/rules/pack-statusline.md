@@ -79,9 +79,7 @@ with its own status line can take that pack's hooks without a collision, and
   (set and non-empty).
 - **This repo's own copies of the four renderer files equal the pack's**, plus an
   SPDX header, so the root status line is the pack with the theme turned on
-  (`.claude/settings.json` `env`). A test enforces it. The "Status line" docs
-  page (`bin/docs-statusline-preview.mjs`) renders the pack's script, so a
-  change to the palette roles shows up there too.
+  (`.claude/settings.json` `env`). A test enforces it.
 - **The pack needs nothing from the baseline.** The scripts import only
   `node:*` and each other, and `statusline-layout.mjs` inlines its palette
   rather than importing `bin/lib/term.mjs`. Keep it that way, or add a
