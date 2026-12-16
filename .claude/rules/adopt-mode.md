@@ -101,4 +101,5 @@ paths:
   final gate (its Step 6) that grades the harness after Round 2, from the
   staged grader files when the project has no `bin/check-harness.mjs`. Any
   `CLAUDE.md` text that names a `.claude/` file must use the full
-  `.claude/...` path, because `claudemd-refs` matches that literal.
+  `.claude/...` path, because `claudemd-refs` checks only full paths
+  for a missing file. A rule file that `CLAUDE.md` never names is not a finding.

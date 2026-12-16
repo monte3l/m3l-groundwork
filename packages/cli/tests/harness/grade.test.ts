@@ -272,7 +272,7 @@ describe("gradeHarness -- structural defects", () => {
     ]);
   });
 
-  it("flags a CLAUDE.md path that does not exist and a rule CLAUDE.md never names, but ignores globs and settings.local.json", () => {
+  it("flags a CLAUDE.md path that does not exist, but ignores globs, settings.local.json and a rule it never names", () => {
     writeCleanHarness();
     write(".claude/rules/unlisted.md", '---\npaths:\n  - "src/**"\n---\n');
     write(
@@ -280,7 +280,6 @@ describe("gradeHarness -- structural defects", () => {
       "`.claude/rules/src.md` `.claude/skills/starting-work/` `.claude/skills/deleted/` `.claude/agents/**` `.claude/settings.local.json`.\n",
     );
     expect(ids(gradeHarness(root), "structural")).toEqual([
-      "claudemd-refs:.claude/rules/unlisted.md",
       "claudemd-refs:CLAUDE.md",
     ]);
   });
@@ -292,13 +291,33 @@ describe("gradeHarness -- structural defects", () => {
         .map(({ subject, message }) => ({ subject, message }))
         .sort((a, b) => a.subject.localeCompare(b.subject));
     }
-    const NAMES_ALL =
-      "`.claude/rules/src.md` `.claude/skills/starting-work/`\n";
+    const RULE = '---\npaths:\n  - "src/**"\n---\n';
+
+    it("root CLAUDE.md naming no rule: rule files on disk are not a finding and the whole grade has no structural finding", () => {
+      writeCleanHarness();
+      write(".claude/rules/x.md", RULE);
+      write(".claude/rules/y.md", RULE);
+      write("CLAUDE.md", "`.claude/skills/starting-work/`\n");
+      expect(refFindings()).toEqual([]);
+      expect(ids(gradeHarness(root), "structural")).toEqual([]);
+    });
+
+    it(".claude/CLAUDE.md only, naming no rule: rule files on disk are not a finding and the whole grade has no structural finding", () => {
+      writeCleanHarness();
+      rmSync(join(root, "CLAUDE.md"));
+      write(".claude/rules/x.md", RULE);
+      write(".claude/CLAUDE.md", "`.claude/skills/starting-work/`\n");
+      expect(refFindings()).toEqual([]);
+      expect(ids(gradeHarness(root), "structural")).toEqual([]);
+    });
 
     it(".claude/CLAUDE.md only: a missing .claude path it names fails under its own subject", () => {
       writeCleanHarness();
       rmSync(join(root, "CLAUDE.md"));
-      write(".claude/CLAUDE.md", `${NAMES_ALL}\`.claude/skills/deleted/\`\n`);
+      write(
+        ".claude/CLAUDE.md",
+        "`.claude/rules/src.md` `.claude/skills/starting-work/` `.claude/skills/deleted/`\n",
+      );
       expect(refFindings()).toEqual([
         {
           subject: ".claude/CLAUDE.md",
@@ -307,37 +326,16 @@ describe("gradeHarness -- structural defects", () => {
       ]);
     });
 
-    it(".claude/CLAUDE.md only: a rule it never names fails", () => {
+    it(".claude/CLAUDE.md only: a missing rule path fails under its own subject", () => {
       writeCleanHarness();
       rmSync(join(root, "CLAUDE.md"));
-      write(".claude/CLAUDE.md", NAMES_ALL);
-      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
+      write(".claude/CLAUDE.md", "`.claude/rules/gone.md`\n");
       expect(refFindings()).toEqual([
         {
-          subject: ".claude/rules/x.md",
-          message: "exists but CLAUDE.md never names it",
+          subject: ".claude/CLAUDE.md",
+          message: "names .claude/rules/gone.md, which does not exist",
         },
       ]);
-    });
-
-    it(".claude/CLAUDE.md only: naming every rule with every path existing is clean", () => {
-      writeCleanHarness();
-      rmSync(join(root, "CLAUDE.md"));
-      write(".claude/CLAUDE.md", NAMES_ALL);
-      expect(refFindings()).toEqual([]);
-      expect(ids(gradeHarness(root))).toEqual([]);
-    });
-
-    it("both present: a rule named by only one of the files is not a failure", () => {
-      writeCleanHarness();
-      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
-      write("CLAUDE.md", "`.claude/rules/src.md` `.claude/rules/x.md`\n");
-      write(".claude/rules/y.md", '---\npaths:\n  - "src/**"\n---\n');
-      write(
-        ".claude/CLAUDE.md",
-        "`.claude/skills/starting-work/` `.claude/rules/y.md`\n",
-      );
-      expect(refFindings()).toEqual([]);
     });
 
     it("both present: a broken path is reported under the subject of the file that names it", () => {
@@ -359,30 +357,34 @@ describe("gradeHarness -- structural defects", () => {
       ]);
     });
 
-    it("both present: a rule neither file names fails exactly once", () => {
-      writeCleanHarness();
-      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
-      write(".claude/CLAUDE.md", "`.claude/skills/starting-work/`\n");
-      expect(refFindings()).toEqual([
-        {
-          subject: ".claude/rules/x.md",
-          message: "exists but CLAUDE.md never names it",
-        },
-      ]);
+    it("neither present: no finding even with rule files on disk", () => {
+      write(".claude/rules/x.md", RULE);
+      expect(refFindings()).toEqual([]);
     });
 
-    it("neither present: checked 0 and no failure even with rule files on disk", () => {
-      write(".claude/rules/x.md", '---\npaths:\n  - "src/**"\n---\n');
-      const without = gradeHarness(root);
-      expect(
-        without.findings.filter((f) => f.ruleId === "claudemd-refs"),
-      ).toEqual([]);
-      // Naming the rule in a root CLAUDE.md adds exactly this rule's two
-      // checks (one path ref, one rule file), so the delta proves the
-      // absent case contributed 0.
+    it("checked: each named path adds exactly one check", () => {
+      write(".claude/rules/x.md", RULE);
+      write("CLAUDE.md", "# no refs\n");
+      const none = gradeHarness(root);
       write("CLAUDE.md", "`.claude/rules/x.md`\n");
-      const withRoot = gradeHarness(root);
-      expect(withRoot.structural.checked - without.structural.checked).toBe(2);
+      const one = gradeHarness(root);
+      expect(one.structural.checked - none.structural.checked).toBe(1);
+    });
+
+    it("checked: adding a rule file adds nothing from this rule", () => {
+      // rule-shape counts rule files too, so the same addition is measured
+      // without and with a CLAUDE.md; any difference comes from claudemd-refs.
+      write(".claude/rules/x.md", RULE);
+      const bare = gradeHarness(root).structural.checked;
+      write(".claude/rules/z.md", RULE);
+      const addedWithout = gradeHarness(root).structural.checked - bare;
+
+      rmSync(join(root, ".claude/rules/z.md"));
+      write("CLAUDE.md", "`.claude/rules/x.md`\n");
+      const withDoc = gradeHarness(root).structural.checked;
+      write(".claude/rules/z.md", RULE);
+      const addedWith = gradeHarness(root).structural.checked - withDoc;
+      expect(addedWith).toBe(addedWithout);
     });
   });
 

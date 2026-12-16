@@ -616,13 +616,12 @@ const ruleShape = {
   },
 };
 
-/** A CLAUDE.md -- root `CLAUDE.md` or `.claude/CLAUDE.md`, each present one checked -- naming a `.claude/` path that doesn't exist misleads whoever reads it next; a rule file neither CLAUDE.md mentions is just as easy to forget was ever wired in. */
+/** Each present CLAUDE.md (root `CLAUDE.md` or `.claude/CLAUDE.md`) is checked, because naming a `.claude/` path that does not exist misleads the next reader; a rule file that neither names is fine, because Claude Code loads `.claude/rules/` by itself. */
 const claudeMdRefs = {
   id: "claudemd-refs",
   level: "structural",
   category: "claude-md",
   check: (s) => {
-    if (s.claudeMds.length === 0) return { checked: 0, failures: [] };
     const failures = [];
     let refCount = 0;
     for (const claudeMd of s.claudeMds) {
@@ -645,18 +644,7 @@ const claudeMdRefs = {
       }
       refCount += refs.size;
     }
-    for (const file of s.rules.keys()) {
-      const named = s.claudeMds.some((claudeMd) =>
-        claudeMd.text.includes(`.claude/rules/${file}`),
-      );
-      if (!named) {
-        failures.push({
-          subject: `.claude/rules/${file}`,
-          message: "exists but CLAUDE.md never names it",
-        });
-      }
-    }
-    return { checked: refCount + s.rules.size, failures };
+    return { checked: refCount, failures };
   },
 };
 
