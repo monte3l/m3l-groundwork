@@ -402,7 +402,7 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
     },
   );
 
-  it("claudemd-refs: identical grades when only .claude/CLAUDE.md exists", () => {
+  it("claudemd-refs: identical grades when only .claude/CLAUDE.md exists, with an unnamed rule", () => {
     write(".claude/rules/named.md", "body\n");
     write(".claude/rules/unnamed.md", "body\n");
     write(".claude/CLAUDE.md", "`.claude/rules/named.md` `.claude/gone.md`\n");
@@ -413,11 +413,11 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
         .filter((f) => f.ruleId === "claudemd-refs")
         .map((f) => f.subject)
         .sort(),
-    ).toEqual([".claude/CLAUDE.md", ".claude/rules/unnamed.md"]);
+    ).toEqual([".claude/CLAUDE.md"]);
     expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
   });
 
-  it("claudemd-refs: identical grades when both CLAUDE.md files exist", () => {
+  it("claudemd-refs: identical grades when both CLAUDE.md files exist, with an unnamed rule and a missing path in each", () => {
     write(".claude/rules/root-named.md", "body\n");
     write(".claude/rules/inner-named.md", "body\n");
     write(".claude/rules/unnamed.md", "body\n");
@@ -436,7 +436,7 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
         .filter((f) => f.ruleId === "claudemd-refs")
         .map((f) => f.subject)
         .sort(),
-    ).toEqual([".claude/CLAUDE.md", ".claude/rules/unnamed.md", "CLAUDE.md"]);
+    ).toEqual([".claude/CLAUDE.md", "CLAUDE.md"]);
     expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
   });
 

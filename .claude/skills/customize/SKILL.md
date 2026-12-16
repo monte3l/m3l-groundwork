@@ -171,8 +171,9 @@ moving to Round 2.
 
 **Naming rule for `CLAUDE.md`, in Rounds 1 and 2.** Any text you add that
 names a `.claude/` file uses its full path (`.claude/rules/tests.md`, never
-`tests.md`): the harness grader's `claudemd-refs` check is a literal substring
-match on that path, and fails every rule file `CLAUDE.md` does not name.
+`tests.md`): the harness grader's `claudemd-refs` check reads only full paths,
+so it catches a renamed or deleted file only when the full path is there.
+`CLAUDE.md` does not have to list every rule file.
 
 ## Step 4 — Round 2: the guidance pass
 
