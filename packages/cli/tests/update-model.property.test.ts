@@ -624,8 +624,9 @@ const startWith = (packs: Start["packs"]): Start => ({
 
 // Shrinking re-runs the whole sequence many times, so a failing property can
 // outlast vitest's default 30 s; give each test room to report its minimal
-// counterexample.
-const SHRINK_TIMEOUT_MS = 120_000;
+// counterexample. The budget also covers the full coverage run sharing the CPU
+// with the other pre-push groups: ~25 s alone, over 120 s under that load.
+const SHRINK_TIMEOUT_MS = 300_000;
 
 /** Sets the project up, runs `commands` against it, and tears it down. */
 function runSequence(
