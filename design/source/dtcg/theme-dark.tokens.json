@@ -225,6 +225,18 @@
         "$description": "Terminal ANSI bright white. One step further from the background than the normal colour. >=4.5:1 on color-surface-default."
       }
     },
+    "ground": {
+      "neutral": {
+        "$value": "{color.pure.black}",
+        "$description": "Neutral page ground: pure white in light, pure black in dark, with no warm tint. Pair with color-ink-neutral (21:1)."
+      }
+    },
+    "ink": {
+      "neutral": {
+        "$value": "{color.pure.white}",
+        "$description": "Neutral ink on color-ground-neutral: pure black in light, pure white in dark (21:1)."
+      }
+    },
     "overlay": {
       "scrim": {
         "$value": {

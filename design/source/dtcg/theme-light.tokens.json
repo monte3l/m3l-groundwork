@@ -225,6 +225,18 @@
         "$description": "Terminal ANSI bright white. Sits on the background side: checked under color-text-primary at >=4.5:1, not on the terminal background. Never the only colour for readable text."
       }
     },
+    "ground": {
+      "neutral": {
+        "$value": "{color.pure.white}",
+        "$description": "Neutral page ground: pure white in light, pure black in dark, with no warm tint. Pair with color-ink-neutral (21:1)."
+      }
+    },
+    "ink": {
+      "neutral": {
+        "$value": "{color.pure.black}",
+        "$description": "Neutral ink on color-ground-neutral: pure black in light, pure white in dark (21:1)."
+      }
+    },
     "overlay": {
       "scrim": {
         "$value": {

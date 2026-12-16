@@ -1,6 +1,6 @@
 # Contrast
 
-Every text/surface and UI/surface pairing in `tokens.json`, checked per theme against the WCAG 2.2 AA floor: **4.5:1** for text, **3:1** for UI boundaries, focus rings and icons. The numbers are computed from the published token values by a script, not asserted. There are no failures.
+Every text/surface and UI/surface pairing in `tokens.json`, checked per theme against the WCAG 2.2 AA floor: **4.5:1** for text, **3:1** for UI boundaries, focus rings and icons. The numbers are computed from the published token values by a script, not asserted, and `test/contrast.test.mjs` recomputes every row from the DTCG source, so a stale hex or ratio, or a pair below its floor, fails the tests. There are no failures.
 
 ## Method
 
@@ -148,7 +148,7 @@ The focus ring is drawn at a 2px offset (`focus-ring-offset`), so it always sits
 | `link-fg-hover`               | `color-surface-default`        | #4f1a33 on #fefcfd | 13.45 |   4.5 |
 | `nav-item-fg-active`          | `nav-item-bg-active`           | #692746 on #feeff4 |  9.53 |   4.5 |
 | `nav-item-fg-active`          | `nav-item-bg-hover`            | #692746 on #f4eef0 |  9.26 |   4.5 |
-| `badge-neutral-fg`            | `badge-neutral-bg`             | #554d50 on #f4eef0 |  7.15 |   4.5 |
+| `badge-neutral-fg`            | `badge-neutral-bg`             | #554d50 on #ece6e8 |  6.65 |   4.5 |
 | `callout-info-icon`           | `callout-info-bg`              | #166eb9 on #ebf5ff |  4.80 |     3 |
 | `callout-info-fg`             | `callout-info-bg`              | #065da0 on #ebf5ff |  6.18 |   4.5 |
 | `callout-info-border`         | `callout-info-bg`              | #166eb9 on #ebf5ff |  4.80 |     3 |
@@ -293,7 +293,7 @@ The focus ring is drawn at a 2px offset (`focus-ring-offset`), so it always sits
 | `link-fg-hover`               | `color-surface-default`        | #e799b9 on #120e10 |  8.81 |   4.5 |
 | `nav-item-fg-active`          | `nav-item-bg-active`           | #d1789e on #280f1a |  5.87 |   4.5 |
 | `nav-item-fg-active`          | `nav-item-bg-hover`            | #d1789e on #30292c |  4.66 |   4.5 |
-| `badge-neutral-fg`            | `badge-neutral-bg`             | #cdc5c8 on #120e10 | 11.33 |   4.5 |
+| `badge-neutral-fg`            | `badge-neutral-bg`             | #cdc5c8 on #241f21 |  9.60 |   4.5 |
 | `callout-info-icon`           | `callout-info-bg`              | #60aaf3 on #0d1e2f |  6.87 |     3 |
 | `callout-info-fg`             | `callout-info-bg`              | #8ac3fe on #0d1e2f |  9.10 |   4.5 |
 | `callout-info-border`         | `callout-info-bg`              | #60aaf3 on #0d1e2f |  6.87 |     3 |
@@ -363,6 +363,40 @@ Red and yellow are the closest chromatic pair, with an OKLab distance of about 0
 | `color-ansi-bright-white`   | `color-surface-default` | #faf5f7 on #120e10 | 17.76 |   4.5 |
 
 The tightest slots are bright black in light (5.44, the same value as `color-text-tertiary`) and magenta in dark (6.29, the same as `color-accent-text`), so the palette does not move the tightest pairs above.
+
+## Neutral ground and ink
+
+`color-ground-neutral` and `color-ink-neutral` are a pure black and white pair with no warm tint: white ground and black ink in light, the reverse in dark. They give 21:1 in both themes. A page on the neutral ground still uses the text, accent, border and focus tokens, so those are checked on it too. The neutral ground is lighter than `color-surface-default` in light and darker in dark, so every pair here is at least as strong as the same pair on the page surface.
+
+The neutral ground sits very close to `color-surface-default` (1.02:1 in light, 1.10:1 in dark), and the neutral ink close to `color-text-primary` (1.17:1 in light, 1.08:1 in dark). Use one ground per page and do not rely on the difference between the two grounds to mark an edge.
+
+### Light
+
+| Foreground             | Background             | Hex                | Ratio | Floor |
+| ---------------------- | ---------------------- | ------------------ | ----: | ----: |
+| `color-ink-neutral`    | `color-ground-neutral` | #000000 on #ffffff | 21.00 |   4.5 |
+| `color-text-primary`   | `color-ground-neutral` | #1a1617 on #ffffff | 17.93 |   4.5 |
+| `color-text-secondary` | `color-ground-neutral` | #554d50 on #ffffff |  8.19 |   4.5 |
+| `color-text-tertiary`  | `color-ground-neutral` | #6f6669 on #ffffff |  5.55 |   4.5 |
+| `color-accent-text`    | `color-ground-neutral` | #692746 on #ffffff | 10.61 |   4.5 |
+| `color-border-control` | `color-ground-neutral` | #898084 on #ffffff |  3.83 |     3 |
+| `color-focus-ring`     | `color-ground-neutral` | #692746 on #ffffff | 10.61 |     3 |
+| `color-accent-default` | `color-ground-neutral` | #692746 on #ffffff | 10.61 |     3 |
+
+### Dark
+
+| Foreground             | Background             | Hex                | Ratio | Floor |
+| ---------------------- | ---------------------- | ------------------ | ----: | ----: |
+| `color-ink-neutral`    | `color-ground-neutral` | #ffffff on #000000 | 21.00 |   4.5 |
+| `color-text-primary`   | `color-ground-neutral` | #faf5f7 on #000000 | 19.47 |   4.5 |
+| `color-text-secondary` | `color-ground-neutral` | #cdc5c8 on #000000 | 12.42 |   4.5 |
+| `color-text-tertiary`  | `color-ground-neutral` | #aba2a5 on #000000 |  8.44 |   4.5 |
+| `color-accent-text`    | `color-ground-neutral` | #d1789e on #000000 |  6.89 |   4.5 |
+| `color-border-control` | `color-ground-neutral` | #898084 on #000000 |  5.48 |     3 |
+| `color-focus-ring`     | `color-ground-neutral` | #e799b9 on #000000 |  9.65 |     3 |
+| `color-accent-default` | `color-ground-neutral` | #d1789e on #000000 |  6.89 |     3 |
+
+The tightest pairs on the neutral ground are `color-border-control` in light (3.83) and `color-accent-text` in dark (6.89).
 
 ## Components
 

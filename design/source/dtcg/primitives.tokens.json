@@ -453,6 +453,24 @@
         "$description": "Warm neutral step 1000 (OKLCH hue 353.7, the accent's hue, at very low chroma). Primitive: consume through a semantic color token, never directly."
       }
     },
+    "pure": {
+      "white": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1.0, 1.0, 1.0],
+          "hex": "#ffffff"
+        },
+        "$description": "Pure white, with no warm tint. Primitive: use via color-ground-neutral and color-ink-neutral."
+      },
+      "black": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0, 0.0, 0.0],
+          "hex": "#000000"
+        },
+        "$description": "Pure black, with no warm tint. Primitive: use via color-ground-neutral and color-ink-neutral."
+      }
+    },
     "red": {
       "50": {
         "$value": {
@@ -800,6 +818,10 @@
         "Menlo",
         "monospace"
       ]
+    },
+    "display": {
+      "$value": ["Inter Tight", "system-ui", "sans-serif"],
+      "$description": "Display face for very large titles only, never running text."
     }
   },
   "font-weight": {
@@ -812,10 +834,37 @@
     },
     "bold": {
       "$value": 700
+    },
+    "extrabold": {
+      "$value": 800
     }
   },
   "font-size": {
     "$type": "dimension",
+    "128": {
+      "$value": {
+        "value": 8,
+        "unit": "rem"
+      }
+    },
+    "96": {
+      "$value": {
+        "value": 6,
+        "unit": "rem"
+      }
+    },
+    "80": {
+      "$value": {
+        "value": 5,
+        "unit": "rem"
+      }
+    },
+    "64": {
+      "$value": {
+        "value": 4,
+        "unit": "rem"
+      }
+    },
     "48": {
       "$value": {
         "value": 3,
