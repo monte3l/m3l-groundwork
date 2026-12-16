@@ -1,5 +1,25 @@
 # @monte3l/groundwork
 
+## [1.9.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.2...@monte3l/groundwork@1.9.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** record an applied update with --record-update ([#513](https://github.com/monte3l/m3l-groundwork/issues/513)) ([2f49453](https://github.com/monte3l/m3l-groundwork/commit/2f494532ff220c664ba8b1c6361f7b3c5cb28513))
+
+
+### Bug Fixes
+
+* **cli:** point the package homepage at the GitHub repository ([#533](https://github.com/monte3l/m3l-groundwork/issues/533)) ([a14f229](https://github.com/monte3l/m3l-groundwork/commit/a14f229698873ae015c8571d38bc59ed2ecda68f))
+* **cli:** record a clean merge equal to the project's file as resolved ([#519](https://github.com/monte3l/m3l-groundwork/issues/519)) ([c5e6ea6](https://github.com/monte3l/m3l-groundwork/commit/c5e6ea6625a08f6db9d4d9be282dee38ac1c7ae3))
+* **cli:** record the release a registered pack's files match ([#504](https://github.com/monte3l/m3l-groundwork/issues/504)) ([d20aeca](https://github.com/monte3l/m3l-groundwork/commit/d20aeca77c4e573de9f6c3742a8e5f75e2d4975d))
+* **deps:** Bump anthropics/claude-code-action ([#521](https://github.com/monte3l/m3l-groundwork/issues/521)) ([6e5cee0](https://github.com/monte3l/m3l-groundwork/commit/6e5cee0053daea88d35a5c9a9fb5366da7723812))
+* **deps:** bump semver from 7.8.5 to 7.8.6 ([#537](https://github.com/monte3l/m3l-groundwork/issues/537)) ([6f735da](https://github.com/monte3l/m3l-groundwork/commit/6f735da907e2770e762d3fc26d5f572c721d2f53))
+* **deps:** Bump the minor-and-patch group across 3 directories with 2 updates ([#517](https://github.com/monte3l/m3l-groundwork/issues/517)) ([b7ec720](https://github.com/monte3l/m3l-groundwork/commit/b7ec720a20d22937b37ecd491c36fb280e606806))
+* **harness:** read .claude/CLAUDE.md in the claudemd-refs check ([#531](https://github.com/monte3l/m3l-groundwork/issues/531)) ([01860e0](https://github.com/monte3l/m3l-groundwork/commit/01860e09b533c92e1e1b9d372da8a3c504da2299))
+* **harness:** stop requiring CLAUDE.md to name every rule file ([#534](https://github.com/monte3l/m3l-groundwork/issues/534)) ([2944801](https://github.com/monte3l/m3l-groundwork/commit/29448012577a26849146b4272b65c88836971f55))
+* **hooks:** treat an agent-teams teammate as the hub in the src guard ([#527](https://github.com/monte3l/m3l-groundwork/issues/527)) ([f531d0c](https://github.com/monte3l/m3l-groundwork/commit/f531d0c3596c638826f70c3ca4363fcb49c4d23a))
+
 ## [1.8.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.1...@monte3l/groundwork@1.8.2) (2026-12-11)
 
 
