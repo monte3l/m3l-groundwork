@@ -292,6 +292,65 @@
       }
     }
   },
+  "display-size": {
+    "$type": "dimension",
+    "$description": "Sizes for very large titles set in font-display. Larger than the display type style (3rem); never for running text.",
+    "sm": {
+      "$value": "{font-size.64}"
+    },
+    "md": {
+      "$value": "{font-size.80}"
+    },
+    "lg": {
+      "$value": "{font-size.96}"
+    },
+    "xl": {
+      "$value": "{font-size.128}"
+    }
+  },
+  "display-weight": {
+    "$type": "fontWeight",
+    "$description": "Weights for titles set in font-display. The vendored Inter Tight file covers 100-900.",
+    "semibold": {
+      "$value": "{font-weight.semibold}"
+    },
+    "bold": {
+      "$value": "{font-weight.bold}"
+    },
+    "extrabold": {
+      "$value": "{font-weight.extrabold}"
+    }
+  },
+  "display-line-height": {
+    "$type": "number",
+    "$description": "Line height for titles set in font-display, one per display-size step: tighter as the size grows. Titles only, never running text, which keeps the 1.5 floor. Never pair with a fixed height, max-height or overflow: hidden, so a user override to 1.5 (WCAG 1.4.12) does not clip.",
+    "sm": {
+      "$value": 1.1
+    },
+    "md": {
+      "$value": 1.08
+    },
+    "lg": {
+      "$value": 1.05
+    },
+    "xl": {
+      "$value": 1.0
+    }
+  },
+  "display-tracking": {
+    "$type": "dimension",
+    "$description": "Letter spacing for titles set in font-display, at every display-size step.",
+    "$value": {
+      "value": -0.08,
+      "unit": "rem"
+    },
+    "$extensions": {
+      "org.monte3l.m3l-design": {
+        "em": -0.02,
+        "note": "$value is the rem equivalent at display-size-sm (4rem); DTCG dimensions allow only px/rem. em is the authored value: emit em in CSS so it scales with the title's size."
+      }
+    }
+  },
   "focus-ring": {
     "width": {
       "$type": "dimension",
