@@ -28,7 +28,7 @@ not in the pack, since a pack cannot ship a rule (see below).
 **A pack never edits YAML or JavaScript.** It may add files under `files/`.
 **A pack also can't ship a `.claude/rules/*.md` file.** The current harness
 grader would accept one, but a pack can be added to a project whose copy of the
-grader is from CLI 1.8.3 or earlier. There the structural `claudemd-refs` rule
+grader is from CLI 1.8.2 or earlier. There the structural `claudemd-refs` rule
 fails on any rule file `CLAUDE.md` does not name, and a pack has no way to edit
 that file (it is not one of the three JSON files below). A pack must not ship
 `.claude/CLAUDE.md` either: it would compete with the owner's own
