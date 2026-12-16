@@ -36,7 +36,7 @@ name: Release
 # own stronger default over a direct `npm publish`, which would make the
 # version live immediately. "Provenance" is the signed, publicly verifiable
 # record npm attaches to a trusted-published package, linking it back to the
-# exact commit and workflow run that built it.
+# workflow run that built it and the commit that run started from.
 #
 # npm trusted publishers are configured per package, against this exact file
 # name (`release.yml`, not a path), and npm checks the CALLING workflow, so the
@@ -66,7 +66,7 @@ jobs:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     permissions:
       contents: read
-    uses: monte3l/.github/.github/workflows/release-prepare.yml@c3c408a7a01c45e88b0d839080347bd2ede40e12 # release-baseline
+    uses: monte3l/.github/.github/workflows/release-prepare.yml@07b3dcd5df863a03cf3fa88604423b64dd9d2307 # release-baseline
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
@@ -86,10 +86,12 @@ jobs:
       tarball_sha256: ${{ steps.digest.outputs.tarball_sha256 }}
       sbom_sha256: ${{ steps.digest.outputs.sbom_sha256 }}
     steps:
-      # The commit the release PR merged as, which is also the one the draft's
-      # tag points at.
+      # The released commit: the one the release PR merged as, which the draft's
+      # tag points at. Not this run's own, because the run may have waited for an
+      # approval, or be a later one that picks up an older release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
           persist-credentials: false
       # Same setup as ci.yml. `.node-version` is the single Node pin, so this
       # file must never carry a literal version (`pnpm check:node-version`).
@@ -282,8 +284,11 @@ jobs:
       id-token: write # npm trusted publishing (OIDC), provenance and attestations
       attestations: write # actions/attest on the tarball and its SBOM
     steps:
+      # The released commit, like `pack`: the release tools installed below are
+      # then the ones whose lockfile `pack` audited.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -333,16 +338,17 @@ jobs:
             exit 1
           fi
           echo "tarball and SBOM match pack's digests"
-      # The draft's tag is made at the commit the release PR merged as. The
-      # attestations name this run's commit, so a tag anywhere else means the
-      # release and the build disagree, and nothing is attested or staged.
+      # The draft's tag is made at the commit the release PR merged as, which is
+      # the one `pack` built. A tag anywhere else means the release and the build
+      # disagree, and nothing is attested or staged. The provenance names this
+      # run's commit, which is later than the released one when `main` moved on.
       # The tags ruleset blocks moving or deleting a tag, so the fix is a
       # maintainer's, see .claude/rules/releases.md.
       - name: Check that the release tag points at the commit that was built
         env:
           REPOSITORY: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag_name }}
-          BUILT_SHA: ${{ github.sha }}
+          BUILT_SHA: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
         run: |
           # An annotated tag lists its peeled commit last; a lightweight tag has
           # one line. Anonymous read: the repository is public.
@@ -450,9 +456,12 @@ jobs:
     if: needs.prepare.outputs.releases_created == 'true'
     permissions:
       contents: write
-    uses: monte3l/.github/.github/workflows/release-publish.yml@c3c408a7a01c45e88b0d839080347bd2ede40e12 # release-baseline
+    uses: monte3l/.github/.github/workflows/release-publish.yml@07b3dcd5df863a03cf3fa88604423b64dd9d2307 # release-baseline
     with:
       tag: ${{ needs.prepare.outputs.tag_name }}
+      # The commit `pack` built from. The shared workflow refuses a draft whose
+      # assets came from any commit but the released one.
+      built-sha: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
       notify: '["m3l-plugins"]'
     secrets:
       RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}

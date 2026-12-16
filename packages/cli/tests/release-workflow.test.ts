@@ -255,6 +255,54 @@ describe("release.yml", () => {
     });
   });
 
+  // A run can wait for an approval or pick up an older release, so
+  // github.sha is not always the released commit: package what release-please
+  // reports, and tell the shared finalize workflow which commit was built.
+  describe("the released commit", () => {
+    const releasedSha =
+      "${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}";
+
+    it.each(["pack", "publish"])(
+      "%s checks out the released commit",
+      (name) => {
+        const checkout = jobBlock(name).steps.find((s) =>
+          /uses: actions\/checkout@/.test(s.text),
+        );
+        expect(checkout, "no checkout step").toBeDefined();
+        expect(checkout?.text.split("\n")).toContain(
+          `          ref: ${releasedSha}`,
+        );
+      },
+    );
+
+    it("hands the released commit to the tag check as BUILT_SHA", () => {
+      const tagCheck = publish.steps.find((s) => /git ls-remote/.test(s.run));
+      expect(tagCheck, "no tag check").toBeDefined();
+      expect(tagCheck?.env).toContain(`BUILT_SHA: ${releasedSha}`);
+    });
+
+    it("passes the released commit to finalize as built-sha", () => {
+      expect(jobBlock("finalize").header.split("\n")).toContain(
+        `      built-sha: ${releasedSha}`,
+      );
+    });
+
+    it("never references github.sha", () => {
+      expect(text).not.toMatch(/github\.sha|GITHUB_SHA/);
+    });
+
+    it("pins the prepare and publish shared workflows to one and the same SHA", () => {
+      // A finalize pin older than the built-sha input fails the run at startup.
+      const pins = [
+        ...text.matchAll(
+          /release-(prepare|publish)\.yml@([0-9a-f]{40})(?![0-9a-f])/g,
+        ),
+      ];
+      expect(pins.map((m) => m[1])).toEqual(["prepare", "publish"]);
+      expect(pins[0]?.[2]).toBe(pins[1]?.[2]);
+    });
+  });
+
   describe("replay and soak gates", () => {
     it("makes publish need prepare, pack, replay and soak", () => {
       expect(needsOf(publish)).toEqual(

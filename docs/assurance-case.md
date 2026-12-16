@@ -32,8 +32,9 @@ states.
 - The published npm tarball (`@monte3l/groundwork`) and its supply chain --
   the lockfile, the GitHub Actions that build and publish it, the npm
   trusted-publishing OIDC exchange.
-- Secrets and access: the only repository secrets are `RELEASE_APP_CLIENT_ID` and
-  `RELEASE_APP_PRIVATE_KEY` (the version-PR GitHub App).
+- Secrets and access: there are no repository secrets.
+  `RELEASE_APP_CLIENT_ID`/`RELEASE_APP_PRIVATE_KEY` (the release GitHub App)
+  are secrets of the `release` environment, limited to `main`.
   `JANITOR_APP_CLIENT_ID`/`JANITOR_APP_PRIVATE_KEY` (the environment-cleanup
   GitHub App, see [`docs/environment-janitor.md`](environment-janitor.md))
   are secrets of the `env-janitor` environment, limited to `main`.

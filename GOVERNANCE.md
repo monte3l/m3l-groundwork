@@ -48,8 +48,8 @@ this project does not meet" below) rather than an aspirational one.
 
 Two release-specific terms recur in the table below. The **`release`
 environment** is a GitHub-configured gate on the release workflow: every job
-that runs in it (opening the release pull request, publishing, recording the
-template history and telling the consumers) pauses until a required reviewer
+that runs in it (opening the release pull request, staging on npm, publishing
+the GitHub Release, telling the consumers and recording the template history) pauses until a required reviewer
 approves it. It also holds the release App's keys, and since 2026-12-02 it
 replaces the `npm-publish` environment, which paused only the publish job.
 **`npm stage approve`** is a separate, npm-side step (2FA-protected) that
@@ -141,8 +141,8 @@ depends on, concretely:
   `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`; org:
   `GITLEAKS_LICENSE`), the `release`
   environment's reviewer list, and the two GitHub App installations
-  (the release workflow's `version` job, and the environment-cleanup
-  workflow -- see `docs/environment-janitor.md`). A second org owner
+  (the release workflow's `prepare`, `finalize` and `record-history` jobs,
+  and the environment-cleanup workflow -- see `docs/environment-janitor.md`). A second org owner
   already holds this independently -- see "Roles" above.
 - **npm package ownership** on `@monte3l/groundwork`, plus the account
   holding 2FA for `npm stage approve`. Unlike GitHub, this is not

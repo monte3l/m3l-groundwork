@@ -158,7 +158,7 @@ shipped workflows but explains why the alerts were not dismissed in the
 meantime.
 
 **The `finalize` job holds `contents: write` only.** It calls the shared
-`release-publish.yml`, whose single job declares `contents: write` and nothing
+`release-publish.yml`, whose publishing job declares `contents: write` and nothing
 else, and the caller job grants the same. `publish` already attested the
 tarball and SBOM, so `finalize` only finds and publishes the draft, then
 notifies `m3l-plugins`. It was not possible earlier: GitHub caps a called
@@ -166,11 +166,13 @@ workflow's permissions at the caller job's, and the older shared
 `release-finalize.yml` declares `id-token: write` and `attestations: write`
 statically on its job, so a caller granting less failed when the run started.
 The fix was the split in `monte3l/.github`, a publish-only file with no
-attestation step. The `finalize` job itself needs no environment: no OIDC
-token is minted in it, so there is nothing for an environment to scope. Only
-its `notify` job, which makes the release App token to tell `m3l-plugins`,
-declares the `release` environment, because that environment holds the App's
-keys, and so it waits for the environment's required reviewer too.
+attestation step. No OIDC token is minted in it. Both of its jobs declare the
+`release` environment, because that environment holds the release App's keys,
+and so each waits for a required reviewer. The first makes an App token with
+`contents: write` and `workflows: write` to publish the draft: GitHub refuses
+that update without `workflows: write` when a workflow file changed on `main`
+after the released commit, and `GITHUB_TOKEN` cannot have it. The second,
+`notify`, makes one limited to `m3l-plugins`.
 The standing condition: re-read this when `release-publish.yml` changes, since
 a pin bump could widen what the shared job does or declares. Not exercised: the
 next real release is the proof, and a dry run of the shared workflow is not
