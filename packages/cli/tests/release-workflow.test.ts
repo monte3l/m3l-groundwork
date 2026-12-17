@@ -262,16 +262,33 @@ describe("release.yml", () => {
     const releasedSha =
       "${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}";
 
+    // Checking out `ref: <released sha>` directly runs unproved code, so the
+    // run's commit is checked out with full history, the released commit is
+    // proved an ancestor, and only then switched to.
     it.each(["pack", "publish"])(
-      "%s checks out the released commit",
+      "%s proves the released commit is an ancestor, then switches to it",
       (name) => {
-        const checkout = jobBlock(name).steps.find((s) =>
+        const { steps } = jobBlock(name);
+        const at = steps.findIndex((s) =>
           /uses: actions\/checkout@/.test(s.text),
         );
-        expect(checkout, "no checkout step").toBeDefined();
-        expect(checkout?.text.split("\n")).toContain(
-          `          ref: ${releasedSha}`,
-        );
+        expect(at, "no checkout step").toBeGreaterThanOrEqual(0);
+        const checkoutLines = steps[at]?.text.split("\n") ?? [];
+        expect(checkoutLines).toContain("          fetch-depth: 0");
+        expect(checkoutLines.some((l) => /^\s*ref:/.test(l))).toBe(false);
+
+        const switcher = steps[at + 1];
+        expect(switcher?.env).toContain(`RELEASED_SHA: ${releasedSha}`);
+        const run = switcher?.run ?? "";
+        expect(run).not.toContain("${{");
+        expect(run).toContain("^[0-9a-f]{40}$");
+        const order = [
+          'git merge-base --is-ancestor "$RELEASED_SHA" HEAD',
+          "exit 1",
+          'git checkout --detach "$RELEASED_SHA"',
+        ].map((needle) => run.indexOf(needle));
+        expect(order.every((i) => i >= 0)).toBe(true);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
       },
     );
 

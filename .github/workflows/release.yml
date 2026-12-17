@@ -88,11 +88,23 @@ jobs:
     steps:
       # The released commit: the one the release PR merged as, which the draft's
       # tag points at. Not this run's own, because the run may have waited for an
-      # approval, or be a later one that picks up an older release.
+      # approval, or be a later one that picks up an older release. It must be in
+      # the history of `main` before any of its code runs, and an empty value fails
+      # here instead of falling back to the run's commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Switch to the released commit
+        env:
+          RELEASED_SHA: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
+        run: |
+          if [[ ! "$RELEASED_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || ! git merge-base --is-ancestor "$RELEASED_SHA" HEAD; then
+            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the history of ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+          git checkout --detach "$RELEASED_SHA"
       # Same setup as ci.yml. `.node-version` is the single Node pin, so this
       # file must never carry a literal version (`pnpm check:node-version`).
       # No package-manager cache anywhere in this file: a restored cache is an
@@ -288,8 +300,18 @@ jobs:
       # then the ones whose lockfile `pack` audited.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Switch to the released commit
+        env:
+          RELEASED_SHA: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
+        run: |
+          if [[ ! "$RELEASED_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || ! git merge-base --is-ancestor "$RELEASED_SHA" HEAD; then
+            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the history of ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+          git checkout --detach "$RELEASED_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version

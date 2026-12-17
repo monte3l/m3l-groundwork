@@ -40,7 +40,7 @@ committed as `chore` never ships. A push to `main` runs `release.yml`:
    when that pull request has merged, tags the commit and creates a **draft**
    GitHub Release.
 2. `pack` checks out the released commit (`outputs_json`'s `sha`), never
-   `github.sha`: the run may be later than the release. It runs `pnpm audit`, the
+   `github.sha`: the run may be later than the release. It first proves the commit is on `main`. It runs `pnpm audit`, the
    full `pnpm verify` and `pnpm test:e2e`, packs the tarball once and makes its SBOM. It holds `contents: read` and nothing else.
    Then `replay` (the real-world replay against the release on npm) and `soak`
    (`soak.yml` on three platforms) run on that exact tarball, also with
