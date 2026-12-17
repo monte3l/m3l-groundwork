@@ -689,11 +689,11 @@ function stagingFailure(cause: unknown): Error {
   );
 }
 
-/** The `next:` line: `/customize update`, after refreshing a stale `/customize` copy. */
+/** The `next:` line: `/customize update`, after refreshing a stale or absent `/customize` copy (with the Write tool: Claude Code's Bash sandbox can make `.claude/skills` read-only, M3L-349). */
 function nextStep(skill: ReturnType<typeof inspectCustomizeSkill>): string {
   return skill === "current"
     ? "next: run /customize update"
-    : `next: update the groundwork plugin (or replace .claude/skills/customize/ with the copy staged in ${STAGED_UPDATE_DIR}/customize/, dropping the .staged suffix), then run /customize update`;
+    : `next: update the groundwork plugin (or replace .claude/skills/customize/ with the copy staged in ${STAGED_UPDATE_DIR}/customize/, dropping the .staged suffix; in Claude Code use the Write tool, not a shell copy, which its sandbox can refuse), then run /customize update`;
 }
 
 /** Everything staged, and the lines printed once it is. */

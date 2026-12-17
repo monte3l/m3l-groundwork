@@ -609,6 +609,49 @@ describe("runUpdate: next step", () => {
     expect(readPlan(project).skill.status).toBe("absent");
     expect(output()).toContain(".groundwork/update/customize/");
   });
+
+  it.each(["stale", "absent"] as const)(
+    "tells the owner to copy with the Write tool, not a shell copy, when the skill is %s (M3L-349)",
+    (status) => {
+      olderProject(project, pristine);
+      if (status === "stale") {
+        writeFileSync(
+          join(project, ".claude/skills/customize/SKILL.md"),
+          "an older skill\n",
+        );
+      } else {
+        rmSync(join(project, ".claude/skills/customize"), { recursive: true });
+      }
+      run();
+      expect(readPlan(project).skill.status).toBe(status);
+      const next = output()
+        .split("\n")
+        .find((line) => line.startsWith("next:"));
+      expect(next).toContain("Write tool");
+      expect(next).toContain("not a shell copy");
+    },
+  );
+
+  it("re-staging after a partial apply sees the applied path as current and keeps the rest, leaving the lock alone", () => {
+    olderProject(project, pristine);
+    run();
+    const staged = readPlan(project);
+    expect(planEntry(staged, TAKE).action).toBe("take");
+    const addedAction = planEntry(staged, ADDED).action;
+    expect(addedAction).toBe("add");
+    const lockBefore = readFileSync(join(project, LOCK_FILE));
+    writeFileSync(
+      join(project, TAKE),
+      readStaged(project, `files/${TAKE}.staged`),
+    );
+    run();
+    const plan = readPlan(project);
+    expect(planEntry(plan, TAKE).action).toBe("current");
+    expect(planEntry(plan, ADDED).action).toBe(addedAction);
+    expect(readFileSync(join(project, LOCK_FILE)).equals(lockBefore)).toBe(
+      true,
+    );
+  });
 });
 
 describe("runUpdate: --base-version", () => {
