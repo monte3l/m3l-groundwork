@@ -5,7 +5,8 @@ reviewed: 2026-11-20
 # Roadmap
 
 What this project intends to do, and not do, over roughly the next year.
-Work that can be closed is a GitHub issue, linked from here. What stays true
+Work that can be closed is an item in the maintainers' private Jira tracker,
+and its entry here names only the key, such as `tracker: M3L-47`. What stays true
 until something changes is written here, so it survives outside any one tool --
 see `documentation_roadmap` in the
 [OpenSSF Best Practices badge](https://www.bestpractices.dev/) criteria. The
@@ -75,7 +76,7 @@ The detail behind each of these, and the other accepted gaps, is in
   organization stays at two members, so `contributors_unassociated` is an
   accepted limit. No committed timeline. See
   [`GOVERNANCE.md`](GOVERNANCE.md#gold-level-criteria-this-project-does-not-meet).
-  (tracker: M3L-72)
+  (tracker: M3L-288)
 - **Adopt mode's post-merge cap counts are an estimate.** They assume no name
   overlap between the baseline's agents, skills and hooks and the project's
   own. That is enough to flag "you may go over budget", and `/customize`'s Step 0
