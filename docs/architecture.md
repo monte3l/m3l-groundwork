@@ -197,7 +197,7 @@ date.
   value still equals the old one. `lock-next.json` is the lock after every
   default is accepted: each file the update brings forward gets the pristine new
   bytes as its base (never the merged text), files left alone keep their old base,
-  and its `updatedAt` is the previous lock's (or the epoch) so the plan stays
+  a project's own file the previous lock never listed gets no record, and its `updatedAt` is the previous lock's (or the epoch) so the plan stays
   deterministic; `--record-update` sets the real time when it writes the lock.
   `plan.json` lists every file, its action and the sha256 of everything staged,
   so a changed or missing file stops the apply step. Two runs on an unchanged
@@ -269,7 +269,8 @@ base to merge against:
   managed file its path, source (core, a pack or the skill), the sha256 of its
   pristine token-substituted bytes and a status (`installed`, `kept`,
   `declined` or `removed`). A path the lock does not list falls back to the
-  history lookup, so a partial lock is safe.
+  history lookup. Once a lock exists, a core file it does not list is the
+  project's own: the lock never claims one the update leaves alone.
 - `base/<path>.base`: the pristine bytes. The suffix keeps every tool, and
   Claude Code's own `CLAUDE.md` and skill loading, from finding them. Git
   stores an unmodified base as the same blob as the live file.
