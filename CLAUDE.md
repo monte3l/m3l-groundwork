@@ -1,171 +1,182 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code when working in this repository.
-It is an index: detail lives in path-scoped `.claude/rules/` files, which load
-when you edit the files they govern, and in `docs/`.
+<!-- The sections follow blueprint/claude-md-reference.md in monte3l/.github, which says when each
+one earns its lines. Claude Code strips these comments, so they cost no context. Other files link
+to the headings Repository Layout, Commands, Git Workflow, Agent Operating Model, Architecture
+notes, Releases, Testing and Definition of Done, so rename one only together with its links. -->
 
-## What this is
+**m3l-groundwork** is a two-phase TypeScript + Claude Code project bootstrapper.
 
-**m3l-groundwork** — a two-phase TypeScript + Claude Code project
-bootstrapper. **Phase A** (`packages/cli`) is an offline, deterministic Node
-CLI with two modes, auto-detected from the target directory (`mode.ts`).
-**Fresh mode** writes a baseline Claude Code harness and TypeScript toolchain
-into an empty directory. **Adopt mode** surveys an established project
-read-only, diffs the baseline against it, and writes only under
-`.groundwork/` plus one guarded copy of the `/customize` skill -- it never
-overwrites a project file. **Phase B** (`packages/plugin`) is the `/customize`
-skill: it interviews the owner (fresh) or reconciles the CLI's survey against
-the real repo (adopt), then runs a live guidance pass over official sources.
-
-`templates/packs/` adds optional bundles on top of the baseline (wiring
-contract: `templates/packs/README.md`; a pack never edits YAML or JavaScript).
-Do not confuse this repo's own toolchain with **the baseline it emits**
-(`templates/core/`): separate, independently verified artifacts. A change to the
-root `eslint.config.js` affects only this repo; one to
-`templates/core/eslint.config.js` affects every project bootstrapped afterwards.
+- **Phase A** (`packages/cli`) is an offline, deterministic Node CLI. It picks its mode from the
+  target directory (`mode.ts`). **Fresh mode** writes a baseline Claude Code harness and TypeScript
+  toolchain into an empty directory. **Adopt mode** surveys an established project read-only, diffs
+  the baseline against it, and writes only under `.groundwork/` plus one guarded copy of the
+  `/customize` skill. It never overwrites a project file.
+- **Phase B** (`packages/plugin`) is the `/customize` skill. It interviews the owner (fresh) or
+  reconciles the CLI's survey against the real repo (adopt), then runs a live guidance pass over
+  official sources.
 
 ## Tech Stack
 
-TypeScript, `strict: true`, ESM only, `tsc` (no bundler), `pnpm`. Node 22.13+
-(`.node-version`, 26, is the authority; `check:node-version` gates drift). Two
-workspace packages (`packages/cli`, `packages/plugin`), each with a tooling
-`tsconfig.json` (src + tests, no emit) and a build-only `tsconfig.build.json`
-(src only, emits `dist/`, CLI declarations only).
+- TypeScript with `strict: true`, ESM only, built by `tsc` with no bundler.
+- pnpm only. `.node-version` (26) is the authority for Node, and the supported floor is 22.13.
+- Each package has a tooling `tsconfig.json` (src + tests, no emit) and a build-only
+  `tsconfig.build.json` (src only, emits `dist/`).
 
 ## Repository Layout
 
-`packages/cli` (Phase A), `packages/plugin` (Phase B), `templates/core` (the
-baseline), `templates/packs` (optional bundles), `.claude/` and `.github/`
-(this repo's own harness and CI), `bin/` (gate scripts), `tools/` (pinned CI
-tooling), `evals/`, `design/` (vendored m3l-design) and `docs/`. The annotated
-tree is in `docs/repository-layout.md`.
+Only what the tree does not show. The annotated tree is in `docs/repository-layout.md`.
+
+- **`templates/` is what the CLI emits, not this repo's own source.** `templates/core/` is the
+  baseline and `templates/packs/` holds optional bundles on top of it. A change to the root
+  `eslint.config.js` affects only this repo; one to `templates/core/eslint.config.js` affects every
+  project bootstrapped afterwards.
+- `templates/**` ships into other people's projects, so it stays brand-neutral. This repo's own
+  Markdown follows m3l-design: bold and no italics, GitHub alerts matched to severity, plain
+  sentences, tables for tabular data.
+- `design/source/`, `design/tokens.css` and `design/SHA256SUMS` are a vendored copy of m3l-design. Do
+  not edit them by hand, because a re-sync overwrites them and the docs check compares the checksums.
+
+## Environment setup
+
+```bash
+pnpm install --frozen-lockfile   # dependencies from the lockfile, and the lefthook git hooks
+```
+
+`.claude/settings.json` enables only `claude-plugins-official` plugins. An `m3l-*` plugin is
+personal: install it for your clone with `claude plugin install <name>@monte3l --scope local`.
 
 ## Commands
 
-Run any task with `pnpm <script>`.
+| Command                                                              | What it does                                                                                                                                             | When                                                                         |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `pnpm verify`                                                        | The full check: every step in `bin/lib/verify-steps.mjs`                                                                                                 | Before a pull request. `git add` new files first: some steps read only those |
+| `node bin/verify.mjs --group <format\|lint\|typecheck\|build\|test>` | One group of it. `lefthook` and the `ci.yml` lanes run the same groups; never use `--step` there                                                         | After a change that only one group covers                                    |
+| `pnpm exec vitest run packages/cli/tests/mode.test.ts`               | One test file, without the coverage gate                                                                                                                 | While you work                                                               |
+| `pnpm test:coverage`                                                 | Every unit and property test, with the coverage gate                                                                                                     | Part of `pnpm verify`                                                        |
+| `pnpm test:e2e`                                                      | Every `*.e2e.test.ts`: slow, uses the network, not part of `pnpm verify`. `pack.e2e.test.ts` rebuilds `dist/` mid-run, so it runs alone, last            | See Definition of Done                                                       |
+| `pnpm lint:fix`, `pnpm format`                                       | Fix what ESLint and Prettier can. ESLint skips `templates/**`, Prettier covers it, and a lint warning fails like an error                                | While you work                                                               |
+| `pnpm check:harness`, `pnpm check:toolchain`                         | Grade `templates/core`, not this repo, with the gates it emits: structural defects fail, rubric findings warn                                            | Part of `pnpm verify`                                                        |
+| `pnpm check:license-headers -- --fix`                                | Adds a missing SPDX header                                                                                                                               | After adding a file                                                          |
+| `pnpm eval`                                                          | **Paid, never in `verify`.** The `claude plugin eval` suites. Needs `claude`, credentials and network                                                    | By hand, because it costs money                                              |
+| `pnpm replay`                                                        | **Network, never in `verify`.** Runs a CLI tarball against pinned real projects and checks the release properties (CONTRIBUTING.md, "Real-world replay") | By hand; CI runs it in the merge queue                                       |
 
-| Script                                       | What it does                                                                                                                                                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm build`                                 | `tsc -b` both packages' `tsconfig.build.json`, emits `dist/`                                                                                                                                       |
-| `pnpm typecheck`                             | `tsc -b --force` over both packages' tooling projects (src + tests)                                                                                                                                |
-| `pnpm lint` / `lint:fix`                     | ESLint over the whole repo (excludes `templates/**`), `--max-warnings 0`: a warning fails like an error                                                                                            |
-| `pnpm format` / `format:check`               | Prettier write / check (covers `templates/**` too)                                                                                                                                                 |
-| `pnpm test` / `test:coverage` / `test:watch` | Vitest unit tests, with or without the coverage gate, or in watch mode                                                                                                                             |
-| `pnpm test:e2e`                              | Every `*.e2e.test.ts`: slow, network-touching, run in parallel, except `pack.e2e.test.ts`, which rebuilds `dist/` mid-run and so runs alone, last. Not part of `pnpm test`; see Definition of Done |
-| `pnpm knip`                                  | Unused-dependency / unused-export hygiene, both packages                                                                                                                                           |
-| `pnpm check:exports`                         | publint against `packages/cli`'s packed tarball (attw skipped: the CLI exposes no importable export beyond `./package.json`)                                                                       |
-| `pnpm check:plugin-version`                  | `plugin.json`'s version matches the CLI's, and `packages/plugin/package.json` stays private                                                                                                        |
-| `pnpm check:plugin-manifest`                 | `claude plugin validate --strict` against `packages/plugin`; skips with a warning when `claude` isn't installed                                                                                    |
-| `pnpm check:node-version`                    | `.node-version` is authoritative; forbids a hardcoded pin in CI                                                                                                                                    |
-| `pnpm check:harness`                         | Grades `templates/core`'s `.claude/` + `CLAUDE.md` with the emitted gate's own rule module: structural defects fail, rubric findings warn                                                          |
-| `pnpm check:toolchain`                       | Grades `templates/core`'s TypeScript toolchain the same way (tsconfig chain, ESLint/vitest config, verify-step wiring, pins)                                                                       |
-| `pnpm check:license-headers`                 | Every tracked file outside `templates/**` has an SPDX header or a `REUSE.toml` glob; `-- --fix` inserts a missing header                                                                           |
-| `pnpm eval`                                  | **Paid, never in `verify`.** `claude plugin eval` suites; needs `claude`, credentials and network, skips cleanly without `claude`. Suites: `.claude/rules/evals.md`                                |
-| `pnpm replay`                                | **Network, never in `verify`.** Runs a CLI tarball against pinned real projects and checks the release properties (CONTRIBUTING.md, "Real-world replay")                                           |
-| `pnpm verify`                                | Every gate above (`bin/lib/verify-steps.mjs`). `node bin/verify.mjs --group <format\|lint\|typecheck\|build\|test>` is what `lefthook` and each `ci.yml` lane run; never `--step` there            |
+`package.json` has the other scripts, most of them single steps of `pnpm verify`.
 
-## Git Workflow
+## Conventions
 
-Single-maintainer project on GitHub (`monte3l/m3l-groundwork`, public).
-Conventional Commits, enforced by the `commit-msg` hook (`bin/lint-commit.mjs`);
-every commit needs a DCO `Signed-off-by:` trailer (`git commit -s`), a GPG
-or SSH signature, and a `Co-Authored-By:` trailer when Claude authored or substantially
-assisted it. Nobody can push to `main`: every change lands through a pull
-request with one approval, resolved threads, signed commits and green
-`verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off`, `Commit lint` and
-`Replay` checks; `CodeQL` gates through code-scanning merge protection. The merge
-queue squashes each pull request and tests it on top of `main`, so the
-branch need not be up to date and the title becomes the commit
-release-please reads. Signing is machine-local: fix a missing `user.signingkey`,
-never `commit.gpgsign=false`. Branch first (`feat/<slug>` or `fix/<slug>`);
-`guard-branch-isolation.mjs` blocks `packages/*/src/` and `packages/*/tests/`
-writes on `main`, and `guard-shared-checkout.mjs` blocks any edit, `git commit`
-or new branch in the main checkout itself, so work happens in a worktree off
-`origin/main`. Full policy: `.claude/rules/git-workflow.md`.
+- No `any` in a public API. Lint catches only an explicit one.
+- Never swallow an error silently.
+- A module has no top-level side effects.
+- A relative import carries its `.js` extension, and nothing uses CommonJS. Hooks refuse both
+  from the Write and Edit tools.
+- Do not edit `dist/` or `coverage/` by hand, because the build overwrites them. A hook refuses it.
 
 ## Agent Operating Model
 
 This repo runs on `templates/core`'s own harness, installed by adopting itself
-(`docs/known-gaps.md`), with `packages/*/{src,tests}/**` in every path-shape rule.
-Plugins split by scope: `.claude/settings.json` enables only `claude-plugins-official` plugins; an `m3l-*` plugin is personal, installed with `claude plugin install <name>@monte3l --scope local` (CONTRIBUTING.md, "Setup").
+(`docs/known-gaps.md`).
 
-**Hub-and-spoke is mandatory and hook-enforced, deliberately, with no
-project-level opt-out.** The hub plans and dispatches to spokes, and never
-writes `packages/*/src/` or `packages/*/tests/` itself
-(`guard-hub-src-writes.mjs`, `guard-branch-isolation.mjs`). For work with a
-clear contract: `test-author` writes failing tests (RED), `code-implementer`
-makes them pass and refactors while green (GREEN), then read-only reviewers
-run in parallel (`code-reviewer` always, `silent-failure-hunter` on
-error-handling paths, `baseline-impact-reviewer` on `templates/core/` or
-`templates/packs/`) and must-fix findings loop back until clean. The loop
-and dispatch sizing: `.claude/rules/agent-dispatch.md`. What each guard
-blocks, what gets around it (`Bash`, managed settings, mods, forks,
-teammates), `onFailure`, `permissions.deny`, `permissionMode` and the root
-harness inventory: `.claude/rules/hub-and-spoke.md`.
+**Hub-and-spoke is mandatory and hook-enforced, deliberately, with no project-level opt-out.** The
+hub plans and dispatches to spokes, and never writes `packages/*/src/` or `packages/*/tests/` itself
+(`guard-hub-src-writes.mjs`). For work with a clear contract:
 
-**Forbidden patterns, hook-enforced:** `any` implied by CommonJS constructs,
-a missing `.js` extension on a relative import, a hand-edit to `dist/` or
-`coverage/`, a `packages/*/src/`/`tests/` write while on `main`, a secret
-written to disk (`guard-secret-writes.mjs`), an unsigned `git push` when
-`commit.gpgsign` is on, and `run_in_background: true` stacked with a
-shell-level detach construct in one Bash call. **Not hook-enforced:** no `any`
-in a public API (lint catches only an explicit one), never swallow an error
-silently, no top-level side effects, never `git push --force` (the ruleset only
-blocks it on `main`).
+1. `test-author` writes failing tests (RED).
+2. `code-implementer` makes them pass and refactors while green (GREEN).
+3. Read-only reviewers run in parallel: `code-reviewer` always, `silent-failure-hunter` on
+   error-handling paths, `baseline-impact-reviewer` on `templates/core/` or `templates/packs/`.
+   Must-fix findings loop back until clean.
+
+Before you dispatch or resume a spoke, read `.claude/rules/agent-dispatch.md` for how to size the
+work and recover a truncated one, because a dispatch opens no file that would load it. What each
+guard blocks and what gets around it is in `.claude/rules/hub-and-spoke.md`.
 
 ## Architecture notes
 
-The design record is split into path-scoped rules that load on matching files,
-so read the one for the area you edit. A pack
-cannot ship a rule of its own (`templates/packs/README.md`), so the pack rules
-live here; each names its trigger paths in its frontmatter.
+Decisions to keep. The path-scoped rules hold the full record of each.
 
-- **Source, tests, refactors:** `.claude/rules/src.md`, `.claude/rules/tests.md`, `.claude/rules/refactoring.md`
-- **Tests under the sandbox (synced from `monte3l/.github`, change it there):** `.claude/rules/sandbox-tests.md`
-- **Markdown (`templates/**` excluded):** `.claude/rules/docs.md`
-- **CLI internals, adopt mode, graders:** `.claude/rules/package-cli.md`, `.claude/rules/adopt-mode.md`, `.claude/rules/harness-graders.md` (two implementations that must not drift)
-- **`/customize`, `domain-map.ts`, `pack-map.ts`:** `.claude/rules/package-plugin.md`
-- **The baseline and its caps:** `.claude/rules/baseline-core.md` (≤5 agents, ≤8 skills, ≤10 hooks, ≤3 workflows, ≤12 scripts)
-- **This repo's harness:** `.claude/rules/hub-and-spoke.md`, `.claude/rules/agent-dispatch.md`
-- **Git, CI, definition of done:** `.claude/rules/git-workflow.md`, `.claude/rules/ci.md`, `.claude/rules/ci-security-scans.md`, `.claude/rules/ci-verify-steps.md`, `.claude/rules/ci-retired-workflows.md`, `.claude/rules/definition-of-done.md`, `.claude/rules/environments.md`
-- **Releases:** `.claude/rules/releases.md`, `.claude/rules/release-supply-chain.md`, `.claude/rules/release-history.md`
-- **Design system, docs check, evals:** `.claude/rules/design-system.md`, `.claude/rules/docs-check.md`, `.claude/rules/evals.md`
-- **Packs, one rule each:** `.claude/rules/pack-claude-github.md`, `.claude/rules/pack-devcontainer.md`, `.claude/rules/pack-frontend.md`, `.claude/rules/pack-github.md`, `.claude/rules/pack-harness-extras.md`, `.claude/rules/pack-licensing.md`, `.claude/rules/pack-publishing.md`, `.claude/rules/pack-quality.md`, `.claude/rules/pack-service.md`, `.claude/rules/pack-statusline.md`, `.claude/rules/pack-supply-chain.md` and `.claude/rules/pack-worktrees.md`
+- **`packages/cli` takes no runtime dependency** and makes no network call beyond the package install
+  that ends fresh mode and the opt-in `--fetch-base`. This is a hard constraint: if a change seems to
+  need a dependency, stop and reconsider.
+- **Token substitution is a plain string replace** (`packages/cli/src/tokens.ts`), not a template
+  engine.
+- **Adopt mode stages everything inert under `.groundwork/`** and writes `inventory.json` last, so a
+  `.groundwork/` without one marks an interrupted run (`.claude/rules/adopt-mode.md`).
+- **A pack never edits YAML or JavaScript, and cannot ship a rule file.** The wiring contract is
+  `templates/packs/README.md`.
+- **The baseline has caps:** at most 5 agents, 8 skills, 10 hooks, 3 workflows and 12 scripts. Adding
+  one means removing or merging one first (`packages/cli/src/caps.ts`).
+- **The harness and toolchain graders are two implementations that must not drift:**
+  `packages/cli/src/{harness,toolchain}/` and `templates/core/bin/lib/`. Change both in one commit.
 
-## Releases
-
-Only `@monte3l/groundwork` (`packages/cli`) ships to npm;
-`@monte3l/groundwork-plugin` is `private` and distributes only through the
-`monte3l/m3l-plugins` marketplace. There is no changeset: release-please reads
-the Conventional Commits, so the commit type is the release (`feat` minor, `fix`
-patch, `!` major; `docs`, `chore`, `ci`, `test` and `refactor` release
-nothing). **Renaming or moving `release.yml` breaks npm's trusted publisher**,
-and a publish is staged: `npm stage approve` is a separate step that needs a
-live 2FA code. Detail: `.claude/rules/releases.md`.
+What is deliberately out of scope, and the GitHub settings that live outside the repo, are in
+`docs/known-gaps.md`.
 
 ## Testing
 
-Vitest with a per-file v8 coverage gate (90% statements/lines, 80%
-branches/functions), and property tests (`*.property.test.ts`, `fast-check`) in
-`pnpm test`. Detail: `.claude/rules/tests.md`.
+- Vitest, with a per-file v8 coverage gate: 90% of statements and lines, 80% of branches and
+  functions. A file below it fails even when the total looks fine.
+- Property tests (`*.property.test.ts`, with `fast-check`) run in `pnpm test`.
+- New behaviour has a test, and a bug fix has one that fails without the fix.
+- The sandbox rules in `.claude/rules/sandbox-tests.md` apply. The template sync keeps that file
+  current, so change it in `monte3l/.github`, not here.
+
+## Git Workflow
+
+- **Work in a worktree off a freshly fetched `origin/main`**, on a `feat/<slug>` or `fix/<slug>`
+  branch. `guard-shared-checkout.mjs` blocks edits, `git commit` and new branches in the main
+  checkout, and `guard-branch-isolation.mjs` blocks `packages/*/{src,tests}/` writes on `main`.
+- **Commit with `git commit -s`, signed (GPG or SSH), as a Conventional Commit**, with a
+  `Co-Authored-By:` trailer when Claude wrote or substantially assisted it. If signing fails, fix the
+  missing `user.signingkey`. Do not set `commit.gpgsign=false`, because `main` rejects the commit, and
+  a hook refuses an unsigned `git push` while signing is on.
+- **Every change lands through a pull request** with one approval, resolved threads and green
+  `verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off`, `Commit lint` and `Replay` checks.
+  `CodeQL` gates through code-scanning merge protection.
+- The merge queue squashes each pull request and tests it on top of `main`. The branch need not be
+  up to date, and the title becomes the commit release-please reads.
+- Never `git push --force`. The ruleset blocks it only on `main`.
+
+The full policy and its reasons are in `.claude/rules/git-workflow.md`.
+
+## Releases
+
+- **The commit type is the release:** `feat` is a minor, `fix` a patch and `!` a major. `docs`,
+  `chore`, `ci`, `test` and `refactor` release nothing. There is no changeset.
+- Only `@monte3l/groundwork` (`packages/cli`) ships to npm. `@monte3l/groundwork-plugin` is `private`
+  and ships only through the `monte3l/m3l-plugins` marketplace.
+- **Do not rename or move `release.yml`**, because npm's trusted publisher is bound to that name.
+- A publish is staged: `npm stage approve` is a separate step that needs a person's live 2FA code.
+
+The pipeline is in `.claude/rules/releases.md`.
+
+## Security
+
+- Never write a secret, a token or a key into a file, a log or a test fixture.
+  `guard-secret-writes.mjs` refuses the ones it recognises.
+- The guards are local, best-effort checks and not a security boundary. The `main` ruleset, Gitleaks
+  and the DCO check are what hold.
 
 ## Definition of Done
 
-`pnpm verify` passes. `pnpm test:e2e` passes too if the change touched
-`packages/cli/src/`, `templates/core/` or the `/customize` skill: CI runs it on
-every PR except documentation-only ones, but no local pre-push hook does, so
-run it before pushing. Anything that changes what the CLI's tarball ships or
-how it finds its data is proved by `pack.e2e.test.ts`, not by running the CLI
-from the checkout. The baseline's caps still hold if a `.claude/` file was
-added to or removed from `templates/core`. If you touched this repo's own
-`.claude/`, grade it with `/grade-own-harness`: structural failures gate,
-rubric findings only warn.
+- `pnpm verify` passes. If a check cannot run, say which one and why.
+- `pnpm test:e2e` passes too if the change touched `packages/cli/src/`, `templates/core/` or the
+  `/customize` skill. Run it before you push: the pre-push hook does not, and CI does.
+- A change to what the CLI's tarball ships, or to how it finds its data, is proved by
+  `pack.e2e.test.ts`, not by running the CLI from the checkout.
+- A change to this repo's own `.claude/` is graded with `/grade-own-harness`. Structural failures
+  gate, rubric findings only warn.
+- A new tracked file outside `templates/**` has an SPDX header (`.ts`, `.mjs`, `.js`, `.sh`, `.yml`,
+  `.yaml`) or a `REUSE.toml` glob (anything else).
 
-**A new tracked file outside `templates/**` needs an SPDX header** (`.ts`,
-`.mjs`, `.js`, `.sh`, `.yml`, `.yaml`) or a `REUSE.toml` glob (anything else);
-`node bin/check-license-headers.mjs --fix` inserts the header.
+## Gotchas
 
-## Known gaps (deliberately out of scope so far)
+<!-- Add a line here each time Claude gets something wrong twice: what it did, what is true.
+Remove it when it is fixed. -->
 
-The twelve packs, `pnpm/setup` only partly adopted, adopt-mode caveats and the GitHub
-settings that live outside the repo: `docs/known-gaps.md`.
+- A hook blocks `run_in_background: true` combined with a shell-level detach (`nohup`, `disown` or a
+  trailing `&`) in one Bash call. Use only the first.
+- Run `gh` as its own Bash call and filter with `--jq`. Beside another command it stays in the
+  sandbox, where its TLS check fails on macOS.
+- `guard-secret-writes.mjs` also blocks a Bash command it cannot read completely, such as one with an
+  unclosed quote or a variable in a write target. Split it into plain steps with literal paths.
