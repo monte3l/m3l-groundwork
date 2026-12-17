@@ -9,21 +9,22 @@
  * (exit codes, file-tree hashes, the CLI's JSON and staged files) and passes
  * it in, so every property is testable on fixtures.
  *
- * The properties (G1 write scope, G2 refusal, crash and classification, G4
- * lock and ledger truth, G5 no silent keep, G6 apply and recheck, G7
- * idempotence, G8 diff against the published release) are described in
- * CONTRIBUTING.md, "Real-world replay"; {@link SEVERITY} is the one source of
+ * The properties (G1 write scope, G2 refusal, crash and classification, G3
+ * a clean upgrade from every recorded release, G4 lock and ledger truth, G5
+ * no silent keep, G6 apply and recheck, G7 idempotence, G8 diff against the
+ * published release) are described in CONTRIBUTING.md, "Real-world replay"; {@link SEVERITY} is the one source of
  * their severities. The model of `/customize update`'s apply and record
- * steps that G6 needs is in `replay-apply.mjs`.
+ * steps that G6 needs is in `replay-apply.mjs`, and G3's own checks are in
+ * `replay-upgrade.mjs`.
  *
- * Only critical, blocking and high findings fail a run. G3 (a clean upgrade
- * from every recorded release) is not covered yet.
+ * Only critical, blocking and high findings fail a run.
  */
 
 /** Severity of each property. */
 export const SEVERITY = Object.freeze({
   G1: "critical",
   G2: "blocking",
+  G3: "blocking",
   G4: "high",
   G5: "high",
   G6: "high",
@@ -576,7 +577,7 @@ export function renderReport({
   const lines = [
     `# Real-world replay: ${candidate}`,
     "",
-    `**${failed ? "FAIL" : "PASS"}**: ${tally || "no findings"}. Baseline: ${baseline ?? "none"}. Repositories: ${repos.join(", ")}.`,
+    `**${failed ? "FAIL" : "PASS"}**: ${tally || "no findings"}. Baseline: ${baseline ?? "none"}. Repositories: ${repos.join(", ") || "none"}.`,
     "",
   ];
   for (const note of notes) lines.push(note, "");

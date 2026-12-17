@@ -155,6 +155,7 @@ describe("SEVERITY", () => {
     expect(lib.SEVERITY).toEqual({
       G1: "critical",
       G2: "blocking",
+      G3: "blocking",
       G4: "high",
       G5: "high",
       G6: "high",

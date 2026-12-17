@@ -115,6 +115,7 @@ properties and diffs the per-file plan against the published release
 | -------- | -------------------------------------------------------------------------------------------------------------------------- | -------- |
 | G1       | A command writes only inside its contract                                                                                  | Critical |
 | G2       | No refusal or crash on a valid project, and every command classifies it alike                                              | Blocking |
+| G3       | A fresh project from every recorded release upgrades to the candidate with no refusal, crash or false record               | Blocking |
 | G4       | Lock and ledger records the run wrote match the disk                                                                       | High     |
 | G5       | No release's unchanged copy is kept while upstream changed it                                                              | High     |
 | G6       | Once the staged update is applied, lock and ledger match the disk, and a new `--update` plans every written file `current` | High     |
@@ -136,6 +137,22 @@ with a shim `npm` first on PATH (`bin/lib/replay-npm-shim.mjs`), which serves
 `npm pack @monte3l/groundwork@<candidate version>` from the candidate tarball
 and passes every other call to the real npm. The baseline's recheck uses the
 real npm.
+
+For G3 the replay bootstraps fresh projects with each recorded release's own
+CLI, downloaded from npm: one bare, and one with every pack that release had.
+The releases are the ones in `packages/cli/data/template-history.json`, up to
+the candidate's version. Each project then goes through the same commands and
+applies as a snapshot, and a G2, G4, G5 or G6 failure there is reported as G3,
+with the original property in the message. Because nobody edited these projects,
+G3 also fails a plan that sees an owner's change in one (a conflict, a review or
+a merge), except in the files releases before 1.6.0 kept no base for. It holds the whole lock and ledger to the disk after the apply, not only
+the files the update wrote, fails a record that vanished, and fails an "already
+up to date" when a template did change since that release. A G1 or G7 finding keeps its own property. A
+recorded release that npm does not have is listed as skipped. The prereleases
+before 1.0.0 are not in the template history, so they are not covered, and
+neither is an adopted project of each release. `--releases <x.y.z,x.y.z>`
+limits the upgrades and `--releases none` skips them; `--repos none` runs only
+the upgrades. All of them take about three minutes.
 
 It exits 1 on any critical, blocking or high finding and writes
 `report.md` and `report.json` to its work directory (`--work`, default

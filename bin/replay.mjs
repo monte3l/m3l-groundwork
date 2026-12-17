@@ -8,7 +8,9 @@
  * each) through `--list-packs`, `--check-update`, `--register-pack` and
  * `--update --fetch-base`, checks the properties in `bin/lib/replay.mjs`
  * on what each command did, and diffs the per-file plan against the
- * published release (the baseline) on the same snapshots.
+ * published release (the baseline) on the same snapshots. It then upgrades a
+ * fresh project from every recorded release to the candidate (G3), each
+ * bootstrapped with that release's own CLI.
  *
  * Paid in time and network, never in `verify`: it clones the snapshot
  * repositories (once, into the work directory's cache) and downloads
@@ -16,7 +18,8 @@
  *
  *   node bin/replay.mjs --candidate <x.y.z | latest | path/to.tgz>
  *     [--baseline <x.y.z | latest | path/to.tgz | none>]   default: latest
- *     [--repos <name,name>]                                default: every snapshot
+ *     [--repos <name,name | none>]                         default: every snapshot
+ *     [--releases <all | none | x.y.z,x.y.z>]              default: all (G3's upgrades)
  *     [--work <dir>]                                       default: <tmp>/m3l-replay
  *     [--snapshots <file>]                                 default: bin/replay-snapshots.json
  *     [--known <file | none>]                              default: bin/replay-known.json
@@ -77,6 +80,13 @@ import {
   planApply,
 } from "./lib/replay-apply.mjs";
 import { writeNpmShim } from "./lib/replay-npm-shim.mjs";
+import {
+  asUpgradeFindings,
+  checkUntouchedPlan,
+  checkUpgradeRecords,
+  missedChanges,
+  planReleases,
+} from "./lib/replay-upgrade.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = "@monte3l/groundwork";
@@ -95,6 +105,7 @@ function parseArgs(argv) {
     work: join(tmpdir(), "m3l-replay"),
     snapshots: join(ROOT, "bin", "replay-snapshots.json"),
     known: join(ROOT, "bin", "replay-known.json"),
+    releases: "all",
     json: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -109,8 +120,13 @@ function parseArgs(argv) {
     };
     if (arg === "--candidate") opts.candidate = value();
     else if (arg === "--baseline") opts.baseline = value();
-    else if (arg === "--repos") opts.repos = value().split(",");
-    else if (arg === "--work") opts.work = resolve(value());
+    else if (arg === "--repos") {
+      const v = value();
+      opts.repos = v === "none" ? [] : v.split(",");
+    } else if (arg === "--releases") {
+      const v = value();
+      opts.releases = v === "all" ? v : v === "none" ? [] : v.split(",");
+    } else if (arg === "--work") opts.work = resolve(value());
     else if (arg === "--snapshots") opts.snapshots = resolve(value());
     else if (arg === "--known") {
       const v = value();
@@ -214,10 +230,89 @@ function resolveCli(spec, cache, npmEnv) {
     tarball: tgz,
     bin,
     help: help.stdout ?? "",
+    templatesDir: join(pkgDir, "templates"),
     history: existsSync(historyPath)
       ? JSON.parse(readFileSync(historyPath, "utf8"))
       : undefined,
   };
+}
+
+/** The template files npm strips from a tarball, stored under these names. */
+const ESCAPED_NAMES = new Map([
+  ["_gitignore", ".gitignore"],
+  ["_npmrc", ".npmrc"],
+  ["_npmignore", ".npmignore"],
+  ["_package-lock.json", "package-lock.json"],
+]);
+
+/** The packs a CLI ships, by name. */
+function packNames(cli) {
+  const dir = join(cli.templatesDir, "packs");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+/**
+ * Every template a CLI installs for `packs`, as project path -> content
+ * hash: the core's files, and each pack's over them.
+ */
+function installedTemplates(cli, packs) {
+  const core = join(cli.templatesDir, "core");
+  if (!existsSync(core))
+    throw new SetupError(`${cli.label} ships no templates/core`);
+  const dirs = packs
+    .map((pack) => join(cli.templatesDir, "packs", pack, "files"))
+    .filter((dir) => existsSync(dir));
+  return new Map(
+    [core, ...dirs].flatMap((dir) =>
+      [...snapshotTree(dir)].map(([path, hash]) => {
+        const name = basename(path);
+        return [
+          path.slice(0, path.length - name.length) +
+            (ESCAPED_NAMES.get(name) ?? name),
+          hash,
+        ];
+      }),
+    ),
+  );
+}
+
+/** The versions npm has, so a release that was never published is skipped. */
+function publishedVersions(npmEnv) {
+  const { stdout } = run("npm", ["view", PACKAGE, "versions", "--json"], {
+    env: npmEnv,
+  });
+  let versions;
+  try {
+    versions = JSON.parse(stdout);
+  } catch (error) {
+    throw new SetupError(
+      `npm view ${PACKAGE} versions printed no JSON: ${error.message}`,
+      { cause: error },
+    );
+  }
+  // npm prints a bare string when there is only one version.
+  return [versions].flat();
+}
+
+/** A new project in `dest`, bootstrapped by a release's own CLI. */
+function bootstrap({ cli, packs }, dest, npmEnv) {
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dirname(dest), { recursive: true });
+  run(
+    process.execPath,
+    [
+      cli.bin,
+      dest,
+      "--name",
+      "replay-app",
+      "--skip-install",
+      ...packs.flatMap((pack) => ["--pack", pack]),
+    ],
+    { cwd: dirname(dest), env: npmEnv },
+  );
 }
 
 /** A fresh checkout of a snapshot at its pinned commit. */
@@ -311,8 +406,13 @@ function packLines(listPacks) {
   };
 }
 
+/** What `--update` prints, staging nothing, when no file would change. */
+const UP_TO_DATE = /already up to date/;
+
 /**
  * Replays one CLI on one snapshot: the findings, and the outputs G8 compares.
+ * A snapshot with `bootstrap` is a fresh project made here (G3), not a
+ * checkout: its owner changed nothing, which allows stricter checks.
  */
 function replayRepo(
   cli,
@@ -321,7 +421,9 @@ function replayRepo(
 ) {
   const repo = snapshot.name;
   const dir = join(work, "runs", cli.version, repo);
-  checkout(snapshot, cache, dir);
+  const fresh = snapshot.bootstrap;
+  if (fresh === undefined) checkout(snapshot, cache, dir);
+  else bootstrap(fresh, dir, npmEnv);
   const lockBase = readJson(
     join(dir, ".groundwork", "groundwork.lock.json"),
   )?.baseVersion;
@@ -446,7 +548,22 @@ function replayRepo(
   const upOpts = { expected: [0], allowed: [".groundwork/"] };
   const up = step("--update --fetch-base", upArgs, upOpts);
   let plan;
-  if (up.ok) {
+  const upToDate = fresh !== undefined && UP_TO_DATE.test(up.result.stdout);
+  if (up.ok && upToDate) {
+    const missed = missedChanges({
+      before: installedTemplates(fresh.cli, fresh.packs),
+      after: installedTemplates(cli, fresh.packs),
+    });
+    if (missed.length > 0)
+      findings.push(
+        finding(
+          "G3",
+          repo,
+          "--update --fetch-base",
+          `says already up to date, but these files changed since ${fresh.cli.version}: ${missed.slice(0, 5).join(", ")}${missed.length > 5 ? ` and ${missed.length - 5} more` : ""}`,
+        ),
+      );
+  } else if (up.ok) {
     const command = "--update --fetch-base";
     plan = mustRead("G2", command, ".groundwork/update/plan.json");
     const lockNext = mustRead(
@@ -471,6 +588,10 @@ function replayRepo(
           ledger: ledger?.invalid === undefined ? ledger : undefined,
         }),
       );
+      if (fresh !== undefined)
+        findings.push(
+          ...checkUntouchedPlan({ repo, command, plan, packs: fresh.packs }),
+        );
       const again = step(`${command} (second run)`, upArgs, upOpts);
       const second = again.ok
         ? mustRead(
@@ -496,6 +617,7 @@ function replayRepo(
                 plan: second,
                 policy,
                 npmEnv: recheckEnv,
+                fresh: fresh !== undefined,
               }),
             );
       }
@@ -528,13 +650,17 @@ function replayRepo(
  * Why the staging in `dir` cannot be applied, the way the skill would stop
  * before writing anything: an unreadable lock, lock-next or ledger, a staged
  * source that is not a file, or a path that leaves the project or staging.
+ * A project from before 1.6.0 has no lock; the plan then records a null
+ * `base.lockSha256`, and the skill and `--record-update` accept it.
  */
 function applyProblems(dir, ops) {
   const staging = join(dir, ".groundwork", "update");
   const problems = [];
+  const hadLock =
+    readJson(join(staging, "plan.json"))?.base?.lockSha256 !== null;
   const json = [
     [join(staging, "lock-next.json"), "lock-next.json", true],
-    [join(dir, ".groundwork", "groundwork.lock.json"), "the lock", true],
+    [join(dir, ".groundwork", "groundwork.lock.json"), "the lock", hadLock],
     [join(dir, ".groundwork", "installed-packs.json"), "the ledger", false],
   ];
   for (const [path, label, required] of json) {
@@ -622,7 +748,7 @@ function projectFiles(tree) {
  * update wrote must now be `current`), then apply that second staging too:
  * it must change no project file. The copy is removed afterwards.
  */
-function replayApply({ cli, repo, dir, plan, policy, npmEnv }) {
+function replayApply({ cli, repo, dir, plan, policy, npmEnv, fresh }) {
   const copy = `${dir}-apply-${policy}`;
   rmSync(copy, { recursive: true, force: true });
   cpSync(dir, copy, { recursive: true, verbatimSymlinks: true });
@@ -635,17 +761,21 @@ function replayApply({ cli, repo, dir, plan, policy, npmEnv }) {
     `${JSON.stringify({ ...plan, targetDir: copy }, null, 2)}\n`,
   );
   try {
-    return applyInCopy({ cli, repo, copy, plan, policy, npmEnv });
+    return applyInCopy({ cli, repo, copy, plan, policy, npmEnv, fresh });
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 }
 
 /** {@link replayApply}'s work in its copy of the snapshot. */
-function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
+function applyInCopy({ cli, repo, copy, plan, policy, npmEnv, fresh }) {
   const command = `apply (${policy})`;
   const { ops, problems } = planApply(plan, policy);
   const findings = problems.map((p) => finding("G6", repo, command, p));
+  const previous = {
+    lock: readJson(join(copy, ".groundwork", "groundwork.lock.json")),
+    ledger: readJson(join(copy, ".groundwork", "installed-packs.json")),
+  };
   const applied = applyStaged(copy, { cli, ops, npmEnv });
   findings.push(
     ...applied.problems.map((p) =>
@@ -654,16 +784,24 @@ function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
   );
   if (applied.problems.length > 0) return findings;
   const { lock, ledger } = applied;
+  const tree = snapshotTree(copy);
   findings.push(
-    ...checkAppliedRecords({
-      repo,
-      command,
-      lock,
-      ledger,
-      ops,
-      tree: snapshotTree(copy),
-    }),
+    ...checkAppliedRecords({ repo, command, lock, ledger, ops, tree }),
   );
+  if (fresh)
+    findings.push(
+      ...checkUpgradeRecords({
+        repo,
+        command,
+        version: cli.version,
+        lock,
+        ledger,
+        previous,
+        plan,
+        ops,
+        tree,
+      }),
+    );
 
   const recheck = run(
     process.execPath,
@@ -684,7 +822,7 @@ function applyInCopy({ cli, repo, copy, plan, policy, npmEnv }) {
   const replan = readJson(join(copy, ".groundwork", "update", "plan.json"));
   // "already up to date" stages nothing: every file is current, so the
   // recheck passes and there is no second staging to apply.
-  if (replan === undefined && /already up to date/.test(recheck.stdout ?? ""))
+  if (replan === undefined && UP_TO_DATE.test(recheck.stdout ?? ""))
     return findings;
   if (replan === undefined || replan.invalid !== undefined) {
     findings.push(
@@ -733,6 +871,36 @@ function mergeHistories(...histories) {
   const versions = {};
   for (const h of histories) Object.assign(versions, h?.versions ?? {});
   return { schemaVersion: 1, versions };
+}
+
+/**
+ * G3: upgrades a fresh project bootstrapped by each of `releaseClis` to the
+ * candidate, once bare and once with every pack that release had.
+ */
+function replayUpgrades(candidate, releaseClis, context) {
+  const findings = [];
+  for (const cli of releaseClis) {
+    process.stderr.write(`upgrading ${cli.version} to ${candidate.version}\n`);
+    const packs = packNames(cli);
+    const projects = [{ name: `fresh@${cli.version}`, packs: [] }];
+    if (packs.length > 0)
+      projects.push({ name: `fresh@${cli.version}+packs`, packs });
+    for (const project of projects) {
+      const { findings: found, skipped } = replayRepo(
+        candidate,
+        {
+          name: project.name,
+          origin: "bootstrapped",
+          bootstrap: { cli, packs: project.packs },
+        },
+        context,
+      );
+      // planReleases already left out what the candidate refuses by contract.
+      if (skipped !== undefined) throw new SetupError(skipped);
+      findings.push(...asUpgradeFindings(found));
+    }
+  }
+  return findings;
 }
 
 function main() {
@@ -791,6 +959,30 @@ function main() {
     candidate.history,
     ownHistory,
   );
+  const upgrades =
+    opts.releases.length === 0
+      ? { releases: [], skipped: [], unknown: [] }
+      : planReleases({
+          history,
+          published: publishedVersions(npmEnv),
+          candidateVersion: candidate.version,
+          wanted: opts.releases,
+        });
+  if (upgrades.unknown.length > 0)
+    throw new SetupError(
+      `--releases: the template history records no ${upgrades.unknown.join(", ")}`,
+    );
+  if (opts.releases.length > 0 && upgrades.releases.length === 0)
+    throw new SetupError(
+      `--releases: no release to upgrade from (${upgrades.skipped.join("; ") || "the template history is empty"})`,
+    );
+
+  // Downloaded before anything is replayed, so a failed download stops the run
+  // before it has findings to lose.
+  const releaseClis = upgrades.releases.map((version) => {
+    process.stderr.write(`fetching ${version}\n`);
+    return resolveCli(version, cache, npmEnv);
+  });
 
   const findings = [];
   const skipped = [];
@@ -840,6 +1032,16 @@ function main() {
     }
   }
 
+  findings.push(
+    ...replayUpgrades(candidate, releaseClis, {
+      work: join(opts.work, "candidate"),
+      cache,
+      npmEnv,
+      recheckEnv: candidateRecheckEnv,
+      history,
+    }),
+  );
+
   const knownDoc = opts.known === "none" ? undefined : readJson(opts.known);
   if (knownDoc?.invalid !== undefined) throw new SetupError(knownDoc.invalid);
   if (opts.knownGiven && opts.known !== "none" && knownDoc === undefined)
@@ -856,8 +1058,11 @@ function main() {
     candidate: candidate.label,
     baseline: baseline?.label,
     repos: snapshots.map((s) => `${s.name}@${s.sha.slice(0, 7)}`),
-    skipped,
+    skipped: [...skipped, ...upgrades.skipped],
     notes: [
+      upgrades.releases.length === 0
+        ? "No upgrade from a recorded release was replayed (G3 did not run)."
+        : `Upgraded a fresh project from each of ${upgrades.releases.length} recorded releases (G3): ${upgrades.releases.join(", ")}.${candidate.help.includes("--record-update") ? "" : " Each was only staged, not applied."}`,
       candidate.help.includes("--record-update")
         ? "The applied updates are recorded by the candidate's own --record-update."
         : "The candidate has no --record-update, so no staged update was applied (G6 and G7 did not run).",
@@ -877,7 +1082,10 @@ function main() {
   process.stderr.write(`report written to ${join(opts.work, "report.md")}\n`);
   const replayed =
     snapshots.length - skipped.filter((s) => !s.startsWith("baseline ")).length;
-  if (replayed === 0) {
+  if (
+    replayed === 0 &&
+    (snapshots.length > 0 || upgrades.releases.length === 0)
+  ) {
     process.stderr.write(
       "replay: no snapshot was replayed -- nothing checked\n",
     );
