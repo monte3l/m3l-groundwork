@@ -65,6 +65,7 @@ import {
   planEntry,
   readPlan,
   readStaged,
+  registeredPackProject,
   seedLegacyFile,
   stagedFiles,
   updateDeps,
@@ -176,64 +177,134 @@ function classifyWithLockNext(history: {
 }
 
 describe("lock-next.json keeps the old base of a file the update leaves alone", () => {
-  type Setup = "no lock" | "a lock lacking the path";
   const PATHS = [TEXT_CONFLICT, BINARY] as const;
 
-  function stage(setup: Setup): { history: { history: TemplateHistory } } {
+  function stage(): { history: { history: TemplateHistory } } {
     olderProject(project, pristine);
     const history = moveBaseToHistory(project, PATHS);
-    if (setup === "no lock") {
-      rmSync(join(project, LOCK_FILE));
-      runUpdate(
-        { targetDir: project, baseVersion: "1.0.0" },
-        { history, runningVersion: RUNNING },
-      );
-    } else {
-      changeLockFiles(project, (files) =>
-        files.filter((file) => !PATHS.some((path) => path === file.path)),
-      );
-      runUpdate({ targetDir: project }, { history, runningVersion: RUNNING });
-    }
+    rmSync(join(project, LOCK_FILE));
+    runUpdate(
+      { targetDir: project, baseVersion: "1.0.0" },
+      { history, runningVersion: RUNNING },
+    );
     return { history };
   }
 
-  describe.each(["no lock", "a lock lacking the path"] as const)(
-    "with %s",
-    (setup) => {
-      it("stages a text conflict and a review as such", () => {
-        stage(setup);
-        const plan = readPlan(project);
-        expect(planEntry(plan, TEXT_CONFLICT).action).toBe("conflict");
-        expect(planEntry(plan, BINARY).action).toBe("review");
+  describe("with no lock", () => {
+    it("stages a text conflict and a review as such", () => {
+      stage();
+      const plan = readPlan(project);
+      expect(planEntry(plan, TEXT_CONFLICT).action).toBe("conflict");
+      expect(planEntry(plan, BINARY).action).toBe("review");
+    });
+
+    it.each(PATHS)(
+      "records %s with the OLD base hash, its source and status installed",
+      (path) => {
+        const { history } = stage();
+        const oldHash = history.history.versions["1.0.0"]?.core[path];
+        expect(oldHash).toBeDefined();
+        expect(sha256(readText(pristine, path))).not.toBe(oldHash);
+        expect(lockEntry(lockNext().files, path)).toEqual({
+          path,
+          source: "core",
+          baseSha256: oldHash,
+          status: "installed",
+        });
+      },
+    );
+
+    it("still needs attention when lock-next.json becomes the lock and the owner kept their file", () => {
+      const { history } = stage();
+      const actions = classifyWithLockNext(history);
+      for (const path of PATHS) {
+        expect(actions.get(path)).not.toBe("keep");
+        expect(actions.get(path)).not.toBe("current");
+        expect(["review", "conflict", "merge"]).toContain(actions.get(path));
+      }
+    });
+  });
+});
+
+// M3L-350: a file the lock never listed is the project's own, not an install.
+describe("lock-next.json records nothing for a file the lock does not list", () => {
+  const OWN = ".claude/rules/tests.md";
+  const MANAGED = ".claude/rules/src.md";
+  const PATHS = [TEXT_CONFLICT, BINARY] as const;
+
+  it.each([
+    [TEXT_CONFLICT, "conflict"],
+    [BINARY, "review"],
+  ] as const)(
+    "plans %s as %s and leaves it out of lock-next.json",
+    (path, action) => {
+      olderProject(project, pristine);
+      const history = moveBaseToHistory(project, PATHS);
+      changeLockFiles(project, (files) =>
+        files.filter((file) => !PATHS.some((p) => p === file.path)),
+      );
+      runUpdate({ targetDir: project }, { history, runningVersion: RUNNING });
+      expect(planEntry(readPlan(project), path).action).toBe(action);
+      expect(lockEntry(lockNext().files, path)).toBeUndefined();
+    },
+  );
+
+  describe.each(["fresh", "adopt"] as const)(
+    "with a %s-origin lock",
+    (origin) => {
+      function stageOwn(): void {
+        bootstrapFresh(project);
+        writeFileSync(join(project, OWN), "# my own test rules\n");
+        writeFileSync(join(project, MANAGED), "# edited managed rule\n");
+        changeLockFiles(project, (files) =>
+          files.filter((file) => file.path !== OWN),
+        );
+        rewriteLock(origin);
+        simulateOlder(project, TAKE, "older: true\n");
+        runUpdate({ targetDir: project }, updateDeps());
+      }
+
+      it("plans the own file as keep (upstream unchanged, local differs)", () => {
+        stageOwn();
+        expect(planEntry(readPlan(project), OWN)).toMatchObject({
+          action: "keep",
+          default: "skip",
+        });
       });
 
-      it.each(PATHS)(
-        "records %s with the OLD base hash, its source and status installed",
-        (path) => {
-          const { history } = stage(setup);
-          const oldHash = history.history.versions["1.0.0"]?.core[path];
-          expect(oldHash).toBeDefined();
-          expect(sha256(readText(pristine, path))).not.toBe(oldHash);
-          expect(lockEntry(lockNext().files, path)).toEqual({
-            path,
-            source: "core",
-            baseSha256: oldHash,
-            status: "installed",
-          });
-        },
-      );
+      it("gives the unlisted own file no record", () => {
+        stageOwn();
+        expect(lockEntry(lockNext().files, OWN)).toBeUndefined();
+      });
 
-      it("still needs attention when lock-next.json becomes the lock and the owner kept their file", () => {
-        const { history } = stage(setup);
-        const actions = classifyWithLockNext(history);
-        for (const path of PATHS) {
-          expect(actions.get(path)).not.toBe("keep");
-          expect(actions.get(path)).not.toBe("current");
-          expect(["review", "conflict", "merge"]).toContain(actions.get(path));
-        }
+      it("keeps the record of a listed managed file the owner edited, exactly", () => {
+        stageOwn();
+        const before = lockEntry(readLockOrThrow(project).files, MANAGED);
+        expect(before).toMatchObject({ source: "core", status: "installed" });
+        expect(planEntry(readPlan(project), MANAGED).action).toBe("keep");
+        expect(lockEntry(lockNext().files, MANAGED)).toEqual(before);
       });
     },
   );
+
+  describe("a pack registered in the ledger only", () => {
+    it("still records an unlisted, edited pack file as pack:<name>", () => {
+      const { tailored } = registeredPackProject(project, RUNNING);
+      runUpdate({ targetDir: project }, updateDeps());
+      expect(lockEntry(lockNext().files, tailored)).toMatchObject({
+        source: "pack:statusline",
+        status: "installed",
+      });
+    });
+
+    it("records nothing for a ledger-dropped path where the project has its own file", () => {
+      const { dropped } = registeredPackProject(project, RUNNING);
+      writeFileSync(join(project, dropped), "// the project's own file\n");
+      runUpdate({ targetDir: project }, updateDeps());
+      expect(planEntry(readPlan(project), dropped).default).toBe("skip");
+      expect(lockEntry(lockNext().files, dropped)).toBeUndefined();
+    });
+  });
 });
 
 describe("lock-next.json follows each entry's default, not its action", () => {

@@ -886,8 +886,19 @@ function isRunningPack(
   );
 }
 
-/** Whether the ledger lists `path` as dropped from `source`'s pack. */
-function isLedgerDropped(
+/**
+ * Whether the ledger lists `path` as dropped from `source`'s pack; always
+ * false for a `source` that is not a pack.
+ *
+ * @example
+ * ```ts
+ * import { isLedgerDropped } from "./update-classify.js";
+ *
+ * const dropped = { statusline: [".claude/statusline.mjs"] };
+ * isLedgerDropped(dropped, "pack:statusline", ".claude/statusline.mjs"); // true
+ * ```
+ */
+export function isLedgerDropped(
   dropped: ClassifyProjectInput["ledgerPackDropped"],
   source: FileSource,
   path: string,

@@ -433,7 +433,11 @@ function mergedHashOf(plan: Plan, entry: PlanEntry): string | undefined {
  * (`mergedSha256`) is `resolved` -- even when that merge equals the
  * project's own copy, so the lock's base moves forward and the next
  * `--update` does not plan the same merge again -- and one still holding
- * ours is `skipped` (`kept` for a rename).
+ * ours is `skipped` (`kept` for a rename). Any other content is `resolved`,
+ * except for a `keep` or `skip` entry, which is `skipped`: the update offered
+ * it nothing to resolve. A `review` or `conflict` file edited for another
+ * reason also reads as `resolved`, since the disk cannot tell the two apart,
+ * which is why the owner passes `--skipped` for it.
  */
 function judge(
   entry: PlanEntry,
@@ -490,6 +494,11 @@ function judge(
   if (now === entry.oursSha256) return done(renamed ? "kept" : "skipped");
   // An absent file holds no content to record as resolved.
   if (now === null) return done("skipped");
+  // The update offered nothing here, so an edit since the staging is the
+  // owner's own, not a resolution (M3L-350).
+  if (entry.action === "keep" || entry.action === "skip") {
+    return done("skipped");
+  }
   return done("resolved");
 }
 
@@ -653,10 +662,19 @@ interface PackContext {
   readonly installedAt: string;
 }
 
-function outdatedFiles(name: string, ctx: PackContext): FileRecord[] {
+/**
+ * The `files` of an outdated pack's entry, rebuilt from the disk. A skipped
+ * path in `dropped` is left out: the file there is the project's own.
+ */
+function outdatedFiles(
+  name: string,
+  dropped: ReadonlySet<string | undefined>,
+  ctx: PackContext,
+): FileRecord[] {
   const files: FileRecord[] = [];
   for (const { entry, outcome, target } of ctx.judged) {
     if (packOf(entry.source) !== name || outcome === "deleted") continue;
+    if (outcome === "skipped" && dropped.has(entry.path)) continue;
     const path = outcome === "skipped" ? entry.path : target;
     const hash = ctx.disk(path);
     if (hash === null) continue;
@@ -706,17 +724,20 @@ function rerecord(
   const current: unknown = Object.hasOwn(entry, "files")
     ? entry["files"]
     : undefined;
+  const dropped: unknown = Object.hasOwn(entry, "dropped")
+    ? entry["dropped"]
+    : undefined;
+  const droppedPaths = new Set(
+    Array.isArray(dropped) ? (dropped as unknown[]).map(pathOfRecord) : [],
+  );
   const files: unknown[] = outdated
-    ? outdatedFiles(name, ctx)
+    ? outdatedFiles(name, droppedPaths, ctx)
     : touchedFiles(
         name,
         Array.isArray(current) ? (current as unknown[]) : [],
         ctx,
       );
   const inFiles = new Set(files.map(pathOfRecord));
-  const dropped: unknown = Object.hasOwn(entry, "dropped")
-    ? entry["dropped"]
-    : undefined;
   const wiring: unknown =
     outdated && manifest !== undefined
       ? observeAppliedWiring(ctx.targetDir, manifest.manifest)

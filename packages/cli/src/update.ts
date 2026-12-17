@@ -60,6 +60,7 @@ import { buildTokens } from "./tokens.js";
 import { resolveUpdateBase } from "./update-base.js";
 import {
   classifyProject,
+  isLedgerDropped,
   readGuarded,
   resolveBaseBytes,
 } from "./update-classify.js";
@@ -374,8 +375,12 @@ function stageEntry(
 /**
  * The lock after every default is accepted: see {@link runUpdate}. Only an
  * `apply`-default entry (and a `current` one, already theirs) advances; any
- * other keeps its previous record or, with none, gets one carrying its OLD
- * base (`baseHashOf`), so a later run still sees the update it left alone.
+ * other keeps its previous record. With none, a file that is the project's
+ * own gets no record: one its ledger pack lists as dropped, or, when there is
+ * a previous lock, any file not from a pack (a pack added later is recorded
+ * only in the ledger, so its files are not the project's own). Any other
+ * gets a record carrying its OLD base (`baseHashOf`), so a later run still
+ * sees the update it left alone.
  * A file the project does not hold (or cannot read) and the previous lock
  * never listed gets no record: only a path the update writes is added.
  * One the previous lock listed as `installed` but the project no longer
@@ -399,6 +404,7 @@ function nextLock(
     readonly sources: ReadonlyMap<string, FileSource>;
     readonly baseHashOf: (path: string) => string | undefined;
     readonly unreadable: ReadonlySet<string>;
+    readonly ledgerPackDropped: ClassifyProjectInput["ledgerPackDropped"];
   },
 ): Lock {
   const files = new Map<string, LockFile>(
@@ -422,8 +428,8 @@ function nextLock(
       files.get(path)?.source ?? settings.sources.get(path) ?? entry.source;
     /**
      * Left alone: the previous record stays; with none, the OLD base is
-     * recorded, unless the project does not hold the file. An absent file
-     * whose previous record is `installed` is re-recorded as `declined`;
+     * recorded, unless the project does not hold the file or it is the
+     * project's own (see {@link nextLock}). An absent file whose previous record is `installed` is re-recorded as `declined`;
      * any other previous record stays exactly as it is. An unreadable file
      * is not known to be absent: its previous record (or its lack of one)
      * stays exactly as it is.
@@ -438,6 +444,13 @@ function nextLock(
         return;
       }
       if (entry.oursSha256 === null) return;
+      // The project's own file: a record would claim it (M3L-350).
+      if (
+        isLedgerDropped(settings.ledgerPackDropped, entry.source, entry.path) ||
+        (previous !== undefined && !entry.source.startsWith("pack:"))
+      ) {
+        return;
+      }
       const baseSha256 = settings.baseHashOf(entry.path);
       if (baseSha256 === undefined) return;
       files.set(entry.path, {
@@ -929,6 +942,7 @@ function stageUpdate(
   const lockNext = serializeLock(
     nextLock(base.lock, stagedEntries, {
       unreadable,
+      ledgerPackDropped: input.ledgerPackDropped,
       origin: lockOrigin,
       tokens: run.tokens,
       runningVersion,

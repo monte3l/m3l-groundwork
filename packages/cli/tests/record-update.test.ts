@@ -9,11 +9,14 @@
  * per-test temp project, with a hand-written staging (see
  * `record-update-fixtures.ts`).
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { LOCK_FILE, serializeLock } from "../src/lock.js";
 import { runRecordUpdate } from "../src/record-update.js";
+import { runUpdate } from "../src/update.js";
 import type { RecordUpdateOptions } from "../src/record-update.js";
 import { snapshotTree } from "./add-pack-fixtures.js";
 import {
@@ -35,6 +38,15 @@ import {
   sha,
 } from "./record-update-fixtures.js";
 import type { Built, EntrySpec, Spec } from "./record-update-fixtures.js";
+import { bootstrapFresh, simulateOlder } from "./update-classify-fixtures.js";
+import {
+  RUNNING,
+  TAKE,
+  changeLockFiles,
+  planEntry,
+  readPlan,
+  updateDeps,
+} from "./update-fixtures.js";
 
 const T = "theirs\n";
 const O = "ours\n";
@@ -771,6 +783,42 @@ describe("runRecordUpdate: the ledger", () => {
       ]);
     });
 
+    // M3L-350: a dropped path the owner kept as their own is not the pack's.
+    it.each([["keep"], ["review"]] as const)(
+      "leaves a dropped path with the project's own file (%s, skipped) in dropped and out of files",
+      (action) => {
+        const built = make({
+          entries: [
+            entry({
+              path: "own.txt",
+              source: "pack:demo",
+              action,
+              default: "skip",
+            }),
+          ],
+          disk: { "own.txt": O },
+          packs: [{ name: "demo", outdated: true }],
+          manifests: { demo: manifestOf("demo") },
+          ledger: ledgerOf(
+            demo({
+              files: [],
+              dropped: [{ path: "own.txt", reason: "not in the project" }],
+            }),
+          ),
+        });
+        record(built);
+        const entries = readLedger(built.dir)["packs"] as Record<
+          string,
+          unknown
+        >[];
+        const demoEntry = entries.find((p) => p["name"] === "demo");
+        expect(demoEntry?.["dropped"]).toEqual([
+          { path: "own.txt", reason: "not in the project" },
+        ]);
+        expect(demoEntry?.["files"]).toEqual([]);
+      },
+    );
+
     it("observes the wiring from the project", () => {
       const built = make(spec());
       record(built);
@@ -1019,5 +1067,111 @@ describe("runRecordUpdate: output and clean-up", () => {
     expect(() => runRecordUpdate({ targetDir: built.dir })).toThrowError(
       /99\.0\.0/,
     );
+  });
+});
+
+// M3L-350: an entry the update left alone, whose file was edited after
+// --update, was not applied: it must never become an installed record.
+describe("runRecordUpdate: an entry the update left alone and the owner edited", () => {
+  const P = "own.txt";
+  const listedSkip = {
+    path: P,
+    source: "core",
+    baseSha256: sha(O),
+    status: "declined",
+  } as const;
+
+  it.each([["keep"], ["skip"]] as const)(
+    "records nothing for an unlisted %s entry holding neither ours nor theirs",
+    (action) => {
+      const built = make({
+        entries: [entry({ path: P, action, default: "skip" })],
+        disk: { [P]: X },
+      });
+      expect(record(built)).toBe(0);
+      expect(lockRecord(built.dir, P)).toBeUndefined();
+      expect(output()).toContain(summary("1 skipped"));
+      expect(has(built.dir, basePath(P))).toBe(false);
+    },
+  );
+
+  it.each([
+    ["keep", installed(P, sha(O))],
+    ["skip", listedSkip],
+  ] as const)(
+    "leaves the lock-next record of a listed %s entry exactly as it is",
+    (action, listed) => {
+      const built = make({
+        entries: [entry({ path: P, action, default: "skip" })],
+        disk: { [P]: X },
+        prevLock: [listed],
+        nextLock: [listed],
+      });
+      expect(record(built)).toBe(0);
+      expect(lockRecord(built.dir, P)).toEqual(listed);
+      expect(output()).toContain(summary("1 skipped"));
+    },
+  );
+
+  it("still records a review entry the owner merged by hand as resolved", () => {
+    const built = make({
+      entries: [entry({ path: P, action: "review", default: "skip" })],
+      disk: { [P]: X },
+    });
+    expect(record(built)).toBe(0);
+    expect(output()).toContain(summary("1 resolved"));
+    expect(lockRecord(built.dir, P)).toEqual(installed(P, sha(T)));
+  });
+});
+
+describe("runRecordUpdate: a project file the lock never listed, end to end", () => {
+  const OWN = ".claude/rules/tests.md";
+  const MANAGED = ".claude/rules/src.md";
+  let root: string;
+  let project: string;
+  const saved = new Map<string, string | undefined>();
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "record-update-own-"));
+    project = join(root, "project");
+    for (const key of ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"]) {
+      saved.set(key, process.env[key]);
+    }
+    process.env["GIT_CONFIG_GLOBAL"] = "/dev/null";
+    process.env["GIT_CONFIG_NOSYSTEM"] = "1";
+  });
+  afterEach(() => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("ends with no record for it, and the managed rule still installed", () => {
+    log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    bootstrapFresh(project);
+    writeFileSync(join(project, OWN), "# my own test rules\n");
+    writeFileSync(join(project, MANAGED), "# edited managed rule\n");
+    changeLockFiles(project, (files) =>
+      files.filter((file) => file.path !== OWN),
+    );
+    simulateOlder(project, TAKE, "older: true\n");
+    expect(runUpdate({ targetDir: project }, updateDeps())).toBe(0);
+    expect(planEntry(readPlan(project), OWN).action).toBe("keep");
+
+    writeFileSync(join(project, OWN), "# my own test rules, edited again\n");
+    expect(
+      runRecordUpdate(
+        { targetDir: project },
+        { runningVersion: RUNNING, now: () => NOW },
+      ),
+    ).toBe(0);
+
+    expect(lockRecord(project, OWN)).toBeUndefined();
+    expect(lockRecord(project, MANAGED)).toMatchObject({
+      source: "core",
+      status: "installed",
+    });
   });
 });
