@@ -506,6 +506,47 @@ function tokenise(command) {
   return words;
 }
 
+// Words after which the shell still expects a command: reserved words, and commands that run their operands.
+const COMMAND_PREFIXES = new Set([
+  ..."! if then elif else while until do time command builtin noglob nocorrect".split(" "),
+  ..."env sudo nohup nice ionice setsid stdbuf timeout xargs".split(" "),
+]);
+// Commands that can run their operands as shell code.
+const OPERAND_RUNNERS = new Set([
+  ..."exec function repeat coproc mapfile readarray compgen complete trap sched zargs emulate zpty".split(" "),
+  ..."watch parallel ssh sshpass adb su script flock entr".split(" "),
+]);
+
+/**
+ * Whether `eval` or `source` is used as the shell builtin, and not as the operand of another command
+ * (`find source -name x`, `ls design/source`, `grep -rn source docs`). The word is an operand only after a
+ * plain command name that does not run its operands. After anything else (a prefix, an assignment, a
+ * redirect, an expansion, an opening brace) it counts as the builtin, so a doubtful command is blocked.
+ */
+function runsBuiltin(tokens) {
+  let operands = false; // a plain command name was read, so the words that follow are its operands
+  let unknown = false; // what the words of this simple command do cannot be told
+  let previous = "";
+  for (const { text, start } of tokens) {
+    if (start) {
+      operands = false;
+      unknown = /[<>]$/.test(previous); // `>&f` and `>|f` are split at the `&` or `|`
+    }
+    previous = text;
+    if (!operands && ["eval", "source"].includes(path.basename(text))) return true;
+    if (/^(?:\]\]|\}|do)$|\{$|`/.test(text)) {
+      operands = false; // a command can follow: a closed test or block, `for x do`, `{`, `${ `, a backtick
+      unknown ||= text.includes("`"); // the word may hold a redirect or a runner (`> f, `ssh)
+    } else if (!operands && !unknown) {
+      // An option, a number (`timeout 5`), `{}` (`xargs -I {}`) or an assignment leaves the command still to come.
+      if (COMMAND_PREFIXES.has(path.basename(text)) || /^(?:-.*|\{\}|\d+[smhd]?|\w+\+?=.*)$/s.test(text)) continue;
+      if (/^[\w./@+:~#[-]+$/.test(text) && !OPERAND_RUNNERS.has(path.basename(text))) operands = true;
+      else unknown = true;
+    }
+  }
+  return false;
+}
+
 /** Whether the text holds a known writer beyond the copy tools. Run on the raw text and on the tokenised words. */
 function extraWriter(text) {
   const flag = String.raw`(?:^|\s)`;
@@ -576,7 +617,8 @@ export function isSecretBash(command) {
   const runsText =
     tokens === null
       ? /(?:^|[\s;&|(])(?:eval|source)\s|\b(?:sh|bash|zsh|dash|ksh|ash|fish)\b[^\n]*\s-[A-Za-z]*c|--split-string/.test(command)
-      : tokens.some((t) => ["eval", "source"].includes(path.basename(t.text)) || (t.start && t.text === ".")) ||
+      : runsBuiltin(tokens) ||
+        tokens.some((t) => t.start && t.text === ".") ||
         (names.some((n) => SHELLS.has(n)) && words.some((w) => /^-[A-Za-z]*c/.test(w))) ||
         words.some((w) => w === "--split-string" || w.startsWith("--split-string=")) ||
         (names.includes("env") && words.some((w) => /^-[A-Za-z]*S/.test(w)));
