@@ -143,7 +143,8 @@ paths:
   Each matrix leg uploads `results.tsv` and `logs/` from `$RUNNER_TEMP/soak` as
   the artifact `soak-<os>`, kept 14 days (`if-no-files-found: warn`).
 - `replay.yml` runs the real-world replay (`bin/replay.mjs`) on the packed
-  checkout against the release on npm: on the release pull request
+  checkout against the release on npm, and upgrades a fresh project from every
+  recorded release to it (G3): on the release pull request
   (release-please's branch), on every `merge_group` and nightly. Any other
   pull request skips the work in `scope`, never with a `paths:` filter. Its
   `gate` job (check name `Replay`) is the one status to require. It runs

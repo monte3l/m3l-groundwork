@@ -66,7 +66,8 @@ packages/plugin/        Phase B: the /customize skill
                          hand on the published package -- see
                          .claude/rules/ci.md),
                          replay.yml (the real-world replay on the release PR,
-                         in the merge queue and nightly),
+                         in the merge queue and nightly, with an upgrade
+                         from every recorded release),
                          dependabot.yml,
                          environments.json (the cleanup policy),
                          ISSUE_TEMPLATE/, pull_request_template.md
