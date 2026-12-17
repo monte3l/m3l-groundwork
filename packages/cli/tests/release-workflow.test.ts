@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
 // SPDX-License-Identifier: MIT
 
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -282,15 +284,113 @@ describe("release.yml", () => {
         const run = switcher?.run ?? "";
         expect(run).not.toContain("${{");
         expect(run).toContain("^[0-9a-f]{40}$");
-        const order = [
-          'git merge-base --is-ancestor "$RELEASED_SHA" HEAD',
-          "exit 1",
-          'git checkout --detach "$RELEASED_SHA"',
-        ].map((needle) => run.indexOf(needle));
-        expect(order.every((i) => i >= 0)).toBe(true);
-        expect(order).toEqual([...order].sort((a, b) => a - b));
       },
     );
+
+    // The switch step's script, dedented from its `run: |` block.
+    const switchBody = (job: string): string => {
+      const step = jobBlock(job).steps.find((s) =>
+        /name: Switch to the released commit/.test(s.text),
+      );
+      expect(step, `no switch step in ${job}`).toBeDefined();
+      return (step?.run ?? "")
+        .split("\n")
+        .slice(1)
+        .map((l) => l.replace(/^ {10}/, ""))
+        .join("\n");
+    };
+
+    it("runs the same switch script in pack and publish", () => {
+      expect(switchBody("pack")).not.toBe("");
+      expect(switchBody("publish")).toBe(switchBody("pack"));
+    });
+
+    describe.skipIf(process.platform === "win32")("the switch script", () => {
+      let dir: string | undefined;
+      afterEach(() => {
+        if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+        dir = undefined;
+      });
+
+      const git = (cwd: string, ...args: string[]): string => {
+        const r = spawnSync(
+          "git",
+          [
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            ...args,
+          ],
+          { cwd, encoding: "utf8" },
+        );
+        if (r.status !== 0) {
+          throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+        }
+        return r.stdout.trim();
+      };
+
+      /** main = first -> second (HEAD); side = first -> third. */
+      const setup = (): {
+        cwd: string;
+        first: string;
+        second: string;
+        side: string;
+      } => {
+        const cwd = mkdtempSync(join(tmpdir(), "release-switch-"));
+        dir = cwd;
+        git(cwd, "init", "-q", "-b", "main");
+        git(cwd, "commit", "-q", "--allow-empty", "-m", "first");
+        const first = git(cwd, "rev-parse", "HEAD");
+        git(cwd, "commit", "-q", "--allow-empty", "-m", "second");
+        const second = git(cwd, "rev-parse", "HEAD");
+        git(cwd, "checkout", "-q", "-b", "side", first);
+        git(cwd, "commit", "-q", "--allow-empty", "-m", "third");
+        const side = git(cwd, "rev-parse", "HEAD");
+        git(cwd, "checkout", "-q", "main");
+        return { cwd, first, second, side };
+      };
+
+      const run = (
+        cwd: string,
+        released: string,
+      ): { status: number | null; head: string } => {
+        const r = spawnSync("bash", ["-e", "-c", switchBody("pack")], {
+          cwd,
+          encoding: "utf8",
+          env: {
+            PATH: process.env["PATH"] ?? "",
+            RELEASED_SHA: released,
+            GITHUB_REF_NAME: "main",
+          },
+        });
+        return { status: r.status, head: git(cwd, "rev-parse", "HEAD") };
+      };
+
+      it("switches to an ancestor of HEAD", () => {
+        const { cwd, first } = setup();
+        expect(run(cwd, first)).toEqual({ status: 0, head: first });
+      });
+
+      it("accepts HEAD itself", () => {
+        const { cwd, second } = setup();
+        expect(run(cwd, second)).toEqual({ status: 0, head: second });
+      });
+
+      it.each([
+        ["a commit on a side branch", (r: { side: string }) => r.side],
+        ["an empty value", () => ""],
+        ["a ref name", () => "main"],
+      ])("refuses %s and leaves HEAD alone", (_label, pick) => {
+        const repo = setup();
+        expect(run(repo.cwd, pick(repo))).toEqual({
+          status: 1,
+          head: repo.second,
+        });
+      });
+    });
 
     it("hands the released commit to the tag check as BUILT_SHA", () => {
       const tagCheck = publish.steps.find((s) => /git ls-remote/.test(s.run));
