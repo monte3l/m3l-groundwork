@@ -1079,7 +1079,7 @@ describe("output", () => {
       "add-pack statusline: staged .groundwork/add-pack/statusline/ (not installed; 6 file(s), 0 conflict(s))",
     );
     expect(lines.at(-1)).toBe(
-      "next: update the groundwork plugin (or replace .claude/skills/customize/ with the current copy), then run /customize add-pack quality statusline",
+      "next: update the groundwork plugin (or replace .claude/skills/customize/ with the current copy; in Claude Code use the Write tool, not a shell copy, which its sandbox can refuse), then run /customize add-pack quality statusline",
     );
   });
 

@@ -82,6 +82,40 @@ runner is (a `package.json` script plus a line in its `lefthook.yml`/
 other artifacts and state plainly in Step 7 that the gate was not wired,
 rather than inventing a runner the project never asked for.
 
+## Write with the file tools, then check
+
+Make every file and wiring edit of an install with the Write or Edit tool,
+never with a shell command such as `cp`, `mv` or a redirect. Claude Code's
+sandbox can make `.claude/skills/`, `.claude/hooks/`, `.claude/settings.json`
+and other configuration paths read-only for shell commands, while the file
+tools ask for permission instead. Never ask for a wider sandbox to get around
+a refusal. A delete needs a shell: for a refused delete, give the user the
+exact command to run in their own terminal and wait.
+
+Write the pack's files first and check them, and only then write the wiring, so
+that settings never register a hook whose file is missing. Re-hash every
+written file and compare it with the SHA-256 of the bytes you meant to write,
+after token substitution and any merge the user chose, and read back each
+wiring edit. When no command can run, read each file back, compare its content
+instead, and report that the hash check was skipped.
+
+A path that fails is **not applied**: write it again with the file tools,
+unless the user declined that write. While any path is not applied, do not
+record the pack, keep its staging, and do not report it as installed. List
+each path that failed, with its error, and stop for that pack. A refused write
+is never a choice, so never record it as `dropped` or `skipped`.
+
+When the user declined a write, ask whether to leave that path out: only an
+explicit yes lets you record it as `dropped` (or `skipped` for a wiring item),
+and the path then stops counting as not applied. Leaving out a hook's file
+also skips its wiring.
+
+To resume in the same session once the cause is fixed, write only the listed
+paths, repeat this check, and then carry on with the steps that were skipped.
+add-pack.md and the Round 1 step file say how a later session resumes.
+`/customize update` has the same rule and its own check in update.md's step 8,
+which apply there instead.
+
 ## Update an installed pack
 
 `/customize update` follows this section for each outdated ledger pack, with
@@ -104,9 +138,10 @@ project's wiring files, so apply the wiring answers before that step runs.
 
 ## Record the pack
 
-The final step, once the pack's files and wiring are in place: record it in
-`.groundwork/installed-packs.json`, the installed-packs ledger. It is written
-only by this step of `/customize` and, for fresh `--pack`,
+Do this only when the check in **Write with the file tools, then check**
+passed. It is the final step, once the pack's files and wiring are in place:
+record it in `.groundwork/installed-packs.json`, the installed-packs ledger. It
+is written only by this step of `/customize` and, for fresh `--pack`,
 `--register-pack` and `--record-update`, by the CLI. Read the existing ledger first.
 When it is absent, start from `{ "schemaVersion": 1, "packs": [] }`. If it is
 invalid JSON, has an unknown or higher `schemaVersion` than 1, or holds an

@@ -1398,3 +1398,86 @@ describe("pack-install.md -- the staged-pack install procedure moved out of step
     expect(packInstallFlat.trimEnd().endsWith(gateSentence)).toBe(false);
   });
 });
+
+describe("step-3-round-1.md -- files the sandbox protects (M3L-369)", () => {
+  const step3Path = join(
+    here,
+    "..",
+    "skills",
+    "customize",
+    "step-3-round-1.md",
+  );
+  const step3Flat = existsSync(step3Path)
+    ? readFileSync(step3Path, "utf8").replace(/\s+/g, " ")
+    : "";
+
+  it("anchors the step-3 file", () => {
+    expect(step3Flat).not.toBe("");
+  });
+
+  const clauses: [string, RegExp][] = [
+    [
+      "writes and deletes with the file tools, not a shell",
+      /every Round 1 write and delete[^.]*(Write or Edit tool|Write\/Edit tool|file tools)[^.]*not (a )?shell/i,
+    ],
+    [
+      "applies in both modes, in the same paragraph as the section pointer",
+      /both modes[^]{0,600}Write with the file tools, then check|Write with the file tools, then check[^]{0,600}both modes/i,
+    ],
+    [
+      "points at pack-install.md's section by its heading",
+      /pack-install\.md.{0,200}Write with the file tools, then check/,
+    ],
+    ["runs the check", /re-hash/i],
+    [
+      "lists only paths that landed in round1.installed",
+      /`round1\.installed`[^.]*only[^.]*landed/i,
+    ],
+    [
+      "never puts a refused write in round1.dropped",
+      /refused write[^.]*never[^.]*`round1\.dropped`/i,
+    ],
+    [
+      "does not set progress.lastCompletedStep to step-3 while a path is not applied",
+      /not applied[^.]*`progress\.lastCompletedStep`[^.]*(not|never)[^.]*`step-3`/i,
+    ],
+    [
+      "does not start Round 2 while a path is not applied",
+      /not applied[^.]*Round 2 (does not|must not|never) start/i,
+    ],
+  ];
+  clauses.push(
+    [
+      "lists only paths that landed with every planned edit made, retargeting included",
+      /`round1\.installed`[^.]*only paths that landed[^.]*every planned edit[^.]*retarget/i,
+    ],
+    [
+      "does not set progress.lastCompletedStep to step-3, nor to step-3-plugins for a refused plugin entry",
+      /`progress\.lastCompletedStep`[^.]*not set to `step-3`[^.]*`step-3-plugins`[^.]*refused plugin entry/i,
+    ],
+    [
+      "has a later session handle every approved item in neither round1.installed nor round1.dropped",
+      /later session[^.]*every approved addition, conflict resolution, pack and delete[^.]*neither `round1\.installed` nor `round1\.dropped`/i,
+    ],
+    [
+      "has a later session compare all wiring and deletes with the project again, since an installed settings file can lack a pack's entry",
+      /compares all the wiring and deletes with the project again[^.]*installed settings file can still lack one pack's entry/i,
+    ],
+    [
+      "tells a fresh bootstrap, with no progress record, to run /customize again and compare each edit first so none is made twice",
+      /fresh bootstrap has no progress record[^.]*run `\/customize` again[^.]*compare each edit with the project first[^.]*none is made twice/i,
+    ],
+    ["reads back each settings edit", /read back each settings edit/i],
+    [
+      "checks that each deleted file is absent",
+      /check that each deleted file is absent/i,
+    ],
+    [
+      "hands a delete the sandbox refuses to the user as an exact command",
+      /a delete the sandbox refuses goes to the user as an exact command/i,
+    ],
+  );
+  it.each(clauses)("the Round 1 paragraph %s", (_name, pattern) => {
+    expect(step3Flat).toMatch(pattern);
+  });
+});

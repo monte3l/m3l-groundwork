@@ -732,3 +732,191 @@ describe("the fresh-mode record (lock, base snapshot, ledger) in the skill text"
     expect(Buffer.byteLength(skillRaw, "utf8")).toBeLessThanOrEqual(18000);
   });
 });
+
+describe("pack-install.md -- files the sandbox protects (M3L-369)", () => {
+  const between = (text: string, from: string, to?: string): string => {
+    const start = text.indexOf(from);
+    if (start === -1) return "";
+    const end = to === undefined ? -1 : text.indexOf(to, start);
+    return end === -1 ? text.slice(start) : text.slice(start, end);
+  };
+  const section = between(
+    packInstall,
+    "## Write with the file tools, then check",
+    "## Update an installed pack",
+  );
+  const record = between(packInstall, "## Record the pack");
+
+  it("anchors the section, and places it before the update section", () => {
+    expect(section).not.toBe("");
+    expect(record).not.toBe("");
+    expect(
+      packInstall.indexOf("## Write with the file tools, then check"),
+    ).toBeLessThan(packInstall.indexOf("## Update an installed pack"));
+  });
+
+  const clauses: readonly [string, RegExp][] = [
+    [
+      "writes every file and wiring edit with the Write or Edit tool",
+      /every file and (every )?wiring edit[^.]*(Write or Edit tool|Write\/Edit tool)/i,
+    ],
+    ["never uses a shell command such as cp", /never[^.]*shell[^.]*`cp`/i],
+    [
+      "gives the sandbox as the reason: it can make paths read-only for shell commands",
+      /sandbox can make.{0,200}read-only.{0,100}shell/i,
+    ],
+    [
+      "writes the pack's files first and checks them, then the wiring, so no hook is registered with a missing file",
+      /files first[^.]*check them[^.]*only then[^.]*wiring[^.]*hook whose file is missing/i,
+    ],
+    [
+      "reads each file back and compares its content when no command can run, reporting the hash check was skipped",
+      /no command can run[^.]*read each file back[^.]*compare[^.]*content[^.]*hash check was skipped/i,
+    ],
+    [
+      "asks whether to leave out a path the user declined, and only an explicit yes records it as dropped or skipped",
+      /declined a write[^.]*ask whether to leave that path out[^.]*explicit yes[^.]*`dropped`[^.]*`skipped`/i,
+    ],
+    [
+      "stops counting a left-out path as not applied",
+      /stops? counting as not applied/i,
+    ],
+    [
+      "skips a hook's wiring when its file is left out",
+      /leaving out a hook's file also skips its wiring/i,
+    ],
+    [
+      "does not report the pack as installed while a path is not applied",
+      /not applied[^.]*do not report it as installed/i,
+    ],
+    [
+      "on a same-session resume carries on with the steps that were skipped",
+      /same session[^.]*write only the listed paths[^.]*repeat this check[^.]*carry on with the steps that were skipped/i,
+    ],
+    ["never asks for a wider sandbox", /never ask for a wider sandbox/i],
+    [
+      "hands a refused delete to the user as an exact command for their own terminal",
+      /refused delete[^.]*exact command[^.]*own terminal/i,
+    ],
+    [
+      "re-hashes every written file against the SHA-256 of the bytes meant to be written, after token substitution",
+      /re-hash[^.]*every (written )?file[^.]*SHA-256[^.]*bytes[^.]*after token substitution/i,
+    ],
+    ["reads back each wiring edit", /read back (each|every) wiring edit/i],
+    [
+      'calls a path that fails "not applied"',
+      /a path that fails is \*\*not applied\*\*/i,
+    ],
+    [
+      "does not record the pack while any path is not applied",
+      /not applied[^.]*do not record the pack/i,
+    ],
+    [
+      "keeps the staging while any path is not applied",
+      /not applied[^.]*keep (its|the) staging/i,
+    ],
+    ["lists each path with its error", /list each path[^.]*with its error/i],
+    ["stops for that pack", /stop for that pack/i],
+    [
+      "never records a refused write as dropped or skipped",
+      /refused write[^.]*never[^.]*`dropped`[^.]*`skipped`/i,
+    ],
+    [
+      "resumes in the same session by writing only the listed paths and repeating the check",
+      /same session[^.]*write only the listed paths[^.]*repeat (this|the) check/i,
+    ],
+  ];
+  it.each(clauses)("the section %s", (_name, pattern) => {
+    expect(section).toMatch(pattern);
+  });
+
+  it("Record the pack opens by saying it runs only when that check passed", () => {
+    expect(record.slice(0, 400)).toMatch(
+      /only (when|if)[^.]*check[^.]*passed/i,
+    );
+  });
+});
+
+describe("add-pack.md -- a pack with a path not applied (M3L-369)", () => {
+  const between = (from: string, to: string): string => {
+    const start = addPack.indexOf(from);
+    return start === -1 ? "" : addPack.slice(start, addPack.indexOf(to, start));
+  };
+  const step6 = between("6. **Install", "7. **Print");
+  const step9 = between("9. **Write the ledger", "10. **Clean");
+  const step10 = between("10. **Clean", "11. **Report");
+
+  it("anchors every step slice", () => {
+    expect(step6).not.toBe("");
+    expect(step9).not.toBe("");
+    expect(step10).not.toBe("");
+  });
+
+  const clauses: readonly [string, string, RegExp][] = [
+    [
+      "step 6",
+      "names the check by pack-install.md's section heading",
+      /Write with the file tools, then check/,
+    ],
+    [
+      "step 6",
+      "skips steps 7 to 10 for a pack with a path not applied",
+      /not applied[^.]*skips? steps 7 to 10/i,
+    ],
+    [
+      "step 6",
+      "keeps the staging of a pack with a path not applied",
+      /not applied[^.]*keeps? (its|the) staging/i,
+    ],
+    [
+      "step 6",
+      "resumes in a later session with /customize add-pack <name>",
+      /later session[^.]*run `\/customize add-pack <name>` again/i,
+    ],
+    [
+      "step 6",
+      "offers the files that landed as changed files",
+      /files that landed[^.]*offered as changed files/i,
+    ],
+    [
+      "step 6",
+      "says take groundwork's is right unless merged by hand",
+      /take groundwork's is right unless[^.]*merged by hand/i,
+    ],
+    [
+      "step 9",
+      "writes the ledger entry only for a pack whose check passed",
+      /only for a pack whose check passed/i,
+    ],
+    [
+      "step 10",
+      "deletes staging only for a recorded pack",
+      /only.{0,200}recorded pack/i,
+    ],
+  ];
+  const slices = (which: string): string =>
+    which === "step 6" ? step6 : which === "step 9" ? step9 : step10;
+  it.each(clauses)("%s %s", (which, _name, pattern) => {
+    expect(slices(which)).toMatch(pattern);
+  });
+
+  it("step 11 reports each path that was not applied with its error", () => {
+    const step11 = addPack.slice(addPack.indexOf("11. **Report"));
+    expect(step11).not.toBe("");
+    expect(step11).toMatch(/each path that was not applied with its error/i);
+  });
+});
+
+describe("step-0-reconcile.md -- files the sandbox protects (M3L-369)", () => {
+  it("tells the user to delete the stale project-local copy and re-run the CLI in their own terminal, because the sandbox can refuse a shell command", () => {
+    expect(step0).toMatch(
+      /have the user delete that directory and re-run `npx @monte3l\/groundwork \.` in their own terminal, because Claude Code's sandbox can refuse both to a shell command/i,
+    );
+  });
+
+  it("says a write refused by the sandbox or a permission error is not a drop", () => {
+    expect(step0).toMatch(
+      /a write that was refused by the sandbox or a permission error is not a drop/i,
+    );
+  });
+});

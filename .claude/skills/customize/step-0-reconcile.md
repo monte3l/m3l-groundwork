@@ -76,11 +76,12 @@ Contents:
    not touch it, and re-running the CLI alone does not either: the CLI
    never overwrites a copy that differs (nor removes any other entry the
    project owns there, nor writes through a symlinked `.claude`), it writes a
-   fresh one to `.groundwork/customize/`, which Claude Code does not load. So delete
-   that directory first (this discards any local edits the project made to
-   its copy) and then re-run `npx @monte3l/groundwork .`. A
-   copy in `.groundwork/customize/` is refreshed by re-running the CLI. What
-   each version added:
+   fresh one to `.groundwork/customize/`, which Claude Code does not load. So
+   have the user delete that directory and re-run `npx @monte3l/groundwork .`
+   in their own terminal, because Claude Code's sandbox can refuse both to a
+   shell command. They delete that directory first, which discards any local
+   edits the project made to its copy. A copy in `.groundwork/customize/` is refreshed
+   by re-running the CLI. What each version added:
 
    | `schemaVersion` | Adds                                                                                                                                                                                                                                                                                                                      | If absent                                                                                                                        |
    | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -364,7 +365,8 @@ Contents:
      question are answered.
    - `round1.dropped` records every planned install Round 1 did not carry out
      (a guard whose subject does not exist in this project, for instance) with
-     the reason. `round1.mechanicallyRetargeted` is Step 3's "needs a human
+     the reason. A write that was refused by the sandbox or a permission error
+     is not a drop. `round1.mechanicallyRetargeted` is Step 3's "needs a human
      read" list.
    - `round2` records each finding applied and each deferred. A finding that
      changes how a hook behaves (making a guard fail closed, a new deny rule, a

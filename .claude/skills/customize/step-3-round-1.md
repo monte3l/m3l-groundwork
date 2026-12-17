@@ -4,6 +4,30 @@
 
 ## Step 3 — Round 1: deterministic tailoring
 
+**How to write, in both modes.** Make every Round 1 write and delete with the
+Write or Edit tool where one can do it, not a shell command, because Claude
+Code's sandbox can make `.claude/` paths read-only for shell commands. Follow
+`pack-install.md`'s section **Write with the file tools, then check** for all
+of Round 1, not only for packs: re-hash what you wrote (after token
+substitution and retargeting), read back each settings edit, and check that
+each deleted file is absent. A delete the sandbox refuses goes to the user as
+an exact command.
+
+While any path is not applied, list it with its error and stop: Round 2 does
+not start. A fresh bootstrap has no progress record, so have the user run
+`/customize` again, and then compare each edit with the project first, so that
+none is made twice.
+
+In adopt mode, `round1.installed` lists only paths that landed with every
+planned edit made, retargeting included, and a refused write is never put in
+`round1.dropped`. While a path is not applied, `progress.lastCompletedStep` is
+not set to `step-3`, nor to `step-3-plugins` for a refused plugin entry, so a
+later session comes back here. The later session handles every approved
+addition, conflict resolution, pack and delete that is in neither
+`round1.installed` nor `round1.dropped`, and compares all the wiring and
+deletes with the project again, because an installed settings file can still
+lack one pack's entry.
+
 **Fresh bootstrap** applies directly, no research needed:
 
 - **Project kind ≠ library**: if `check:exports` (publint/attw) doesn't

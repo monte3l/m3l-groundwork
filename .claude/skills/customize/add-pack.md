@@ -85,7 +85,13 @@ the packs named in this run are read, installed or deleted.
 6. **Install each confirmed pack** by reading and following
    [`pack-install.md`](pack-install.md) in full, with the staging root
    `.groundwork/add-pack/<name>/`, the confirmed tokens and per-file
-   decisions, and the bytes you read in step 3.
+   decisions, and the bytes you read in step 3. Its section **Write with the
+   file tools, then check** decides whether the install landed. A pack with a
+   path that is not applied skips steps 7 to 10 and keeps its staging, and
+   the other packs carry on. To resume in a later session, have the user run
+   `/customize add-pack <name>` again: the files that landed are then offered
+   as changed files, and take groundwork's is right unless one was merged by
+   hand.
 7. **Print the pack's `setupSteps`** and offer to run them (they are in
    `plan.pack.setupSteps`). Run only the ones the user accepts, and never run
    them unasked.
@@ -93,14 +99,15 @@ the packs named in this run are read, installed or deleted.
    bootstrapped, or the project's own equivalent for an adopted one. Report
    the result honestly: a failure is reported with its output, not hidden or
    retried until it passes.
-9. **Write the ledger entry** for each installed pack, per pack-install.md's
-   **Record the pack** step, with `via: "add-pack"` and `cliVersion` from
-   `plan.cliVersion`.
+9. **Write the ledger entry** only for a pack whose check passed, per
+   pack-install.md's **Record the pack** step, with `via: "add-pack"` and
+   `cliVersion` from `plan.cliVersion`.
 10. **Clean up.** Delete only `.groundwork/add-pack/<name>/` for each
-    installed pack, and `.groundwork/add-pack/` itself if it is now empty. A
-    skipped pack keeps its staging, so it can be installed later.
+    recorded pack, and `.groundwork/add-pack/` itself if it is now empty. A
+    skipped pack keeps its staging, so it can be installed later, and so does
+    a pack with a path not applied.
 11. **Report, briefly:** what was installed (its files, the wiring applied
-    and skipped, anything dropped and why), what was skipped, the
-    `setupSteps` still to run, and that a Claude Code restart may be needed
-    before new hooks take effect (settings edits normally reload without
-    one).
+    and skipped, anything dropped and why), what was skipped, each path that
+    was not applied with its error, the `setupSteps` still to run, and that a
+    Claude Code restart may be needed before new hooks take effect (settings
+    edits normally reload without one).
