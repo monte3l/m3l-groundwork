@@ -255,6 +255,71 @@ describe("release.yml", () => {
     });
   });
 
+  // A run can wait for an approval or pick up an older release, so
+  // github.sha is not always the released commit: package what release-please
+  // reports, and tell the shared finalize workflow which commit was built.
+  describe("the released commit", () => {
+    const releasedSha =
+      "${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}";
+
+    // Checking out `ref: <released sha>` directly runs unproved code, so the
+    // run's commit is checked out with full history, the released commit is
+    // proved an ancestor, and only then switched to.
+    it.each(["pack", "publish"])(
+      "%s proves the released commit is an ancestor, then switches to it",
+      (name) => {
+        const { steps } = jobBlock(name);
+        const at = steps.findIndex((s) =>
+          /uses: actions\/checkout@/.test(s.text),
+        );
+        expect(at, "no checkout step").toBeGreaterThanOrEqual(0);
+        const checkoutLines = steps[at]?.text.split("\n") ?? [];
+        expect(checkoutLines).toContain("          fetch-depth: 0");
+        expect(checkoutLines.some((l) => /^\s*ref:/.test(l))).toBe(false);
+
+        const switcher = steps[at + 1];
+        expect(switcher?.env).toContain(`RELEASED_SHA: ${releasedSha}`);
+        const run = switcher?.run ?? "";
+        expect(run).not.toContain("${{");
+        expect(run).toContain("^[0-9a-f]{40}$");
+        const order = [
+          'git merge-base --is-ancestor "$RELEASED_SHA" HEAD',
+          "exit 1",
+          'git checkout --detach "$RELEASED_SHA"',
+        ].map((needle) => run.indexOf(needle));
+        expect(order.every((i) => i >= 0)).toBe(true);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+      },
+    );
+
+    it("hands the released commit to the tag check as BUILT_SHA", () => {
+      const tagCheck = publish.steps.find((s) => /git ls-remote/.test(s.run));
+      expect(tagCheck, "no tag check").toBeDefined();
+      expect(tagCheck?.env).toContain(`BUILT_SHA: ${releasedSha}`);
+    });
+
+    it("passes the released commit to finalize as built-sha", () => {
+      expect(jobBlock("finalize").header.split("\n")).toContain(
+        `      built-sha: ${releasedSha}`,
+      );
+    });
+
+    it("never references github.sha", () => {
+      expect(text).not.toMatch(/github\.sha|GITHUB_SHA/);
+    });
+
+    it("pins the prepare and publish shared workflows to one and the same SHA", () => {
+      // A finalize pin older than the built-sha input fails the run at startup.
+      const pins = [
+        ...text.matchAll(
+          /release-(prepare|publish)\.yml@([0-9a-f]{40})(?![0-9a-f])/g,
+        ),
+      ];
+      expect(pins.map((m) => m[1])).toEqual(["prepare", "publish"]);
+      expect(pins[0]?.[2]).toBe(pins[1]?.[2]);
+    });
+  });
+
   describe("replay and soak gates", () => {
     it("makes publish need prepare, pack, replay and soak", () => {
       expect(needsOf(publish)).toEqual(

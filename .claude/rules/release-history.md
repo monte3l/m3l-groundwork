@@ -125,8 +125,9 @@ never merge. The shared `release-prepare.yml` in `monte3l/.github` instead
 mints a one-hour installation token from the organisation's `monte3l-release`
 GitHub App (`actions/create-github-app-token@v3`, reading the
 `RELEASE_APP_CLIENT_ID` / `RELEASE_APP_PRIVATE_KEY` secrets of the `release`
-environment, see `releases.md`), scoped to this repository with `contents: write` and
-`pull-requests: write`. That makes the PR behave like any human-opened one, and
+environment, see `releases.md`), scoped to this repository with `contents: write`,
+`pull-requests: write` and `workflows: write` (GitHub refuses to create a release
+without the last one when a workflow file changed after the released commit). That makes the PR behave like any human-opened one, and
 GitHub signs commits made through the API as the App, so the signed-commits
 rule holds with no bypass actor. release-please signs the commit off as the
 App (`signoff` in `release-please-config.json`), which the `dco` lane needs.
@@ -167,16 +168,15 @@ glob where it needs one file). To recover:
    gh api -X DELETE repos/monte3l/m3l-groundwork/git/refs/tags/<tag>
    gh pr edit <release pr> --remove-label "autorelease: tagged" --add-label "autorelease: pending"
    ```
-2. Merge the fix with a merge commit. The new run recreates the draft and the tag,
-   both on the **release pull request's** merge commit, then packs.
-3. While `publish` waits at the `release` environment's gate, move the tag to the merge
-   commit of the fix, which is the commit this run builds, again with the ruleset
-   disabled for the moment it takes. The tag check in `publish` refuses to attest
-   or stage anything while the tag is anywhere else.
-   ```sh
-   gh api -X PATCH repos/monte3l/m3l-groundwork/git/refs/tags/<tag> -f sha=<fix merge commit> -F force=true
-   ```
-4. Approve the gate, then `npm stage approve`.
+2. Merge the fix. The new run recreates the draft and the tag, both on the
+   **release pull request's** commit, and packs that commit. Do not move the tag:
+   `publish` and `finalize` both refuse a tag on any other commit.
+3. Approve the gates, then `npm stage approve`.
+
+This works for a fix in `release.yml` or `soak.yml`, and in `bin/replay.mjs` or
+`bin/soak.sh`, because those come from the run's own commit. A fix anywhere else,
+such as the CLI or `bin/npm-stage-publish.mjs`, is not in the released commit, so
+it needs the alternative below.
 
 > [!WARNING]
 > Check that the `tags` ruleset is `active` again afterwards, with its three rules

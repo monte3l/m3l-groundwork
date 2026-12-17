@@ -39,22 +39,24 @@ committed as `chore` never ships. A push to `main` runs `release.yml`:
    pull request (version bump, `packages/cli/CHANGELOG.md`, `plugin.json`), or,
    when that pull request has merged, tags the commit and creates a **draft**
    GitHub Release.
-2. `pack` runs `pnpm audit`, the full `pnpm verify`, `pnpm test:e2e`, packs the
-   tarball once and generates its SBOM. It holds `contents: read` and nothing else.
+2. `pack` checks out the released commit (`outputs_json`'s `sha`), never
+   `github.sha`: the run may be later than the release. It first proves the commit is on `main`. It runs `pnpm audit`, the
+   full `pnpm verify` and `pnpm test:e2e`, packs the tarball once and makes its SBOM. It holds `contents: read` and nothing else.
    Then `replay` (the real-world replay against the release on npm) and `soak`
    (`soak.yml` on three platforms) run on that exact tarball, also with
    `contents: read`; `publish` needs both to succeed. `soak` runs third-party
    install scripts in the same run, so `pack` records the tarball's and SBOM's
    SHA-256 as job outputs.
-3. `publish`, the only job holding `id-token: write`, first checks the
-   downloaded tarball and SBOM against those digests, then checks the draft's tag
+3. `publish`, the only job holding `id-token: write`, checks out the same commit
+   (so it installs the release tools `pack` audited), checks the downloaded tarball and SBOM against those digests, then checks the draft's tag
    points at the built commit, attests the tarball (provenance, whose Sigstore
    bundle is attached as `<tarball>.sigstore.json`) and its SBOM, attaches the
    three files to the draft, reads them back, and last stages the package on
    npm with `bin/npm-stage-publish.mjs`. It sits behind the `release`
    environment.
 4. `finalize` (the shared `release-publish.yml`, which needs only
-   `contents: write` because step 3 already attested) publishes the draft, then dispatches
+   `contents: write` because step 3 already attested) gets the same commit as
+   `built-sha`, refuses any other, publishes the draft with an App token, then dispatches
    `release-published` to `m3l-plugins`, which opens the pin-bump pull request.
 
 release-please counts a commit when it changes a file that ships: the CLI, the
@@ -170,7 +172,7 @@ commit. Never edit the file by hand.
 **The `release` environment gates every job that holds the App keys, the staged
 publish included.** `release.yml`'s `publish` and `record-history` jobs have
 `environment: release`, and so do the jobs of the shared release workflows that
-make the App token (`Prepare`, and the `notify` job of `finalize`). It is a GitHub
+make the App token (`Prepare`, and the `publish` and `notify` jobs of `finalize`). It is a GitHub
 environment (created once, by hand, via `gh api` -- not committed as JSON, same
 reasoning as the branch ruleset) with two required reviewers (the maintainer and
 a second org owner, see `GOVERNANCE.md`; `prevent_self_review` is on) and
@@ -187,7 +189,7 @@ the live state with `gh api repos/monte3l/m3l-groundwork/environments/release`.
 **A red "Check that the release tag points at the commit that was built" step
 means the tag and the build disagree, and nothing was attested or staged.**
 release-please creates the draft's tag at the commit the release pull request
-merged as. The `publish` job compares it with the commit it is running for
+merged as. The `publish` job compares it with the commit `pack` built
 before it attests anything (the 1.0.3 incident behind the check is in
 `release-history.md`). Moving a tag is a maintainer action, because the `tags`
 ruleset blocks updating and deleting a tag with no bypass: set that ruleset's
