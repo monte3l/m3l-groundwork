@@ -411,3 +411,99 @@ describe("pack-install.md on the update path", () => {
     );
   });
 });
+
+describe("update.md -- files the sandbox protects (M3L-349)", () => {
+  const between = (from: string, to: string): string =>
+    update.slice(update.indexOf(from), update.indexOf(to));
+  const step2 = between("2. **Gate", "3. **Verify before");
+  const step8 = between("8. **Apply", "9. **Offer");
+  const step10 = between("10. **Record", "11. **Report");
+
+  it("anchors every step slice", () => {
+    expect(step2).not.toBe("");
+    expect(step8).not.toBe("");
+    expect(step10).not.toBe("");
+  });
+
+  it("step 8 writes with the Write or Edit tool, never a shell cp or redirect, because of the sandbox", () => {
+    expect(step8).toMatch(/Write or Edit tool|Write\/Edit tool/);
+    expect(step8).toMatch(/never[^.]*shell/i);
+    expect(step8).toContain("`cp`");
+    expect(step8).toMatch(/redirect/i);
+    expect(step8).toMatch(/sandbox/i);
+  });
+
+  it("step 8 re-hashes every written path against its staged hash and checks deletions are absent", () => {
+    expect(step8).toMatch(/re-hash/i);
+    expect(step8).toMatch(/SHA-256/);
+    expect(step8).toMatch(/staged[^.]*hash/i);
+    expect(step8).toMatch(/deleted[^.]*absent|absent[^.]*deleted/i);
+    expect(step8).toMatch(/not applied/i);
+  });
+
+  it("step 8 stops before step 10 and keeps the staging when a path is not applied, never passing it as --skipped", () => {
+    expect(step8).toMatch(/not applied[^.]*(do not|never|don't)[^.]*step 10/i);
+    expect(step8).toMatch(/keep[^.]*\.groundwork\/update\//i);
+    expect(step8).toMatch(/refused write[^.]*(never|not)[^.]*--skipped/i);
+  });
+
+  it("step 10 opens with the condition that every confirmed entry was applied", () => {
+    expect(step10.slice(0, 400)).toMatch(
+      /only (when|if)[^.]*step 8[^.]*every confirmed entry[^.]*applied/i,
+    );
+  });
+
+  it("step 2 advises replacing .claude/skills/customize/ with the Write tool, not a shell copy", () => {
+    expect(step2).toContain(".claude/skills/customize/");
+    expect(step2).toContain("Write tool");
+    expect(step2).toMatch(/not a shell copy/);
+  });
+
+  const step7 = between("7. **Branch", "8. **Apply");
+  const clauses: readonly [string, string, RegExp][] = [
+    [
+      "step 8",
+      "never asks for a wider sandbox",
+      /never ask for a wider sandbox/i,
+    ],
+    [
+      "step 8",
+      "hands a refused delete to the user as an exact command for their own terminal",
+      /exact command[^.]*own terminal/i,
+    ],
+    [
+      "step 8",
+      "checks every path a rename moved away from is absent",
+      /path a rename moved away from[^.]*absent/i,
+    ],
+    [
+      "step 8",
+      "does not go on to step 9 while a path is not applied",
+      /do not go on to step 9/i,
+    ],
+    [
+      "step 8",
+      "resumes in the same session by writing only the listed paths and repeating the check",
+      /resume in the same session[^.]*write only the listed paths[^.]*repeat this check/i,
+    ],
+    [
+      "step 8",
+      "in a later session commits what landed, then re-runs --update and /customize update",
+      /later session.{0,200}commit what landed.{0,200}--update.{0,60}\/customize update/i,
+    ],
+    [
+      "step 8",
+      "recommends keep yours for a merged or resolved file",
+      /merged or resolved[^.]*recommend keep yours/i,
+    ],
+    [
+      "step 7",
+      "continues on an existing branch only when it is the current one and the user confirms an unfinished apply",
+      /unless[^.]*current branch[^.]*confirms[^.]*unfinished apply/i,
+    ],
+  ];
+
+  it.each(clauses)("%s %s", (which, _name, pattern) => {
+    expect(which === "step 7" ? step7 : step8).toMatch(pattern);
+  });
+});

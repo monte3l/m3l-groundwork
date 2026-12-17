@@ -37,7 +37,8 @@ the owner; `current`, `keep` and `skip` leave it alone.
    above with the plan's `cliVersion`: if the plan's `cliVersion` is newer
    than this skill, refuse and stop, telling the user to update the plugin
    (or to replace `.claude/skills/customize/` with the copy staged in
-   `.groundwork/update/customize/`, dropping the `.staged` suffix) and run
+   `.groundwork/update/customize/`, dropping the `.staged` suffix, with the
+   Write tool and not a shell copy: step 8 says why) and run
    `/customize update` again. Then validate what the record step will
    rewrite, before asking anything: `.groundwork/installed-packs.json` (when
    it exists), `.groundwork/groundwork.lock.json` (when it exists) and
@@ -119,8 +120,19 @@ the owner; `current`, `keep` and `skip` leave it alone.
 7. **Branch before you apply.** Create the branch
    `groundwork/update-<base>-to-<cli>` (`plan.base.version` and
    `plan.cliVersion`) with `git switch -c`, before the first apply. If the
-   branch already exists, stop and ask.
-8. **Apply.** For each confirmed entry: `take`, `add` and a take
+   branch already exists, stop and ask, unless it is the current branch and
+   the user confirms it holds an unfinished apply of this update (step 8):
+   then continue on it.
+8. **Apply.** Write every file in this step, the pack wiring included, with
+   the Write or Edit tool, never with a shell command such as `cp`, `mv` or a
+   redirect. Claude Code's sandbox can make `.claude/skills/`,
+   `.claude/hooks/` and other configuration paths read-only for shell
+   commands, while the file tools ask for permission instead. Never ask for
+   a wider sandbox to get around a refusal. A delete, and the old path of a
+   rename, need a shell: when the sandbox refuses one, give the user the
+   exact command to run in their own terminal and wait.
+
+   For each confirmed entry: `take`, `add` and a take
    groundwork's choice write the verified `files/<path>.staged` bytes to
    `path` (the `.staged` suffix stripped); a clean `merge` writes
    `merged/<path>.staged`; `delete` removes the file; `rename` moves the file
@@ -140,14 +152,37 @@ the owner; `current`, `keep` and `skip` leave it alone.
    `customize/<name>.staged` to `.claude/skills/customize/<name>`, touching
    the payload names only, never another file in that directory, with
    `SKILL.md` written last.
+
+   Then check that the apply landed. Re-hash every written path and compare
+   it with the SHA-256 of the bytes you meant to write (for a staged file,
+   its hash in `staged.files`), read back each wiring edit, and check that
+   every deleted path, and every path a rename moved away from, is absent. A
+   path that fails is **not applied**: write it again with the file tools,
+   unless the user declined that write. While any path is still not applied,
+   do not go on to step 9 or run step 10, because recording would move the
+   lock to the new release while the project holds the old file, and
+   `--check-update` would then call it up to date. Keep
+   `.groundwork/update/`, list each path with the error it gave, and stop. A
+   refused write is never a skip, so never pass it as `--skipped`.
+
+   To resume in the same session once the cause is fixed, write only the
+   listed paths, repeat this check, then go on to step 9. In a later session
+   the user's choices are gone: have the user commit what landed on the
+   update branch, re-run `npx @monte3l/groundwork . --update` and then
+   `/customize update`. A file that now equals groundwork's version comes
+   back as `current`. A clean merge is offered again, and its default writes
+   the same bytes. For a file the user merged or resolved by hand, recommend
+   keep yours.
+
 9. **Offer the setup steps, then run the gate.** Print each updated pack's
    `setupSteps` (from its `pack.json.staged`) and offer to run them; never
    run them unasked. Run the project's gate: `pnpm verify` for a project the
    CLI bootstrapped, or the project's own equivalent for an adopted one.
    Report the result honestly: a failure is reported with its output, not
    hidden or retried until it passes.
-10. **Record.** Run the CLI's record command, the same release that staged
-    the plan, from the project root:
+10. **Record.** Only when step 8's check found every confirmed entry and wiring
+    edit applied, run the CLI's record command, the same release that staged the plan, from
+    the project root:
     `npx @monte3l/groundwork@<plan.cliVersion> . --record-update`, adding
     `--kept <path>` once per entry the user chose keep yours on (for a
     rename, its `path`, not its `renamedTo`) and `--skipped <path>` once per
