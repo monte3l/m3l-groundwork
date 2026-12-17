@@ -9,7 +9,7 @@ paths:
 
 > Moved verbatim from the root `CLAUDE.md` ("Agent Operating Model") so it
 > loads when you edit the hooks, agents or settings it describes. The root
-> file keeps the loop and the forbidden-patterns list.
+> file keeps the loop, and its "Conventions" the patterns the hooks refuse.
 >
 > Sources: [hooks](https://code.claude.com/docs/en/hooks),
 > [managed settings](https://code.claude.com/docs/en/managed-settings),
@@ -159,8 +159,9 @@ layers deep by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`);
 `disallowedTools: Agent` keeps the roster flat.
 
 Dispatch sizing and recovery: `.claude/rules/agent-dispatch.md`, which loads
-on `.claude/skills/**` and `.claude/agents/**`. The index of every
-path-scoped rule is CLAUDE.md's "Architecture notes".
+on `.claude/skills/**` and `.claude/agents/**`. CLAUDE.md does not list the
+rule files, because Claude Code loads each one by itself when a file matches
+its `paths`.
 
 **Root harness inventory.** The root `.claude/` also carries these wired
 surfaces beyond the guards and spokes named above. `.claude/agents/Explore.md`
