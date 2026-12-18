@@ -35,7 +35,7 @@ jobs:
           # The action reads its inputs from this folder, including
           # scancode-config.yml (the license policy and ignored paths).
           path: scancode-inputs
-      - uses: aboutcode-org/scancode-action@76777db8400d719de67ba3e465c5881037b45cb9 # v0.1
+      - uses: aboutcode-org/scancode-action@ea7805fbe60870abd80f6fd994645f646476cde5 # v1.1.0
         with:
           pipelines: scan_codebase
           output-formats: json spdx
