@@ -1,5 +1,12 @@
 # @monte3l/groundwork
 
+## [1.9.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.1...@monte3l/groundwork@1.9.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** Bump github/codeql-action/upload-sarif ([#555](https://github.com/monte3l/m3l-groundwork/issues/555)) ([95362f8](https://github.com/monte3l/m3l-groundwork/commit/95362f8d3d9c027733a246f94d1a14d3ba81a8b0))
+
 ## [1.9.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.0...@monte3l/groundwork@1.9.1) (2026-12-18)
 
 
