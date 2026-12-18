@@ -41,10 +41,7 @@ import path, { dirname, resolve } from "node:path";
 import fs, { existsSync, realpathSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import {
-  canonicalize,
-  isProtectedPath,
-} from "../../bin/lib/protected-paths.mjs";
+import { canonicalize, isProtectedPath } from "./lib/protected-paths.mjs";
 
 async function readStdin() {
   const chunks = [];

@@ -31,9 +31,10 @@ const hookPath = join(repoRoot, ".claude", "hooks", "guard-hub-src-writes.mjs");
 
 // Plain ESM under .claude/hooks/, outside every tsconfig -- loaded by URL
 // (see protected-paths.test.ts / eval-lib.test.ts for the same pattern).
-// The hook's own relative imports (`../../bin/lib/protected-paths.mjs`,
-// `../../bin/lib/agent-roster.mjs`) resolve against its real location in
-// the checkout, so no temp-directory mirroring is needed here.
+// The hook's own relative imports (`./lib/protected-paths.mjs`,
+// `./lib/agent-roster.mjs`, `./lib/hook-context.mjs`) resolve against its real
+// location in the checkout (`.claude/hooks/lib/`), so no temp-directory
+// mirroring is needed here.
 const hook = (await import(
   pathToFileURL(join(repoRoot, ".claude", "hooks", "guard-hub-src-writes.mjs"))
     .href

@@ -12,6 +12,7 @@
  * Blocks by exiting 2 with a message on stderr.
  */
 import process from "node:process";
+import { pluginSkipReason } from "./lib/hook-context.mjs";
 
 const PROTECTED_DIR_NAMES = ["dist", "coverage"];
 
@@ -28,6 +29,10 @@ try {
 } catch {
   process.exit(0);
 }
+
+// A plugin's copy stands down outside a groundwork project and where the
+// project registers its own copy (lib/hook-context.mjs).
+if (pluginSkipReason(import.meta.url, input) !== null) process.exit(0);
 
 const filePath = input.tool_input?.file_path ?? "";
 

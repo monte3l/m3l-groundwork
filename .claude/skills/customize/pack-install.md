@@ -71,7 +71,7 @@ untouched: tell the owner it is deprecated and can be removed (the mod's
 row text overrides it), and never remove it without asking. The pack is separate from `harness-extras` for exactly this reason,
 so a skipped status line never costs the compaction-handoff hooks or
 `guard-readonly-bash`. For `harness-extras`, `guard-readonly-bash.mjs` imports
-`bin/lib/agent-roster.mjs`: when the project keeps no agents and that file is
+`.claude/hooks/lib/agent-roster.mjs`: when the project keeps no agents and that file is
 not being installed, skip that one hook too (the pack's `adoptNotes` allow
 it), record it in `round1.dropped` and say in Step 7 that it was skipped and
 why;

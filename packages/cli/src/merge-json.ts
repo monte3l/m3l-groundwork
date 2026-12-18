@@ -148,6 +148,11 @@ function assertSafeKey(key: string, context: string): void {
 interface SettingsHookCommand {
   type: string;
   command: string;
+  /**
+   * Exec-form arguments (Claude Code runs `command` with these, no shell).
+   * Absent for a shell-form hook, whose whole command line is `command`.
+   */
+  args?: string[];
   if?: string;
   timeout?: number;
   /** Hook failure policy (Claude Code 2.1.295+); defaults to `"continue"`. */
@@ -161,14 +166,101 @@ interface SettingsHookEntry {
 
 export type SettingsHooksFragment = Record<string, SettingsHookEntry[]>;
 
+/** The fields that identify one hook registration: `command` plus exec-form `args`. */
+interface HookIdentity {
+  readonly command: string;
+  readonly args?: readonly string[];
+}
+
+/** A hook's own `args`, or `undefined` when it has none. */
+function ownArgs(hook: Record<string, unknown>): unknown {
+  return Object.hasOwn(hook, "args") ? hook["args"] : undefined;
+}
+
+/**
+ * Whether a parsed hook registration's exec-form `args` has a shape
+ * {@link isSameHook} and {@link hookIdentityLabel} can read: no own `args`
+ * key, or an array of strings. For validating untrusted wiring before it is
+ * treated as a {@link SettingsHooksFragment}.
+ *
+ * @example
+ * ```ts
+ * import { hasWellFormedHookArgs } from "./merge-json.js";
+ *
+ * hasWellFormedHookArgs({ command: "node" }); // true
+ * hasWellFormedHookArgs({ command: "node", args: ["a.mjs"] }); // true
+ * hasWellFormedHookArgs({ command: "node", args: "a.mjs" }); // false
+ * ```
+ */
+export function hasWellFormedHookArgs(hook: Record<string, unknown>): boolean {
+  const args = ownArgs(hook);
+  return (
+    args === undefined ||
+    (Array.isArray(args) &&
+      (args as readonly unknown[]).every((arg) => typeof arg === "string"))
+  );
+}
+
+/**
+ * Whether `candidate` (a parsed hook registration of any shape) has the same
+ * identity as `hook`: an equal `command` and equal exec-form `args`. A hook
+ * without `args` and one with them (even an empty array) are different
+ * identities, and `args` compare element-wise. A shell-form hook and an
+ * exec-form hook running the same file are never equated.
+ *
+ * @example
+ * ```ts
+ * import { isSameHook } from "./merge-json.js";
+ *
+ * isSameHook({ command: "node", args: ["a.mjs"] }, { command: "node", args: ["a.mjs"] }); // true
+ * isSameHook({ command: "node", args: ["a.mjs"] }, { command: "node", args: ["b.mjs"] }); // false
+ * isSameHook({ command: "node" }, { command: "node", args: [] }); // false
+ * ```
+ */
+export function isSameHook(candidate: unknown, hook: HookIdentity): boolean {
+  if (!isRecord(candidate) || candidate["command"] !== hook.command) {
+    return false;
+  }
+  const args = ownArgs(candidate);
+  if (hook.args === undefined) return args === undefined;
+  const expected = hook.args;
+  return (
+    Array.isArray(args) &&
+    args.length === expected.length &&
+    (args as readonly unknown[]).every((arg, i) => arg === expected[i])
+  );
+}
+
+/**
+ * A hook's identity as one readable line: `command`, then each exec-form
+ * `args` element, joined with single spaces. For messages and keys only --
+ * compare identities with {@link isSameHook}, since the label of a
+ * shell-form `"node a.mjs"` equals that of `node` with `args: ["a.mjs"]`.
+ *
+ * @example
+ * ```ts
+ * import { hookIdentityLabel } from "./merge-json.js";
+ *
+ * hookIdentityLabel({ command: "node", args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"] });
+ * // "node ${CLAUDE_PROJECT_DIR}/.claude/hooks/a.mjs"
+ * ```
+ */
+export function hookIdentityLabel(hook: HookIdentity): string {
+  return [hook.command, ...(hook.args ?? [])].join(" ");
+}
+
 /**
  * Merges a pack's `.claude/settings.json` hook fragment into an existing
  * settings object. Per event, an entry is matched by `matcher` (both absent
  * counts as a match -- e.g. `PreCompact`, which has none); within a matched
- * entry, only `hooks` commands not already present (compared by exact
- * `command` string) are appended. A command that matches on `command` but
- * differs in its other fields (`if`, `timeout`, `onFailure`) is a hard collision, never
- * a silent overwrite. An event name of `__proto__`, `constructor` or
+ * entry, only `hooks` not already present are appended, a hook being
+ * identified by its `command` plus its exec-form `args` ({@link isSameHook}:
+ * absent `args` differ from present ones, and `args` compare element-wise),
+ * so exec-form hooks that all run `node` stay distinct. A hook with the same
+ * identity but different other fields (`if`, `timeout`, `onFailure`, `type`)
+ * is a hard {@link MergeCollisionError} naming the hook by command and args,
+ * never a silent overwrite. A shell-form project hook and an exec-form pack
+ * hook for the same file are different identities: both are kept. An event name of `__proto__`, `constructor` or
  * `prototype` throws: the check runs per key inside the loop, before that
  * key is read or written, and nothing escapes the failed merge -- `existing`
  * is never mutated and no partial result is returned.
@@ -209,13 +301,13 @@ export function mergeSettingsHooks(
       const mergedHooks = [...matched.hooks];
 
       for (const hookCmd of entry.hooks) {
-        const duplicate = mergedHooks.find(
-          (candidate) => candidate.command === hookCmd.command,
+        const duplicate = mergedHooks.find((candidate) =>
+          isSameHook(candidate, hookCmd),
         );
         if (duplicate) {
           if (!jsonEqual(duplicate, hookCmd)) {
             throw new MergeCollisionError(
-              `settings.json merge collision: "${event}" (matcher ${JSON.stringify(entry.matcher)}) already has a hook for "${hookCmd.command}" with different config`,
+              `settings.json merge collision: "${event}" (matcher ${JSON.stringify(entry.matcher)}) already has a hook for "${hookIdentityLabel(hookCmd)}" with different config`,
             );
           }
           continue; // Identical entry already present -- idempotent no-op.

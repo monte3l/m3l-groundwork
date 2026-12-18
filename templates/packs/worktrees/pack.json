@@ -12,7 +12,7 @@
     "scripts": 0
   },
   "requires": {
-    "paths": ["bin/lib/protected-paths.mjs"]
+    "paths": [".claude/hooks/lib/protected-paths.mjs"]
   },
   "wiring": {
     "settings": {
@@ -22,12 +22,18 @@
           "hooks": [
             {
               "type": "command",
-              "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/ensure-worktree-deps.mjs\"",
+              "command": "node",
+              "args": [
+                "${CLAUDE_PROJECT_DIR}/.claude/hooks/ensure-worktree-deps.mjs"
+              ],
               "timeout": 300
             },
             {
               "type": "command",
-              "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repair-core-bare.mjs\"",
+              "command": "node",
+              "args": [
+                "${CLAUDE_PROJECT_DIR}/.claude/hooks/repair-core-bare.mjs"
+              ],
               "timeout": 30
             }
           ]
@@ -39,7 +45,10 @@
           "hooks": [
             {
               "type": "command",
-              "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-worktree-only.mjs\"",
+              "command": "node",
+              "args": [
+                "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-worktree-only.mjs"
+              ],
               "onFailure": "block",
               "timeout": 30
             }
@@ -52,7 +61,10 @@
           "hooks": [
             {
               "type": "command",
-              "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repair-core-bare.mjs\"",
+              "command": "node",
+              "args": [
+                "${CLAUDE_PROJECT_DIR}/.claude/hooks/repair-core-bare.mjs"
+              ],
               "timeout": 30
             }
           ]

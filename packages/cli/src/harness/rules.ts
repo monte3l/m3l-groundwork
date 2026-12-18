@@ -142,6 +142,8 @@ const REFERENCE_PATH = /\breferences\/[A-Za-z0-9_./-]+\.md/g;
 interface HookRegistration {
   event: string;
   command: string;
+  /** Exec-form `args` (empty for a shell-form hook or a malformed `args`). */
+  args: readonly string[];
   hasTimeout: boolean;
 }
 
@@ -154,9 +156,16 @@ function hookRegistrations(settings: unknown): HookRegistration[] {
       if (!isRecord(entry) || !Array.isArray(entry["hooks"])) continue;
       for (const hook of entry["hooks"] as unknown[]) {
         if (!isRecord(hook) || typeof hook["command"] !== "string") continue;
+        const args: unknown = hook["args"];
         registrations.push({
           event,
           command: hook["command"],
+          // Exec form: the script is in `args`, so it names the hook too.
+          args:
+            Array.isArray(args) &&
+            (args as unknown[]).every((arg) => typeof arg === "string")
+              ? (args as string[])
+              : [],
           hasTimeout: typeof hook["timeout"] === "number",
         });
       }
@@ -767,7 +776,7 @@ const hookTimeout: HarnessRule = {
         .filter((registration) => !registration.hasTimeout)
         .map((registration) => ({
           subject: `${registration.event} hook`,
-          message: `\`${registration.command}\` has no \`timeout\``,
+          message: `\`${[registration.command, ...registration.args].join(" ")}\` has no \`timeout\``,
         })),
     };
   },

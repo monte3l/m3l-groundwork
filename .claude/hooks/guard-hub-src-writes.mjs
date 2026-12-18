@@ -27,7 +27,7 @@
  *       is absent/empty/whitespace-only/non-string or teammate-shaped
  *       (`a<agent_type>-...`), or `agent_type` is NOT the name of a
  *       writer (`code-implementer` or `test-author`, per WRITER_SPOKES in
- *        bin/lib/agent-roster.mjs).
+ *        lib/agent-roster.mjs, also as a plugin-scoped `<plugin>:<name>`).
  *
  * Hub calls (no agent_id, whatever agent_type says) and non-writer subagents
  * are treated identically -- both are blocked from guarded paths. Writer
@@ -170,8 +170,10 @@
  *     whole `[[`/`[` command is skipped for redirects
  *   - `$(...)`/backtick substitutions inside an UNQUOTED heredoc body: the
  *     shell runs them, but the body is treated as data
- *   - a session cwd (or worktree) outside CLAUDE_PROJECT_DIR: every path
- *     resolves outside the project and so is never guarded
+ *   - an absolute path outside every project anchor (the session cwd's
+ *     repository, or its main checkout when the cwd is a linked worktree
+ *     nested inside it, and CLAUDE_PROJECT_DIR when set): it is outside the
+ *     project and so is never guarded
  *   - anything nested deeper than MAX_DEPTH, a path spelled through a
  *     symlinked alias of the project root, and a script or patch file larger
  *     than MAX_READ_BYTES (the depth and both size cases are reported as
@@ -205,16 +207,13 @@ import {
   canonicalize,
   isAbsoluteLike,
   isProtectedPath,
-} from "../../bin/lib/protected-paths.mjs";
-import { WRITER_SPOKES } from "../../bin/lib/agent-roster.mjs";
-
-function isWriterSpoke(agentType) {
-  return (
-    typeof agentType === "string" &&
-    agentType.length > 0 &&
-    WRITER_SPOKES.has(agentType)
-  );
-}
+} from "./lib/protected-paths.mjs";
+import { isWriterSpoke } from "./lib/agent-roster.mjs";
+import {
+  payloadCwd,
+  pluginSkipReason,
+  projectRoots,
+} from "./lib/hook-context.mjs";
 
 /**
  * Pure decision function -- exported for unit testing.
@@ -1845,9 +1844,9 @@ function runWriteGuard(input) {
   // filesystem can confirm it -- isProtectedPath's own case-insensitive
   // comparison (see its doc comment) is the fallback for whatever a
   // not-yet-existing path can't be canonicalized against.
-  const projectDir = canonicalize(
-    process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
-  );
+  // Every project anchor (the cwd's repository and the session's project
+  // directory, see lib/hook-context.mjs): a path inside any of them counts.
+  const projectDirs = projectRoots(payloadCwd(input)).map(canonicalize);
   // Only an ABSOLUTE filePath has a filesystem anchor worth canonicalizing --
   // canonicalize() resolves a relative path against this hook's own cwd,
   // which is not necessarily the project the write actually targets, and
@@ -1856,7 +1855,11 @@ function runWriteGuard(input) {
   // contract instead of silently changing what it's compared against.
   const scopedFilePath =
     filePath && isAbsoluteLike(filePath) ? canonicalize(filePath) : filePath;
-  if (!shouldBlockHubSrcWrite(scopedFilePath, agentType, projectDir)) {
+  if (
+    !projectDirs.some((projectDir) =>
+      shouldBlockHubSrcWrite(scopedFilePath, agentType, projectDir),
+    )
+  ) {
     process.exit(0);
   }
   process.stderr.write(
@@ -1881,17 +1884,15 @@ function runBashGuard(input) {
   try {
     // Both anchors canonicalized, so a payload cwd spelled through a
     // symlink (macOS's /var -> /private/var) still lands inside projectDir.
-    const cwd = canonicalize(
-      typeof input.cwd === "string" && input.cwd !== ""
-        ? input.cwd
-        : process.cwd(),
-    );
-    const projectDir = canonicalize(process.env.CLAUDE_PROJECT_DIR ?? cwd);
-    hit = shouldBlockHubBashWrite(command, spokeAgentType(input), {
-      cwd,
-      projectDir,
-      notes,
-    });
+    const cwd = canonicalize(payloadCwd(input));
+    for (const projectDir of projectRoots(cwd).map(canonicalize)) {
+      hit = shouldBlockHubBashWrite(command, spokeAgentType(input), {
+        cwd,
+        projectDir,
+        notes,
+      });
+      if (hit) break;
+    }
   } catch (error) {
     // Fail open -- a detector bug must never wedge every Bash call -- but
     // say so on stderr, with the stack, rather than allowing silently.
@@ -1942,6 +1943,11 @@ if (isEntryPoint()) {
     process.stderr.write(
       "guard-hub-src-writes: unparseable hook payload (not a JSON object); allowing without analysis.\n",
     );
+    process.exit(0);
+  }
+  // A plugin's copy stands down outside a groundwork project and where the
+  // project registers its own copy (lib/hook-context.mjs).
+  if (pluginSkipReason(import.meta.url, input) !== null) {
     process.exit(0);
   }
   const isBash =

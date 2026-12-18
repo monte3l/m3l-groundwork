@@ -24,7 +24,7 @@ import { gitMergeFile, gitVersion } from "./git.js";
 import { resolveCliVersion } from "./inventory.js";
 import { buildLock, LOCK_FILE, serializeLock } from "./lock.js";
 import type { Lock, LockFile } from "./lock.js";
-import { isRecord } from "./merge-json.js";
+import { hasWellFormedHookArgs, isRecord } from "./merge-json.js";
 import { mergeJsonText } from "./merge-json3.js";
 import { applicableMigrations, loadMigrations } from "./migrations.js";
 import {
@@ -539,7 +539,10 @@ function isPackWiring(value: unknown): value is PackWiring {
     isRecord(entry) &&
     Array.isArray(entry["hooks"]) &&
     (entry["hooks"] as readonly unknown[]).every(
-      (hook) => isRecord(hook) && typeof hook["command"] === "string",
+      (hook) =>
+        isRecord(hook) &&
+        typeof hook["command"] === "string" &&
+        hasWellFormedHookArgs(hook),
     );
   const topLevel = value["settingsTopLevel"];
   return (

@@ -12,7 +12,7 @@
  * `main`, hub or spoke -- must happen inside a worktree this project
  * creates under `.claude/worktrees/`. A sibling worktree made with a plain
  * `git worktree add ../foo` is deliberately NOT enough: it also closes the
- * gap `bin/lib/protected-paths.mjs`'s own doc comment names -- `isProtectedPath`
+ * gap `lib/protected-paths.mjs`'s own doc comment names -- `isProtectedPath`
  * only ever compares one absolute path's PREFIX against `projectDir`, so a
  * checkout that lives entirely outside `projectDir` can never be recognised
  * as protected by that function alone, no matter where it sits.
@@ -52,10 +52,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  canonicalize,
-  isProtectedPath,
-} from "../../bin/lib/protected-paths.mjs";
+import { canonicalize, isProtectedPath } from "./lib/protected-paths.mjs";
 
 /** Thrown by the git runner for any failure that ISN'T "not a git repository". */
 export class GitLookupError extends Error {}

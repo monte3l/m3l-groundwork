@@ -10,7 +10,13 @@
  * project's three wiring files are read through `pack-installation.ts`'s
  * guarded project reads.
  */
-import { isPrototypeSensitiveKey, isRecord, jsonEqual } from "./merge-json.js";
+import {
+  hookIdentityLabel,
+  isPrototypeSensitiveKey,
+  isRecord,
+  isSameHook,
+  jsonEqual,
+} from "./merge-json.js";
 import { readJsonFile } from "./pack-installation.js";
 import { wiringItemNames } from "./packs.js";
 import type { PackManifest, PackWiring } from "./packs.js";
@@ -77,12 +83,15 @@ function hookValue(matcher: unknown, hook: unknown): unknown {
   return matcher === undefined ? { hook } : { matcher, hook };
 }
 
-/** The hook under `event` whose entry has `matcher` (or none) and whose command is `command`. */
+/**
+ * The hook under `event` whose entry has `matcher` (or none) and whose
+ * identity -- `command` plus exec-form `args` ({@link isSameHook}) -- is `hook`'s.
+ */
 function locateHook(
   parsed: unknown,
   event: string,
   matcher: string | undefined,
-  command: string,
+  identity: { readonly command: string; readonly args?: readonly string[] },
 ): Lookup {
   const hooks = ownValue(parsed, "hooks");
   if (!hooks.found) return NOT_FOUND;
@@ -97,7 +106,7 @@ function locateHook(
       continue;
     }
     for (const hook of entry["hooks"] as readonly unknown[]) {
-      if (isRecord(hook) && hook["command"] === command) {
+      if (isSameHook(hook, identity)) {
         return { found: true, value: hookValue(matcher, hook) };
       }
     }
@@ -122,11 +131,11 @@ function settingsItems(wiring: PackWiring): WiringItem[] {
         const { matcher } = entry;
         const scope = matcher === undefined ? event : `${event}[${matcher}]`;
         items.push({
-          key: `settings:${scope}:${hook.command}`,
+          key: `settings:${scope}:${hookIdentityLabel(hook)}`,
           name: `settings:${event}`,
           value: hookValue(matcher, hook),
           file: "settings",
-          locate: (parsed) => locateHook(parsed, event, matcher, hook.command),
+          locate: (parsed) => locateHook(parsed, event, matcher, hook),
         });
       }
     }

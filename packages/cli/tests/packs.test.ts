@@ -85,7 +85,15 @@ describe("packsRootDir", () => {
 
 interface HookEntry {
   command?: string;
+  args?: string[];
   onFailure?: string;
+}
+
+/** True when the registration runs `script`, in shell form or exec form. */
+function hookRuns(hook: HookEntry, script: string): boolean {
+  return [hook.command ?? "", ...(hook.args ?? [])].some((part) =>
+    part.includes(script),
+  );
 }
 
 /** Every PreToolUse hook registration in a real pack's wiring.settings. */
@@ -103,18 +111,18 @@ function realPreToolUseHooks(pack: string): HookEntry[] {
 describe("real packs' hook onFailure wiring", () => {
   it("worktrees registers guard-worktree-only.mjs with onFailure block", () => {
     const entry = realPreToolUseHooks("worktrees").find((hook) =>
-      hook.command?.includes("guard-worktree-only.mjs"),
+      hookRuns(hook, "guard-worktree-only.mjs"),
     );
     expect(entry).toBeDefined();
     expect(entry?.onFailure).toBe("block");
   });
 
-  it("harness-extras registers guard-readonly-bash.mjs with no onFailure of its own", () => {
+  it("harness-extras registers guard-readonly-bash.mjs with onFailure block", () => {
     const entry = realPreToolUseHooks("harness-extras").find((hook) =>
-      hook.command?.includes("guard-readonly-bash.mjs"),
+      hookRuns(hook, "guard-readonly-bash.mjs"),
     );
     expect(entry).toBeDefined();
-    expect(Object.hasOwn(entry ?? {}, "onFailure")).toBe(false);
+    expect(entry?.onFailure).toBe("block");
   });
 });
 
@@ -1491,7 +1499,10 @@ describe("the real harness-extras pack", () => {
       workflows: 0,
       scripts: 0,
     });
-    expect(pack.manifest.requires?.paths).toEqual(["bin/lib/agent-roster.mjs"]);
+    expect(pack.manifest.requires?.paths).toEqual([
+      ".claude/hooks/lib/agent-roster.mjs",
+      ".claude/hooks/lib/hook-context.mjs",
+    ]);
 
     expect(pack.manifest.wiring.settingsTopLevel).toBeUndefined();
     // The file-budget gate and its bin/lib/report.mjs requirement moved to
@@ -1520,8 +1531,12 @@ describe("the real harness-extras pack", () => {
     );
     try {
       mkdirSync(join(targetDir, ".claude"), { recursive: true });
-      mkdirSync(join(targetDir, "bin", "lib"), { recursive: true });
-      writeFileSync(join(targetDir, "bin", "lib", "agent-roster.mjs"), "");
+      mkdirSync(join(targetDir, ".claude", "hooks", "lib"), {
+        recursive: true,
+      });
+      for (const name of ["agent-roster.mjs", "hook-context.mjs"]) {
+        writeFileSync(join(targetDir, ".claude", "hooks", "lib", name), "");
+      }
       writeFileSync(
         join(targetDir, ".claude", "settings.json"),
         JSON.stringify({ $schema: "s", hooks: {} }),
@@ -2132,7 +2147,7 @@ describe("the real supply-chain pack", () => {
 });
 
 describe("the real worktrees pack", () => {
-  it("loads cleanly with modes fresh+adopt, a 0/1/3/0/0 budget, and a requires.paths dependency on bin/lib/protected-paths.mjs", () => {
+  it("loads cleanly with modes fresh+adopt, a 0/1/3/0/0 budget, and a requires.paths dependency on .claude/hooks/lib/protected-paths.mjs", () => {
     expect(listPackNames()).toContain("worktrees");
     const pack = loadPack("worktrees");
     expect(pack.manifest.modes).toEqual(["fresh", "adopt"]);
@@ -2143,9 +2158,9 @@ describe("the real worktrees pack", () => {
       workflows: 0,
       scripts: 0,
     });
-    expect(pack.manifest.requires?.paths).toContain(
-      "bin/lib/protected-paths.mjs",
-    );
+    expect(pack.manifest.requires?.paths).toEqual([
+      ".claude/hooks/lib/protected-paths.mjs",
+    ]);
     expect(existsSync(pack.filesDir)).toBe(true);
     expect(pack.filesDir.startsWith(realPacksRoot)).toBe(true);
   });
@@ -2158,7 +2173,7 @@ describe("the real worktrees pack", () => {
       sessionStart.some(
         (entry) =>
           entry.matcher === "startup|resume" &&
-          entry.hooks.some((h) => h.command.includes("repair-core-bare.mjs")),
+          entry.hooks.some((h) => hookRuns(h, "repair-core-bare.mjs")),
       ),
     ).toBe(true);
     const postToolUse = settings["PostToolUse"] ?? [];
@@ -2166,7 +2181,7 @@ describe("the real worktrees pack", () => {
       postToolUse.some(
         (entry) =>
           entry.matcher === "EnterWorktree|ExitWorktree|Agent" &&
-          entry.hooks.some((h) => h.command.includes("repair-core-bare.mjs")),
+          entry.hooks.some((h) => hookRuns(h, "repair-core-bare.mjs")),
       ),
     ).toBe(true);
   });
@@ -2175,8 +2190,13 @@ describe("the real worktrees pack", () => {
     const targetDir = mkdtempSync(join(tmpdir(), "packs-worktrees-alone-"));
     try {
       mkdirSync(join(targetDir, ".claude"), { recursive: true });
-      mkdirSync(join(targetDir, "bin", "lib"), { recursive: true });
-      writeFileSync(join(targetDir, "bin", "lib", "protected-paths.mjs"), "");
+      mkdirSync(join(targetDir, ".claude", "hooks", "lib"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(targetDir, ".claude", "hooks", "lib", "protected-paths.mjs"),
+        "",
+      );
       writeFileSync(
         join(targetDir, ".claude", "settings.json"),
         JSON.stringify({ hooks: {} }),
@@ -2233,11 +2253,17 @@ describe("the real worktrees pack", () => {
     const targetDir = mkdtempSync(join(tmpdir(), "packs-worktrees-coinstall-"));
     try {
       mkdirSync(join(targetDir, ".claude"), { recursive: true });
-      mkdirSync(join(targetDir, "bin", "lib"), { recursive: true });
-      // harness-extras's own requires.paths dependency.
-      writeFileSync(join(targetDir, "bin", "lib", "agent-roster.mjs"), "");
-      // worktrees's own requires.paths dependency.
-      writeFileSync(join(targetDir, "bin", "lib", "protected-paths.mjs"), "");
+      mkdirSync(join(targetDir, ".claude", "hooks", "lib"), {
+        recursive: true,
+      });
+      // harness-extras's and worktrees's own requires.paths dependencies.
+      for (const name of [
+        "agent-roster.mjs",
+        "hook-context.mjs",
+        "protected-paths.mjs",
+      ]) {
+        writeFileSync(join(targetDir, ".claude", "hooks", "lib", name), "");
+      }
       writeFileSync(
         join(targetDir, ".claude", "settings.json"),
         JSON.stringify({ $schema: "s", hooks: {} }),

@@ -73,7 +73,7 @@ already enumerate groups rather than individual steps.
   contains. The test does not compare it to `templates/core`'s counts or to
   the sum of any other packs.
 - `requires.paths` — baseline files a pack artifact imports (e.g.
-  `bin/lib/agent-roster.mjs`). Checked at install time in fresh mode; a
+  `.claude/hooks/lib/agent-roster.mjs`). Checked at install time in fresh mode; a
   missing requirement is a hard install error, not a silent partial install.
 - `wiring.settings` — a `.claude/settings.json` hook fragment, merged
   append-only and idempotently. Omit it, or leave it `{}`, for a pack that

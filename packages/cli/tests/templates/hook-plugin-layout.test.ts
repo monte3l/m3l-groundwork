@@ -1,0 +1,881 @@
+// SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+// SPDX-License-Identifier: MIT
+
+/**
+ * A guard hook stands down only when it runs from a plugin (`CLAUDE_PLUGIN_ROOT`
+ * set and the hook inside it) in a repository with no groundwork lock, or one
+ * whose settings register the project's own copy of the same hook. A project's
+ * own copy never stands down. Each hook is run as a child process, by path,
+ * from both layouts; `templates/**` is outside vitest discovery.
+ */
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterEach, describe, expect, it, test } from "vitest";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, "..", "..", "..", "..");
+const coreHooks = join(repoRoot, "templates", "core", ".claude", "hooks");
+const packHooks = join(
+  repoRoot,
+  "templates",
+  "packs",
+  "harness-extras",
+  "files",
+  ".claude",
+  "hooks",
+);
+const hookContextPath = join(coreHooks, "lib", "hook-context.mjs");
+const agentRosterPath = join(coreHooks, "lib", "agent-roster.mjs");
+
+// Built by concatenation so this file does not trip the write guards that
+// scan the text of a file for a CommonJS call or an extensionless import.
+const COMMONJS_SOURCE = "const x = re" + 'quire("y");\n';
+const NO_EXTENSION_IMPORT = 'import { x } from ".' + '/b";\n';
+
+const tmpDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function makeTmp(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "m3l-plugin-layout-")));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+function git(cwd: string, ...args: string[]): void {
+  const result = spawnSync(
+    "git",
+    [
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      ...args,
+    ],
+    { cwd, encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+  }
+}
+
+/** Copies every core hook, its lib/ directory and the pack hook into `dest`. */
+function installHooks(dest: string): void {
+  mkdirSync(dest, { recursive: true });
+  for (const file of readdirSync(coreHooks)) {
+    if (file.endsWith(".mjs")) cpSync(join(coreHooks, file), join(dest, file));
+  }
+  cpSync(join(coreHooks, "lib"), join(dest, "lib"), { recursive: true });
+  cpSync(
+    join(packHooks, "guard-readonly-bash.mjs"),
+    join(dest, "guard-readonly-bash.mjs"),
+  );
+}
+
+interface RepoOptions {
+  readonly lock: boolean;
+  /** Written to `.claude/settings.json` when given. */
+  readonly settings?: unknown;
+  /** Copy the hooks into `<repo>/.claude/hooks/`. */
+  readonly projectHooks?: boolean;
+}
+
+/** A repository on `main` with one commit; returns its path. */
+function makeRepo(base: string, options: RepoOptions): string {
+  const repo = join(base, "repo");
+  mkdirSync(repo, { recursive: true });
+  git(repo, "init", "-q", "-b", "main");
+  writeFileSync(join(repo, "README.md"), "# fixture\n");
+  mkdirSync(join(repo, ".claude", "agents"), { recursive: true });
+  writeFileSync(
+    join(repo, ".claude", "agents", "code-reviewer.md"),
+    "---\nname: code-reviewer\n---\n",
+  );
+  const tracked = ["README.md", ".claude/agents"];
+  if (options.lock) {
+    mkdirSync(join(repo, ".groundwork"), { recursive: true });
+    writeFileSync(join(repo, ".groundwork", "groundwork.lock.json"), "{}\n");
+    tracked.push(".groundwork");
+  }
+  if (options.settings !== undefined) {
+    writeFileSync(
+      join(repo, ".claude", "settings.json"),
+      JSON.stringify(options.settings),
+    );
+  }
+  if (options.projectHooks === true) {
+    installHooks(join(repo, ".claude", "hooks"));
+  }
+  git(repo, "add", ...tracked);
+  git(repo, "commit", "-q", "-m", "init");
+  return repo;
+}
+
+interface HookCase {
+  readonly name: string;
+  readonly payload: (repo: string) => Record<string, unknown>;
+}
+
+const write = (file: string, content?: string) => (repo: string) => ({
+  tool_name: "Write",
+  tool_input: {
+    file_path: join(repo, file),
+    ...(content === undefined ? {} : { content }),
+  },
+});
+
+const HOOKS: readonly HookCase[] = [
+  { name: "guard-protected-paths.mjs", payload: write("dist/x.js") },
+  {
+    name: "guard-js-extension.mjs",
+    payload: write("src/a.ts", NO_EXTENSION_IMPORT),
+  },
+  {
+    name: "guard-no-commonjs.mjs",
+    payload: write("src/a.ts", COMMONJS_SOURCE),
+  },
+  { name: "guard-branch-isolation.mjs", payload: write("src/a.ts") },
+  { name: "guard-hub-src-writes.mjs", payload: write("src/a.ts") },
+  {
+    name: "guard-readonly-bash.mjs",
+    payload: () => ({
+      tool_name: "Bash",
+      tool_input: { command: "rm -rf x" },
+      agent_type: "code-reviewer",
+      agent_id: "a1b2c3d4",
+    }),
+  },
+];
+
+function hookNamed(name: string): HookCase {
+  const hook = HOOKS.find((candidate) => candidate.name === name);
+  if (hook === undefined) throw new Error(`no hook ${name}`);
+  return hook;
+}
+
+const HOOK_CASES = HOOKS.map((hook) => [hook.name, hook] as const);
+const NO_COMMONJS = hookNamed("guard-no-commonjs.mjs");
+const HUB_WRITES = hookNamed("guard-hub-src-writes.mjs");
+const READONLY_BASH = hookNamed("guard-readonly-bash.mjs");
+
+function run(
+  hookPath: string,
+  payload: Record<string, unknown>,
+  cwd: string,
+  pluginRoot?: string,
+  extraEnv: NodeJS.ProcessEnv = {},
+): { status: number | null; stderr: string } {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env["CLAUDE_PLUGIN_ROOT"];
+  delete env["CLAUDE_PROJECT_DIR"];
+  if (pluginRoot !== undefined) env["CLAUDE_PLUGIN_ROOT"] = pluginRoot;
+  Object.assign(env, extraEnv);
+  const result = spawnSync("node", [hookPath], {
+    input: JSON.stringify({ hook_event_name: "PreToolUse", cwd, ...payload }),
+    cwd,
+    env,
+    encoding: "utf8",
+  });
+  return { status: result.status, stderr: result.stderr };
+}
+
+/** Plugin layout under `<base>/plugin`; returns the plugin root. */
+function makePlugin(base: string): string {
+  const plugin = join(base, "plugin");
+  installHooks(join(plugin, "hooks"));
+  return plugin;
+}
+
+const projectHook = (repo: string, hook: HookCase): string =>
+  join(repo, ".claude", "hooks", hook.name);
+const pluginHook = (plugin: string, hook: HookCase): string =>
+  join(plugin, "hooks", hook.name);
+
+/** The tool a hook case's payload calls, which the registered matcher must cover. */
+function toolOf(hook: HookCase): string {
+  return String(hook.payload("/unused")["tool_name"]);
+}
+
+const execSettings = (
+  name: string,
+  matcher = "Write|Edit",
+  event = "PreToolUse",
+) => ({
+  hooks: {
+    [event]: [
+      {
+        matcher,
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: [`\${CLAUDE_PROJECT_DIR}/.claude/hooks/${name}`],
+          },
+        ],
+      },
+    ],
+  },
+});
+
+const shellSettings = (
+  name: string,
+  matcher = "Write|Edit",
+  event = "PreToolUse",
+) => ({
+  hooks: {
+    [event]: [
+      {
+        matcher,
+        hooks: [
+          {
+            type: "command",
+            command: `node "$CLAUDE_PROJECT_DIR/.claude/hooks/${name}"`,
+          },
+        ],
+      },
+    ],
+  },
+});
+
+describe("a project's own copy of a guard hook", () => {
+  test.each(HOOK_CASES)("%s blocks with a groundwork lock", (_n, hook) => {
+    const repo = makeRepo(makeTmp(), { lock: true, projectHooks: true });
+    expect(run(projectHook(repo, hook), hook.payload(repo), repo).status).toBe(
+      2,
+    );
+  });
+
+  test.each(HOOK_CASES)("%s blocks without a groundwork lock", (_n, hook) => {
+    const repo = makeRepo(makeTmp(), { lock: false, projectHooks: true });
+    expect(run(projectHook(repo, hook), hook.payload(repo), repo).status).toBe(
+      2,
+    );
+  });
+
+  test.each(HOOK_CASES)(
+    "%s blocks when CLAUDE_PLUGIN_ROOT names an unrelated directory",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: false, projectHooks: true });
+      const unrelated = join(base, "elsewhere");
+      mkdirSync(unrelated);
+      const out = run(
+        projectHook(repo, hook),
+        hook.payload(repo),
+        repo,
+        unrelated,
+      );
+      expect(out.status).toBe(2);
+    },
+  );
+});
+
+describe("a project's own copy with a too-wide CLAUDE_PLUGIN_ROOT", () => {
+  test.each(HOOK_CASES)(
+    "%s blocks when CLAUDE_PLUGIN_ROOT is /",
+    (_n, hook) => {
+      const repo = makeRepo(makeTmp(), { lock: false, projectHooks: true });
+      const out = run(projectHook(repo, hook), hook.payload(repo), repo, "/");
+      expect(out.status).toBe(2);
+    },
+  );
+});
+
+describe("a plugin's copy of a guard hook", () => {
+  test.each(HOOK_CASES)("%s blocks in a repo with the lock", (_n, hook) => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true });
+    const plugin = makePlugin(base);
+    const out = run(pluginHook(plugin, hook), hook.payload(repo), repo, plugin);
+    expect(out.status).toBe(2);
+  });
+
+  test.each(HOOK_CASES)(
+    "%s stands down in a repo with no lock, where the same payload with a lock blocks",
+    (_n, hook) => {
+      const base = makeTmp();
+      const locked = makeRepo(base, { lock: true });
+      const plugin = makePlugin(base);
+      const hookPath = pluginHook(plugin, hook);
+      expect(run(hookPath, hook.payload(locked), locked, plugin).status).toBe(
+        2,
+      );
+
+      const bare = makeRepo(makeTmp(), { lock: false });
+      expect(run(hookPath, hook.payload(bare), bare, plugin).status).toBe(0);
+    },
+  );
+
+  test.each(HOOK_CASES)(
+    "%s stands down when settings register its own copy in exec form",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, {
+        lock: true,
+        settings: execSettings(hook.name, toolOf(hook)),
+      });
+      const plugin = makePlugin(base);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).toBe(0);
+    },
+  );
+
+  test.each(HOOK_CASES)(
+    "%s stands down when settings register its own copy in shell form",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, {
+        lock: true,
+        settings: shellSettings(hook.name, toolOf(hook)),
+      });
+      const plugin = makePlugin(base);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).toBe(0);
+    },
+  );
+
+  test.each(HOOK_CASES)(
+    "%s still blocks when settings register only a different hook",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, {
+        lock: true,
+        settings: execSettings("guard-something-else.mjs"),
+      });
+      const plugin = makePlugin(base);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).toBe(2);
+    },
+  );
+
+  it("stands down when settings.local.json registers its own copy", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true });
+    writeFileSync(
+      join(repo, ".claude", "settings.local.json"),
+      JSON.stringify(shellSettings(NO_COMMONJS.name)),
+    );
+    const plugin = makePlugin(base);
+    const out = run(
+      pluginHook(plugin, NO_COMMONJS),
+      NO_COMMONJS.payload(repo),
+      repo,
+      plugin,
+    );
+    expect(out.status).toBe(0);
+  });
+
+  it("does not count a mention outside the hooks block as registration", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, {
+      lock: true,
+      settings: { note: `.claude/hooks/${NO_COMMONJS.name}`, hooks: {} },
+    });
+    const plugin = makePlugin(base);
+    const out = run(
+      pluginHook(plugin, NO_COMMONJS),
+      NO_COMMONJS.payload(repo),
+      repo,
+      plugin,
+    );
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("a plugin's copy of guard-hub-src-writes in a linked worktree", () => {
+  function setup(): { repo: string; worktree: string; plugin: string } {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true });
+    const worktree = join(repo, ".claude", "worktrees", "w");
+    mkdirSync(join(repo, ".claude", "worktrees"), { recursive: true });
+    git(repo, "worktree", "add", "-q", worktree, "-b", "feat/x");
+    return { repo, worktree, plugin: makePlugin(base) };
+  }
+
+  it("blocks a hub write into the worktree's src/", () => {
+    const { worktree, plugin } = setup();
+    const out = run(
+      pluginHook(plugin, HUB_WRITES),
+      HUB_WRITES.payload(worktree),
+      worktree,
+      plugin,
+    );
+    expect(out.status).toBe(2);
+  });
+
+  it("blocks a hub write into the main checkout's src/ from the worktree", () => {
+    const { repo, worktree, plugin } = setup();
+    const out = run(
+      pluginHook(plugin, HUB_WRITES),
+      HUB_WRITES.payload(repo),
+      worktree,
+      plugin,
+    );
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("guard-hub-src-writes and plugin-scoped agents", () => {
+  function runAgent(
+    layout: "project" | "plugin",
+    agent: Record<string, unknown>,
+  ): number | null {
+    const base = makeTmp();
+    const repo = makeRepo(base, {
+      lock: true,
+      projectHooks: layout === "project",
+    });
+    const payload = { ...HUB_WRITES.payload(repo), ...agent };
+    if (layout === "project") {
+      return run(projectHook(repo, HUB_WRITES), payload, repo).status;
+    }
+    const plugin = makePlugin(base);
+    return run(pluginHook(plugin, HUB_WRITES), payload, repo, plugin).status;
+  }
+
+  test.each(["project", "plugin"] as const)(
+    "%s layout allows my-plugin:code-implementer",
+    (layout) => {
+      expect(
+        runAgent(layout, {
+          agent_type: "my-plugin:code-implementer",
+          agent_id: "a1b2c3d4",
+        }),
+      ).toBe(0);
+    },
+  );
+
+  test.each(["project", "plugin"] as const)(
+    "%s layout blocks my-plugin:code-reviewer",
+    (layout) => {
+      expect(
+        runAgent(layout, {
+          agent_type: "my-plugin:code-reviewer",
+          agent_id: "a1b2c3d4",
+        }),
+      ).toBe(2);
+    },
+  );
+
+  it("still allows the exact name code-implementer", () => {
+    expect(
+      runAgent("project", {
+        agent_type: "code-implementer",
+        agent_id: "a1b2c3d4",
+      }),
+    ).toBe(0);
+  });
+});
+
+describe("guard-readonly-bash with plugin-scoped reviewers", () => {
+  function runBash(command: string, agentType: string): number | null {
+    const repo = makeRepo(makeTmp(), { lock: true, projectHooks: true });
+    return run(
+      projectHook(repo, READONLY_BASH),
+      {
+        tool_name: "Bash",
+        tool_input: { command },
+        agent_type: agentType,
+        agent_id: "a1b2c3d4",
+      },
+      repo,
+    ).status;
+  }
+
+  it("blocks rm for the exact reviewer name", () => {
+    expect(runBash("rm -rf x", "code-reviewer")).toBe(2);
+  });
+
+  it("blocks rm for a plugin-scoped reviewer name", () => {
+    expect(runBash("rm -rf x", "my-plugin:code-reviewer")).toBe(2);
+  });
+
+  it("lets a read-only command through", () => {
+    expect(runBash("cat README.md", "code-reviewer")).toBe(0);
+  });
+});
+
+describe("a project's copy of guard-hub-src-writes scopes by CLAUDE_PROJECT_DIR", () => {
+  function setup(): { repo: string; elsewhere: string } {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    return { repo, elsewhere };
+  }
+
+  it("blocks a hub Write into the project from an unrelated cwd", () => {
+    const { repo, elsewhere } = setup();
+    const out = run(
+      projectHook(repo, HUB_WRITES),
+      HUB_WRITES.payload(repo),
+      elsewhere,
+      undefined,
+      { CLAUDE_PROJECT_DIR: repo },
+    );
+    expect(out.status).toBe(2);
+  });
+
+  it("blocks a hub Bash redirect into the project from an unrelated cwd", () => {
+    const { repo, elsewhere } = setup();
+    const out = run(
+      projectHook(repo, HUB_WRITES),
+      {
+        tool_name: "Bash",
+        tool_input: { command: `echo x > ${join(repo, "src", "a.ts")}` },
+      },
+      elsewhere,
+      undefined,
+      { CLAUDE_PROJECT_DIR: repo },
+    );
+    expect(out.status).toBe(2);
+  });
+
+  it("does not guard the same path without CLAUDE_PROJECT_DIR", () => {
+    const { repo, elsewhere } = setup();
+    const out = run(
+      projectHook(repo, HUB_WRITES),
+      HUB_WRITES.payload(repo),
+      elsewhere,
+    );
+    expect(out.status).toBe(0);
+  });
+});
+
+describe("a plugin's copy matches the registered entry's event and tool", () => {
+  const bashPayload = (repo: string) => ({
+    tool_name: "Bash",
+    tool_input: { command: `echo x > ${join(repo, "src", "a.ts")}` },
+  });
+
+  function runPlugin(
+    settings: unknown,
+    payload: (repo: string) => Record<string, unknown>,
+  ): number | null {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, settings });
+    const plugin = makePlugin(base);
+    return run(pluginHook(plugin, HUB_WRITES), payload(repo), repo, plugin)
+      .status;
+  }
+
+  it("stands down on a Write payload when own copy is registered for Write|Edit", () => {
+    expect(runPlugin(execSettings(HUB_WRITES.name), HUB_WRITES.payload)).toBe(
+      0,
+    );
+  });
+
+  it("still blocks a Bash payload when own copy is registered only for Write|Edit", () => {
+    expect(runPlugin(execSettings(HUB_WRITES.name), bashPayload)).toBe(2);
+  });
+
+  it("stands down on a Bash payload when own copy is registered for Bash", () => {
+    expect(
+      runPlugin(execSettings(HUB_WRITES.name, "Write|Edit|Bash"), bashPayload),
+    ).toBe(0);
+  });
+
+  it("still blocks when own copy is registered under a different event", () => {
+    expect(
+      runPlugin(
+        execSettings(HUB_WRITES.name, "Write|Edit", "PostToolUse"),
+        HUB_WRITES.payload,
+      ),
+    ).toBe(2);
+  });
+});
+
+describe("registration matching is on whole path segments", () => {
+  test.each([
+    [".claude/hooks/guard-no-commonjs.mjs.bak"],
+    [".claude/hooks/old-guard-no-commonjs.mjs"],
+    ["x.claude/hooks/guard-no-commonjs.mjs"],
+  ])("%s does not count as an own copy", (named) => {
+    const base = makeTmp();
+    const repo = makeRepo(base, {
+      lock: true,
+      settings: {
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Write",
+              hooks: [{ type: "command", command: `node "$DIR/${named}"` }],
+            },
+          ],
+        },
+      },
+    });
+    const plugin = makePlugin(base);
+    const out = run(
+      pluginHook(plugin, NO_COMMONJS),
+      NO_COMMONJS.payload(repo),
+      repo,
+      plugin,
+    );
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("a plugin's copy looks for the lock only up to the repository root", () => {
+  it("stands down when the only lock lies above the repository", () => {
+    const outer = makeTmp();
+    mkdirSync(join(outer, ".groundwork"));
+    writeFileSync(join(outer, ".groundwork", "groundwork.lock.json"), "{}\n");
+    const repo = makeRepo(outer, { lock: false });
+    const plugin = makePlugin(makeTmp());
+    const out = run(
+      pluginHook(plugin, NO_COMMONJS),
+      NO_COMMONJS.payload(repo),
+      repo,
+      plugin,
+    );
+    expect(out.status).toBe(0);
+  });
+});
+
+describe("guard-readonly-bash reads the roster from its own location", () => {
+  function runFrom(agentType: string): number | null {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
+    const bare = join(base, "no-agents");
+    mkdirSync(bare);
+    return run(
+      projectHook(repo, READONLY_BASH),
+      {
+        tool_name: "Bash",
+        tool_input: { command: "rm -rf x" },
+        agent_type: agentType,
+        agent_id: "a1b2c3d4",
+      },
+      bare,
+    ).status;
+  }
+
+  it("blocks a read-only reviewer when the payload cwd has no agents", () => {
+    expect(runFrom("code-reviewer")).toBe(2);
+  });
+
+  it("still allows a writer spoke", () => {
+    expect(runFrom("code-implementer")).toBe(0);
+  });
+});
+
+interface HookContext {
+  projectRoot(cwd: string): string;
+  runsFromPlugin(hookUrl: string, env?: NodeJS.ProcessEnv): boolean;
+  pluginSkipReason(
+    hookUrl: string,
+    input: unknown,
+    env?: NodeJS.ProcessEnv,
+  ): string | null;
+}
+interface AgentRoster {
+  rosterName(agentType: unknown): string | undefined;
+  isWriterSpoke(agentType: unknown): boolean;
+}
+
+describe("agent-roster", async () => {
+  const roster = (await import(
+    pathToFileURL(agentRosterPath).href
+  )) as AgentRoster;
+
+  test.each([
+    ["code-implementer", "code-implementer"],
+    ["test-author", "test-author"],
+    ["my-plugin:code-implementer", "code-implementer"],
+    ["a:b:test-author", "test-author"],
+    ["code-reviewer", "code-reviewer"],
+    ["groundwork:code-implementer", "code-implementer"],
+    ["x:code-reviewer", "code-reviewer"],
+    ["x:", undefined],
+    [":", undefined],
+    ["", undefined],
+    [undefined, undefined],
+    [42, undefined],
+  ])("rosterName(%j) is %j", (input, expected) => {
+    expect(roster.rosterName(input)).toBe(expected);
+  });
+
+  test.each([
+    ["code-implementer", true],
+    ["test-author", true],
+    ["my-plugin:code-implementer", true],
+    ["a:b:test-author", true],
+    ["groundwork:code-implementer", true],
+    ["code-reviewer", false],
+    ["x:code-reviewer", false],
+    ["my-plugin:code-reviewer", false],
+    ["code-implementer:", false],
+    ["", false],
+    [":", false],
+    [undefined, false],
+    [42, false],
+  ])("isWriterSpoke(%j) is %j", (input, expected) => {
+    expect(roster.isWriterSpoke(input)).toBe(expected);
+  });
+});
+
+describe("hook-context", async () => {
+  const ctx = (await import(
+    pathToFileURL(hookContextPath).href
+  )) as HookContext;
+
+  it("runsFromPlugin is true when the hook lies inside CLAUDE_PLUGIN_ROOT", () => {
+    const base = makeTmp();
+    const hookUrl = pathToFileURL(join(base, "plugin", "hooks", "g.mjs")).href;
+    expect(
+      ctx.runsFromPlugin(hookUrl, { CLAUDE_PLUGIN_ROOT: join(base, "plugin") }),
+    ).toBe(true);
+  });
+
+  it("runsFromPlugin is false when CLAUDE_PLUGIN_ROOT is unset or empty", () => {
+    const base = makeTmp();
+    const hookUrl = pathToFileURL(join(base, "plugin", "hooks", "g.mjs")).href;
+    expect(ctx.runsFromPlugin(hookUrl, {})).toBe(false);
+    expect(ctx.runsFromPlugin(hookUrl, { CLAUDE_PLUGIN_ROOT: "" })).toBe(false);
+  });
+
+  it("runsFromPlugin is false when the hook lies outside CLAUDE_PLUGIN_ROOT", () => {
+    const base = makeTmp();
+    const hookUrl = pathToFileURL(join(base, "repo", ".claude", "g.mjs")).href;
+    expect(
+      ctx.runsFromPlugin(hookUrl, { CLAUDE_PLUGIN_ROOT: join(base, "plugin") }),
+    ).toBe(false);
+  });
+
+  it("runsFromPlugin is false for a sibling directory sharing a name prefix", () => {
+    const base = makeTmp();
+    const hookUrl = pathToFileURL(join(base, "plugin-evil", "g.mjs")).href;
+    expect(
+      ctx.runsFromPlugin(hookUrl, { CLAUDE_PLUGIN_ROOT: join(base, "plugin") }),
+    ).toBe(false);
+  });
+
+  it("projectRoot of a plain repo is its worktree root, from a subdirectory too", () => {
+    const repo = makeRepo(makeTmp(), { lock: false });
+    mkdirSync(join(repo, "sub"));
+    expect(ctx.projectRoot(repo)).toBe(repo);
+    expect(ctx.projectRoot(join(repo, "sub"))).toBe(repo);
+  });
+
+  it("projectRoot of a linked worktree nested in the main checkout is the main checkout", () => {
+    const repo = makeRepo(makeTmp(), { lock: false });
+    const worktree = join(repo, ".claude", "worktrees", "w");
+    mkdirSync(join(repo, ".claude", "worktrees"), { recursive: true });
+    git(repo, "worktree", "add", "-q", worktree, "-b", "feat/x");
+    expect(ctx.projectRoot(worktree)).toBe(repo);
+  });
+
+  it("projectRoot of a linked worktree outside the main checkout is the worktree", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: false });
+    const worktree = join(base, "sibling-worktree");
+    git(repo, "worktree", "add", "-q", worktree, "-b", "feat/y");
+    expect(ctx.projectRoot(worktree)).toBe(worktree);
+  });
+
+  it("projectRoot outside a repository is the directory itself, realpath'd", () => {
+    const base = makeTmp();
+    const dir = join(base, "plain");
+    mkdirSync(dir);
+    const link = join(base, "link");
+    symlinkSync(dir, link);
+    expect(ctx.projectRoot(dir)).toBe(dir);
+    expect(ctx.projectRoot(link)).toBe(dir);
+  });
+
+  describe("pluginSkipReason(hookUrl, input, env)", () => {
+    const input = (cwd: string, tool = "Write") => ({
+      cwd,
+      hook_event_name: "PreToolUse",
+      tool_name: tool,
+    });
+
+    it("is null for a project's own copy even with no lock", () => {
+      const repo = makeRepo(makeTmp(), { lock: false });
+      const hookUrl = pathToFileURL(
+        join(repo, ".claude", "hooks", "guard-x.mjs"),
+      ).href;
+      expect(
+        ctx.pluginSkipReason(hookUrl, input(repo), { CLAUDE_PLUGIN_ROOT: "/" }),
+      ).toBeNull();
+    });
+
+    it("names the missing lock for a plugin's copy in a bare repo", () => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: false });
+      const hookUrl = pathToFileURL(
+        join(base, "plugin", "hooks", "g.mjs"),
+      ).href;
+      expect(
+        ctx.pluginSkipReason(hookUrl, input(repo), {
+          CLAUDE_PLUGIN_ROOT: join(base, "plugin"),
+        }),
+      ).toContain("groundwork.lock.json");
+    });
+
+    it("is null for a plugin's copy in a locked repo with no own copy", () => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: true });
+      const hookUrl = pathToFileURL(
+        join(base, "plugin", "hooks", "g.mjs"),
+      ).href;
+      expect(
+        ctx.pluginSkipReason(hookUrl, input(repo), {
+          CLAUDE_PLUGIN_ROOT: join(base, "plugin"),
+        }),
+      ).toBeNull();
+    });
+
+    it("names the own copy only when event and tool match the registration", () => {
+      const base = makeTmp();
+      const repo = makeRepo(base, {
+        lock: true,
+        settings: execSettings("g.mjs", "Write"),
+      });
+      const hookUrl = pathToFileURL(
+        join(base, "plugin", "hooks", "g.mjs"),
+      ).href;
+      const env = { CLAUDE_PLUGIN_ROOT: join(base, "plugin") };
+      expect(ctx.pluginSkipReason(hookUrl, input(repo), env)).toContain(
+        ".claude/hooks/g.mjs",
+      );
+      expect(
+        ctx.pluginSkipReason(hookUrl, input(repo, "Bash"), env),
+      ).toBeNull();
+    });
+  });
+});

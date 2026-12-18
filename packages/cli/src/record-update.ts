@@ -36,7 +36,7 @@ import {
   serializeLock,
 } from "./lock.js";
 import type { Lock, LockFile } from "./lock.js";
-import { isRecord } from "./merge-json.js";
+import { hasWellFormedHookArgs, isRecord } from "./merge-json.js";
 import { LEDGER_PATH, sha256Hex } from "./pack-installation.js";
 import { observeAppliedWiring } from "./pack-wiring-diff.js";
 import type { PackManifest } from "./packs.js";
@@ -612,7 +612,7 @@ function isRecordArray(
 /**
  * The whole wiring shape {@link observeAppliedWiring} walks: `settings` a
  * record of arrays of entries, each with a `hooks` array of hooks with a
- * string `command`; `settingsTopLevel` absent or a record; `packageScripts`
+ * string `command` (and, when present, an `args` array of strings); `settingsTopLevel` absent or a record; `packageScripts`
  * a record of strings; `verifySteps` an array of steps with a string `id`.
  */
 function isWellFormedWiring(wiring: unknown): boolean {
@@ -626,7 +626,9 @@ function isWellFormedWiring(wiring: unknown): boolean {
       isRecordArray(own(settings, event), (entry) =>
         isRecordArray(
           own(entry, "hooks"),
-          (hook) => typeof own(hook, "command") === "string",
+          (hook) =>
+            typeof own(hook, "command") === "string" &&
+            hasWellFormedHookArgs(hook),
         ),
       ),
     ) &&

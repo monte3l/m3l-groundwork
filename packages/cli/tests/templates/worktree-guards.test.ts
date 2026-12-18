@@ -7,20 +7,19 @@
  * ensure-worktree-deps}.mjs`), both plain ESM outside every tsconfig project
  * -- loaded by URL, same pattern as `protected-paths.test.ts`.
  *
- * BOTH hooks import `../../bin/lib/protected-paths.mjs` RELATIVE TO THEIR
+ * BOTH hooks import `./lib/protected-paths.mjs` RELATIVE TO THEIR
  * OWN FILE LOCATION. Under `templates/packs/worktrees/files/.claude/hooks/`,
- * that resolves to `templates/packs/worktrees/files/bin/lib/protected-paths.mjs`,
- * which does not exist (there is no `bin/` directory under the pack's
- * `files/` tree -- confirmed by attempting a plain import directly, which
+ * that resolves to `templates/packs/worktrees/files/.claude/hooks/lib/protected-paths.mjs`,
+ * which does not exist (the pack ships no `lib/` directory -- confirmed by
+ * attempting a plain import directly, which
  * fails with `ERR_MODULE_NOT_FOUND` for `protected-paths.mjs`). So this file
  * copies each hook alongside a real copy of
- * `templates/core/bin/lib/protected-paths.mjs` (the same file a real
+ * `templates/core/.claude/hooks/lib/protected-paths.mjs` (the same file a real
  * emitted project's `requires.paths` resolves against -- NOT this repo's own
- * root copy at `bin/lib/protected-paths.mjs`, which happens to be
- * byte-identical today save for header comments but is not the file the
+ * root copy at `bin/lib/protected-paths.mjs`, which is not the file the
  * pack actually ships against) into its own `mkdtemp` fixture shaped like an
  * emitted project (`<fixture>/.claude/hooks/<hook>.mjs` +
- * `<fixture>/bin/lib/protected-paths.mjs`, the same relative shape the pack
+ * `<fixture>/.claude/hooks/lib/protected-paths.mjs`, the same relative shape the pack
  * installs into a real project) and imports the COPY by its `pathToFileURL`.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -58,7 +57,8 @@ const protectedPathsSource = join(
   repoRoot,
   "templates",
   "core",
-  "bin",
+  ".claude",
+  "hooks",
   "lib",
   "protected-paths.mjs",
 );
@@ -122,14 +122,16 @@ describe("guard-worktree-only", () => {
   beforeAll(async () => {
     fixtureRoot = mkdtempSync(join(tmpdir(), "guard-worktree-only-fixture-"));
     mkdirSync(join(fixtureRoot, ".claude", "hooks"), { recursive: true });
-    mkdirSync(join(fixtureRoot, "bin", "lib"), { recursive: true });
+    mkdirSync(join(fixtureRoot, ".claude", "hooks", "lib"), {
+      recursive: true,
+    });
     copyFileSync(
       join(worktreesPackHooksDir, "guard-worktree-only.mjs"),
       join(fixtureRoot, ".claude", "hooks", "guard-worktree-only.mjs"),
     );
     copyFileSync(
       protectedPathsSource,
-      join(fixtureRoot, "bin", "lib", "protected-paths.mjs"),
+      join(fixtureRoot, ".claude", "hooks", "lib", "protected-paths.mjs"),
     );
     hookModule = (await import(
       pathToFileURL(
@@ -308,14 +310,16 @@ describe("ensure-worktree-deps", () => {
   beforeAll(async () => {
     fixtureRoot = mkdtempSync(join(tmpdir(), "ensure-worktree-deps-fixture-"));
     mkdirSync(join(fixtureRoot, ".claude", "hooks"), { recursive: true });
-    mkdirSync(join(fixtureRoot, "bin", "lib"), { recursive: true });
+    mkdirSync(join(fixtureRoot, ".claude", "hooks", "lib"), {
+      recursive: true,
+    });
     copyFileSync(
       join(worktreesPackHooksDir, "ensure-worktree-deps.mjs"),
       join(fixtureRoot, ".claude", "hooks", "ensure-worktree-deps.mjs"),
     );
     copyFileSync(
       protectedPathsSource,
-      join(fixtureRoot, "bin", "lib", "protected-paths.mjs"),
+      join(fixtureRoot, ".claude", "hooks", "lib", "protected-paths.mjs"),
     );
     hookModule = (await import(
       pathToFileURL(
