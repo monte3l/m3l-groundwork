@@ -90,7 +90,11 @@ jobs:
       # tag points at. Not this run's own, because the run may have waited for an
       # approval, or be a later one that picks up an older release. It must be in
       # the history of `main` before any of its code runs, and an empty value fails
-      # here instead of falling back to the run's commit.
+      # here instead of falling back to the run's commit. The check reads the live
+      # tip of `main`, fetched in the step, not HEAD: a delayed run can pick up a
+      # release PR that merged after the run's push, so the released commit is
+      # newer than HEAD. `refs/remotes/origin/main` will not do either, because
+      # actions/checkout rewinds it to the run's commit when `main` has moved on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -99,9 +103,10 @@ jobs:
         env:
           RELEASED_SHA: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
         run: |
+          git fetch --no-tags --quiet origin "refs/heads/${GITHUB_REF_NAME}"
           if [[ ! "$RELEASED_SHA" =~ ^[0-9a-f]{40}$ ]] \
-            || ! git merge-base --is-ancestor "$RELEASED_SHA" HEAD; then
-            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the history of ${GITHUB_REF_NAME}"
+            || ! git merge-base --is-ancestor "$RELEASED_SHA" FETCH_HEAD; then
+            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the live history of ${GITHUB_REF_NAME}"
             exit 1
           fi
           git checkout --detach "$RELEASED_SHA"
@@ -306,9 +311,10 @@ jobs:
         env:
           RELEASED_SHA: ${{ fromJSON(needs.prepare.outputs.outputs_json).sha }}
         run: |
+          git fetch --no-tags --quiet origin "refs/heads/${GITHUB_REF_NAME}"
           if [[ ! "$RELEASED_SHA" =~ ^[0-9a-f]{40}$ ]] \
-            || ! git merge-base --is-ancestor "$RELEASED_SHA" HEAD; then
-            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the history of ${GITHUB_REF_NAME}"
+            || ! git merge-base --is-ancestor "$RELEASED_SHA" FETCH_HEAD; then
+            echo "::error title=Released commit not on main::'${RELEASED_SHA}' is not a commit in the live history of ${GITHUB_REF_NAME}"
             exit 1
           fi
           git checkout --detach "$RELEASED_SHA"
