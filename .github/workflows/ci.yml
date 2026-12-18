@@ -76,7 +76,24 @@ jobs:
           node-version-file: .node-version
           install: false
       - run: pnpm install --frozen-lockfile
+      # The Claude Code CLI, for the plugin-manifest step's
+      # `claude plugin validate`. Without it that step only warns, so this lane
+      # installs it and sets M3L_REQUIRE_CLAUDE_CLI to fail on a missing CLI.
+      # The version is pinned by tools/claude/package-lock.json's integrity
+      # hashes (Dependabot has an npm entry for it). Install scripts stay off;
+      # the one script run is the CLI's own postinstall, which places the
+      # platform's native binary from the pinned optional dependency.
+      - run: npm ci --ignore-scripts --prefix tools/claude
+      - run: node tools/claude/node_modules/@anthropic-ai/claude-code/install.cjs
+      - run: echo "$GITHUB_WORKSPACE/tools/claude/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: claude --version
+      # The validator needs no credentials and calls no model; these keep it
+      # from sending telemetry or checking for updates.
       - run: node bin/verify.mjs --group lint
+        env:
+          M3L_REQUIRE_CLAUDE_CLI: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          DISABLE_AUTOUPDATER: "1"
 
   typecheck:
     name: Type check

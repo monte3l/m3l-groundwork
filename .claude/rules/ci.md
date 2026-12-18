@@ -30,6 +30,13 @@ paths:
   `success` from every lane (the merge-queue skip of `e2e-macos` below is the
   one exception), since testing only for `failure` reports green
   over a cancelled or skipped one.
+- **The `lint` lane installs the Claude Code CLI** pinned by
+  `tools/claude/package-lock.json` (`npm ci --ignore-scripts`, then only the
+  CLI's own `install.cjs`) and sets `M3L_REQUIRE_CLAUDE_CLI=1`, so the
+  `plugin-manifest` step runs `claude plugin validate` and fails, instead of
+  warning, when the CLI is missing. That step also fails when the plugin no
+  longer provides `/customize`. The other lanes that run a full
+  `pnpm verify` do not install it and still skip that step with a warning.
 - **`dco` is a lane `verify` waits on, and it never skips.** It checks that
   every non-merge commit a PR adds carries `Signed-off-by: Name <email>` with
   the author's or committer's own email (OSPS-LE-01.01 asks for a status check).
