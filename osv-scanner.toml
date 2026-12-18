@@ -24,3 +24,19 @@ reason = "MPL-2.0 dev-only build tool of vite/vitest; never distributed (see com
 
 [PackageOverrides.license]
 ignore = true
+
+# The Claude Code CLI and its platform binaries are proprietary ("SEE LICENSE
+# IN README.md", Anthropic's terms). tools/claude pins them for one CI job:
+# the lint lane runs `claude plugin validate` with no credentials and no model
+# call. This repository never ships them. They are named here instead of
+# accepting a non-open-source license repo-wide. When this entry expires,
+# decide again and update .github/dependency-review-config.yml with it.
+[[PackageOverrides]]
+name = "^@anthropic-ai/claude-code(-[a-z0-9-]+)?$"
+nameIsRegex = true
+ecosystem = "npm"
+effectiveUntil = 2027-06-30
+reason = "Proprietary Claude Code CLI, CI-only plugin validator in tools/claude; never distributed (see comment above)."
+
+[PackageOverrides.license]
+ignore = true

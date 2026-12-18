@@ -24,3 +24,18 @@ allow-dependencies-licenses:
   - pkg:npm/lightningcss-linux-x64-musl
   - pkg:npm/lightningcss-win32-arm64-msvc
   - pkg:npm/lightningcss-win32-x64-msvc
+  # The Claude Code CLI and its platform binaries (proprietary: "SEE LICENSE
+  # IN README.md", Anthropic's terms), pinned in tools/claude. CI's lint lane
+  # runs only `claude plugin validate` with it, and this repository never
+  # ships it. This file has no expiry date, so the osv-scanner.toml entry's
+  # (2027-06-30) is the one that forces the decision again: remove these lines
+  # with that one.
+  - pkg:npm/%40anthropic-ai/claude-code
+  - pkg:npm/%40anthropic-ai/claude-code-darwin-arm64
+  - pkg:npm/%40anthropic-ai/claude-code-darwin-x64
+  - pkg:npm/%40anthropic-ai/claude-code-linux-arm64
+  - pkg:npm/%40anthropic-ai/claude-code-linux-arm64-musl
+  - pkg:npm/%40anthropic-ai/claude-code-linux-x64
+  - pkg:npm/%40anthropic-ai/claude-code-linux-x64-musl
+  - pkg:npm/%40anthropic-ai/claude-code-win32-arm64
+  - pkg:npm/%40anthropic-ai/claude-code-win32-x64

@@ -108,6 +108,23 @@ updates:
     labels:
       - "dependencies"
 
+  # tools/claude/ pins the exact Claude Code CLI ci.yml's lint lane installs
+  # to run `claude plugin validate`, the same lockfile pattern as
+  # release-tools above. The job holds no secret.
+  - package-ecosystem: "npm"
+    directory: "/tools/claude"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: "ci"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    labels:
+      - "dependencies"
+
   # tools/mutation/ pins the exact StrykerJS version mutation.yml installs,
   # the same lockfile pattern as release-tools above. The job is report-only
   # and holds no secret.
