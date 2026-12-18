@@ -1,5 +1,17 @@
 # @monte3l/groundwork
 
+## [1.9.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.0...@monte3l/groundwork@1.9.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cli:** check that a pack or adopted file landed ([#548](https://github.com/monte3l/m3l-groundwork/issues/548)) ([352a917](https://github.com/monte3l/m3l-groundwork/commit/352a917e3059db33a8f1dc35e64f447843a46af7))
+* **cli:** keep a project's own files out of the update's lock ([#547](https://github.com/monte3l/m3l-groundwork/issues/547)) ([9fe71f3](https://github.com/monte3l/m3l-groundwork/commit/9fe71f351394e61c3052bf3ba761f442bac24c49))
+* **cli:** match packs that carry the project name to their release ([#552](https://github.com/monte3l/m3l-groundwork/issues/552)) ([e200f2f](https://github.com/monte3l/m3l-groundwork/commit/e200f2f06f0f0eab887171c7e5c0a83ee7aa4af4))
+* **cli:** refresh sandbox-protected files during an update ([#546](https://github.com/monte3l/m3l-groundwork/issues/546)) ([d41cc3b](https://github.com/monte3l/m3l-groundwork/commit/d41cc3b9cc85cb262677e7827fb794dfb3cffbe1))
+* **core:** let the secret guard accept paths named source ([#545](https://github.com/monte3l/m3l-groundwork/issues/545)) ([31dd0bc](https://github.com/monte3l/m3l-groundwork/commit/31dd0bcadf843d6bffecee02f054cbeea3fc8e19))
+* **deps:** Bump vite from 8.3.4 to 8.4.4 ([#539](https://github.com/monte3l/m3l-groundwork/issues/539)) ([cf4d747](https://github.com/monte3l/m3l-groundwork/commit/cf4d74706224f9079d24d0ecc691c9ec20b99128))
+
 ## [1.9.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.8.2...@monte3l/groundwork@1.9.0) (2026-12-16)
 
 
