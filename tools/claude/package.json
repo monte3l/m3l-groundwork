@@ -4,6 +4,6 @@
   "private": true,
   "description": "Pins the exact Claude Code CLI the CI lint job installs to run `claude plugin validate`, so the pin is verified by a committed lockfile's integrity hash rather than a bare version string in YAML -- the same pattern as tools/release. Only the validator runs: no credentials, no model call.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.345"
+    "@anthropic-ai/claude-code": "2.1.351"
   }
 }
