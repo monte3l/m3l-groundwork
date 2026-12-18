@@ -1949,6 +1949,8 @@ describe.each([
 interface HookEntry {
   type: string;
   command: string;
+  /** Present on an exec-form registration (`command: "node"`). */
+  args?: string[];
   timeout?: number;
 }
 
@@ -1958,7 +1960,16 @@ interface HookGroup {
 }
 
 interface SettingsShape {
-  hooks: { PreToolUse?: HookGroup[] };
+  hooks: Record<string, HookGroup[] | undefined> & {
+    PreToolUse?: HookGroup[];
+  };
+}
+
+/** True when the entry runs `needle`, in shell form (`command`) or exec form (`args`). */
+function entryRuns(entry: HookEntry, needle: string): boolean {
+  return [entry.command, ...(entry.args ?? [])].some((part) =>
+    part.includes(needle),
+  );
 }
 
 function loadSettings(path: string): SettingsShape {
@@ -1967,9 +1978,32 @@ function loadSettings(path: string): SettingsShape {
 
 function groupsRunning(settings: SettingsShape, needle: string): HookGroup[] {
   return (settings.hooks.PreToolUse ?? []).filter((group) =>
-    group.hooks.some((entry) => entry.command.includes(needle)),
+    group.hooks.some((entry) => entryRuns(entry, needle)),
   );
 }
+
+describe("templates/core settings.json registers every hook in exec form", () => {
+  const corePathSettings = loadSettings(
+    join(repoRoot, "templates", "core", ".claude", "settings.json"),
+  );
+  const registrations = Object.values(corePathSettings.hooks).flatMap(
+    (groups) => (groups ?? []).flatMap((group) => group.hooks),
+  );
+
+  it("has registrations to check", () => {
+    expect(registrations.length).toBeGreaterThan(0);
+  });
+
+  it("uses command node with one ${CLAUDE_PROJECT_DIR}/.claude/hooks/ script in args", () => {
+    for (const entry of registrations) {
+      expect(entry.command).toBe("node");
+      expect(entry.args).toHaveLength(1);
+      expect(entry.args?.[0]).toMatch(
+        /^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/[^/]+\.mjs$/,
+      );
+    }
+  });
+});
 
 describe.each([
   ["root", join(repoRoot, ".claude", "settings.json")],

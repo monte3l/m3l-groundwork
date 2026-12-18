@@ -87,7 +87,10 @@ describe("harness-extras pack end-to-end", () => {
       ) as {
         hooks: Record<
           string,
-          { matcher?: string; hooks: { command: string }[] }[]
+          {
+            matcher?: string;
+            hooks: { command: string; args?: string[] }[];
+          }[]
         >;
       };
       expect(Object.keys(settings)).toEqual([
@@ -95,8 +98,11 @@ describe("harness-extras pack end-to-end", () => {
         "permissions",
         "hooks",
       ]);
+      // Exec-form registrations name the script in args, so join both.
       const allCommands = Object.values(settings.hooks).flatMap((entries) =>
-        entries.flatMap((e) => e.hooks.map((h) => h.command)),
+        entries.flatMap((e) =>
+          e.hooks.map((h) => [h.command, ...(h.args ?? [])].join(" ")),
+        ),
       );
       // The baseline registers 18 hook commands (1 UserPromptSubmit + 4
       // PreToolUse[Bash] + 6 PreToolUse[Write|Edit] + 1 PreToolUse[NotebookEdit]

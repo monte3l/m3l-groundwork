@@ -9,6 +9,7 @@
 import process from "node:process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { pluginSkipReason } from "./lib/hook-context.mjs";
 
 const PATTERNS = [
   { re: /\brequire\s*\(/, label: "require(...)" },
@@ -87,6 +88,10 @@ if (isEntryPoint()) {
   } catch {
     process.exit(0);
   }
+
+  // A plugin's copy stands down outside a groundwork project and where the
+  // project registers its own copy (lib/hook-context.mjs).
+  if (pluginSkipReason(import.meta.url, input) !== null) process.exit(0);
 
   const filePath = input.tool_input?.file_path ?? "";
   if (!isGuardedFilePath(filePath)) process.exit(0);

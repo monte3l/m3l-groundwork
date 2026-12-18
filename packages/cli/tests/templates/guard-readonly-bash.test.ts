@@ -10,14 +10,14 @@
  * spots for `sudo`/`env`/`xargs`/`bash -c`, and `find -delete`/`-exec`), and
  * a CRLF/quoting gap in `readOnlyAgentNames`'s frontmatter parsing.
  *
- * The hook's own `import { WRITER_SPOKES } from "../../bin/lib/agent-roster.mjs"`
- * resolves relative to its own location, which in this pack's source tree
- * (`templates/packs/harness-extras/files/.claude/hooks/`) has no sibling
- * `bin/lib/agent-roster.mjs` -- that file only exists once a bootstrapped
- * project has both the baseline (which provides `bin/lib/agent-roster.mjs`)
+ * The hook's own `import { isWriterSpoke, rosterName } from "./lib/agent-roster.mjs"`
+ * (and `./lib/hook-context.mjs`) resolves relative to its own location, which
+ * in this pack's source tree (`templates/packs/harness-extras/files/.claude/hooks/`)
+ * has no sibling `lib/` -- those files only exist once a bootstrapped
+ * project has both the baseline (which provides `.claude/hooks/lib/`)
  * and this pack installed on top of it. So the hook is loaded from a
  * temp directory that mirrors that emitted layout (`.claude/hooks/` +
- * `bin/lib/agent-roster.mjs`), the same shape `core-hooks.test.ts` uses for
+ * `.claude/hooks/lib/`), the same shape `core-hooks.test.ts` uses for
  * a similar cross-file resolution concern.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -44,13 +44,13 @@ const hookSource = join(
   "hooks",
   "guard-readonly-bash.mjs",
 );
-const agentRosterSource = join(
+const coreHooksLib = join(
   repoRoot,
   "templates",
   "core",
-  "bin",
+  ".claude",
+  "hooks",
   "lib",
-  "agent-roster.mjs",
 );
 
 interface GuardModule {
@@ -67,15 +67,17 @@ let guard: GuardModule;
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), "guard-readonly-bash-"));
   mkdirSync(join(scratch, ".claude", "hooks"), { recursive: true });
-  mkdirSync(join(scratch, "bin", "lib"), { recursive: true });
+  mkdirSync(join(scratch, ".claude", "hooks", "lib"), { recursive: true });
   copyFileSync(
     hookSource,
     join(scratch, ".claude", "hooks", "guard-readonly-bash.mjs"),
   );
-  copyFileSync(
-    agentRosterSource,
-    join(scratch, "bin", "lib", "agent-roster.mjs"),
-  );
+  for (const name of ["agent-roster.mjs", "hook-context.mjs"]) {
+    copyFileSync(
+      join(coreHooksLib, name),
+      join(scratch, ".claude", "hooks", "lib", name),
+    );
+  }
   guard = (await import(
     pathToFileURL(join(scratch, ".claude", "hooks", "guard-readonly-bash.mjs"))
       .href

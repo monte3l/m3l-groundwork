@@ -102,13 +102,19 @@ describe("org guard starters: the harness-extras pack's copy", () => {
     ) as {
       wiring: {
         settings: {
-          PreToolUse: { hooks: { command?: string; onFailure?: string }[] }[];
+          PreToolUse: {
+            hooks: { command?: string; args?: string[]; onFailure?: string }[];
+          }[];
         };
       };
     };
     const wired = manifest.wiring.settings.PreToolUse.flatMap(
       (g) => g.hooks,
-    ).filter((h) => (h.command ?? "").includes(PACK_HOOK));
+    ).filter((h) =>
+      [h.command ?? "", ...(h.args ?? [])].some((part) =>
+        part.includes(PACK_HOOK),
+      ),
+    );
     expect(wired).toHaveLength(1);
     expect(wired[0]?.onFailure).toBe("block");
   });

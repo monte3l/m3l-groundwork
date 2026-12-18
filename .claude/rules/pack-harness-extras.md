@@ -11,14 +11,16 @@ paths:
 
 **What it is.** Claude Code session hooks: the compaction-handoff hook
 pair, `guard-readonly-bash` and the org's `guard-shell-portability`. Modes:
-fresh and adopt. Budget: 4 hooks. Requires `bin/lib/agent-roster.mjs` from the
-baseline. The status line used to
+fresh and adopt. Budget: 4 hooks. Requires `.claude/hooks/lib/agent-roster.mjs`
+and `.claude/hooks/lib/hook-context.mjs` from the baseline. The status line used to
 ship here and is now the `statusline` pack (`pack-statusline.md`); do not add
 a top-level settings key back, since that is exactly the collision the split
 removed.
 
-- **`guard-readonly-bash.mjs` imports the baseline's `agent-roster.mjs`.**
-  Keep the `requires.paths` entry honest if that import changes.
+- **`guard-readonly-bash.mjs` imports the baseline's `agent-roster.mjs` and
+  `hook-context.mjs`.** Keep the `requires.paths` entries honest if those
+  imports change. It reads the roster from the payload `cwd`'s worktree, so a
+  plugin's copy works, and it carries `"onFailure": "block"`.
 - **The handoff artifact is written under `tmp/`** in the git worktree the
   session runs in. The root prefers the hook payload's `cwd` over
   `CLAUDE_PROJECT_DIR`, which does not follow a session into a worktree.

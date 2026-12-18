@@ -14,23 +14,28 @@
  * actually runs.
  *
  * The read-only roster is derived here, not hardcoded: every defined agent
- * under `.claude/agents/*.md` whose frontmatter `name` is not in
- * `WRITER_SPOKES` (`bin/lib/agent-roster.mjs` -- the same source
+ * under the project's `.claude/agents/*.md` whose frontmatter `name` is not a
+ * writer spoke (`lib/agent-roster.mjs` -- the same source
  * `guard-hub-src-writes.mjs` uses) counts as read-only, so the two
  * enforcement points can't drift apart on who's authorized to write what.
+ * A project's copy reads the roster beside itself (`../../.claude/agents`); a
+ * plugin's copy, which has no project of its own, reads it from the git
+ * worktree the payload's `cwd` is in.
  *
  * Scope: only tool calls made from inside one of those read-only subagents
  * are checked -- identified via the hook payload's `agent_type` field
- * (a call with no `agent_type` is not restricted). Applying the read-only
+ * (a call with no `agent_type` is not restricted). A plugin-scoped
+ * `agent_type` (`<plugin>:<name>`) is matched by its `<name>`. Applying the read-only
  * restriction whenever `agent_type` names a read-only agent is fail-safe --
  * it only refuses more -- so no `agent_id` check is needed here.
  *
  * Design: an ALLOWLIST that fails closed. Anything this hook does not
  * recognize, cannot read or cannot finish classifying is BLOCKED. That matters
- * more than usual here: the hook is registered without `onFailure`, so a throw
- * or a timeout would let the command through. The entry point therefore turns
- * any classifier exception into a block, and the classifier caps its own
- * work: a command over MAX_COMMAND_LENGTH characters, or one nesting
+ * more than usual here. The hook is registered with `"onFailure": "block"`,
+ * so a crash or a timeout blocks too, but the entry point still turns any
+ * classifier exception into a block with a reason, and the classifier caps its
+ * own work, so a pathological command gets a clear verdict rather than a
+ * timeout: a command over MAX_COMMAND_LENGTH characters, or one nesting
  * substitutions, tool wrappers, `-c` shells or `find -exec` commands deeper
  * than MAX_DEPTH, blocks unread. A false positive costs a reviewer one
  * diagnostic command, handed back to the hub; a false negative lets a
@@ -112,9 +117,13 @@ import process from "node:process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { WRITER_SPOKES } from "../../bin/lib/agent-roster.mjs";
-
-const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+import { isWriterSpoke, rosterName } from "./lib/agent-roster.mjs";
+import {
+  payloadCwd,
+  pluginSkipReason,
+  runsFromPlugin,
+  worktreeRoot,
+} from "./lib/hook-context.mjs";
 
 async function readStdin() {
   const chunks = [];
@@ -129,7 +138,7 @@ async function readStdin() {
  * silently producing zero read-only agents (which, per this hook's actual
  * usage, means the guard exits 0 -- allow -- for every agent). A quoted
  * value (`name: "some-agent"`) has its quotes stripped so it compares
- * correctly against `WRITER_SPOKES` and the incoming `agent_type`.
+ * correctly against the writer roster and the incoming `agent_type`.
  */
 function frontmatterName(filePath) {
   const content = readFileSync(filePath, "utf8")
@@ -146,7 +155,7 @@ function frontmatterName(filePath) {
 
 /**
  * Every defined agent under `agentsDir` (`.claude/agents/*.md`) whose
- * frontmatter `name` is not in `WRITER_SPOKES`.
+ * frontmatter `name` is not a writer spoke (`isWriterSpoke`).
  *
  * @param {string} agentsDir absolute path to `.claude/agents/`
  * @returns {Set<string>}
@@ -157,7 +166,7 @@ export function readOnlyAgentNames(agentsDir) {
   for (const entry of readdirSync(agentsDir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
     const name = frontmatterName(join(agentsDir, entry.name));
-    if (name !== undefined && !WRITER_SPOKES.has(name)) names.add(name);
+    if (name !== undefined && !isWriterSpoke(name)) names.add(name);
   }
   return names;
 }
@@ -1279,9 +1288,10 @@ function closingBacktick(text, open) {
 
 // How deep substitutions, tool wrappers, nested `-c` shells and `find -exec`
 // commands may nest before the command is blocked as unreadable, and the
-// longest command classified at all. The hook has no `onFailure`, so a stack
-// overflow or a run past the hook timeout would ALLOW the command: both caps
-// turn that into a block, and together they bound the work per command.
+// longest command classified at all. A stack overflow or a run past the hook
+// timeout would block only through `onFailure`, with no reason given (and allow
+// on a Claude Code too old to honour it): both caps turn that into a block with
+// a reason, and together they bound the work per command.
 const MAX_DEPTH = 32;
 const MAX_COMMAND_LENGTH = 65_536;
 const TOO_DEEP = Object.freeze({
@@ -2337,23 +2347,40 @@ if (isEntryPoint()) {
   }
 
   const agentType = input.agent_type;
-  if (typeof agentType !== "string" || agentType.length === 0) process.exit(0);
+  const agentName = rosterName(agentType);
+  if (agentName === undefined) process.exit(0);
 
+  // A plugin's copy stands down outside a groundwork project and where the
+  // project registers its own copy (lib/hook-context.mjs).
+  if (pluginSkipReason(import.meta.url, input) !== null) process.exit(0);
+
+  // A project's copy reads the roster beside itself, which no `cd` moves; only
+  // a plugin's copy, which has no project of its own, reads it from the
+  // worktree of the payload's cwd.
+  const root = runsFromPlugin(import.meta.url)
+    ? worktreeRoot(payloadCwd(input))
+    : join(dirname(fileURLToPath(import.meta.url)), "../..");
   let readOnly;
   try {
     readOnly = readOnlyAgentNames(join(root, ".claude/agents"));
-  } catch {
-    process.exit(0); // can't determine the roster -> defer, don't wedge
+  } catch (error) {
+    // Can't determine the roster -> defer, don't wedge, but say why.
+    process.stderr.write(
+      `[guard-readonly-bash] could not read ${join(root, ".claude/agents")} (${
+        error instanceof Error ? error.message : String(error)
+      }); not checking this command.\n`,
+    );
+    process.exit(0);
   }
-  if (!readOnly.has(agentType)) process.exit(0);
+  if (!readOnly.has(agentName)) process.exit(0);
 
   const command = input.tool_input?.command;
   let verdict;
   try {
     verdict = classifyBashCommand(typeof command === "string" ? command : "");
   } catch {
-    // No `onFailure` is set for this hook, so a crash here would ALLOW the
-    // command: a classifier failure blocks instead.
+    // A classifier failure blocks with a reason, rather than relying on
+    // `onFailure`, which an older Claude Code ignores.
     verdict = {
       blocked: true,
       reason: "could not be classified (the guard failed on it)",

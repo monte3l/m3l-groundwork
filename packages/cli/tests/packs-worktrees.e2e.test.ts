@@ -124,18 +124,25 @@ describe("worktrees pack end-to-end", () => {
       ) as {
         hooks: Record<
           string,
-          { matcher?: string; hooks: { command: string }[] }[]
+          {
+            matcher?: string;
+            hooks: { command: string; args?: string[] }[];
+          }[]
         >;
       };
+      // Exec-form registrations name the script in args, not in command.
+      const hookRuns = (
+        h: { command: string; args?: string[] },
+        script: string,
+      ): boolean =>
+        [h.command, ...(h.args ?? [])].some((part) => part.includes(script));
       const sessionStart = settings.hooks["SessionStart"] ?? [];
       expect(
         sessionStart.some(
           (entry) =>
             entry.matcher === "startup|resume" &&
-            entry.hooks.some((h) =>
-              h.command.includes("ensure-worktree-deps.mjs"),
-            ) &&
-            entry.hooks.some((h) => h.command.includes("repair-core-bare.mjs")),
+            entry.hooks.some((h) => hookRuns(h, "ensure-worktree-deps.mjs")) &&
+            entry.hooks.some((h) => hookRuns(h, "repair-core-bare.mjs")),
         ),
       ).toBe(true);
       const preToolUse = settings.hooks["PreToolUse"] ?? [];
@@ -143,9 +150,7 @@ describe("worktrees pack end-to-end", () => {
         preToolUse.some(
           (entry) =>
             entry.matcher === "Write|Edit" &&
-            entry.hooks.some((h) =>
-              h.command.includes("guard-worktree-only.mjs"),
-            ),
+            entry.hooks.some((h) => hookRuns(h, "guard-worktree-only.mjs")),
         ),
       ).toBe(true);
       const postToolUse = settings.hooks["PostToolUse"] ?? [];
@@ -153,7 +158,7 @@ describe("worktrees pack end-to-end", () => {
         postToolUse.some(
           (entry) =>
             entry.matcher === "EnterWorktree|ExitWorktree|Agent" &&
-            entry.hooks.some((h) => h.command.includes("repair-core-bare.mjs")),
+            entry.hooks.some((h) => hookRuns(h, "repair-core-bare.mjs")),
         ),
       ).toBe(true);
 

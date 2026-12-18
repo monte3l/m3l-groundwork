@@ -8,7 +8,7 @@
  * the hard `dist/`/`coverage/` protections in guard-protected-paths.mjs.
  *
  * Scope (blocked while on `main`): any `src/` or `tests/` path segment --
- * see bin/lib/protected-paths.mjs's `isProtectedPath` for the exact shape,
+ * see lib/protected-paths.mjs's `isProtectedPath` for the exact shape,
  * which covers both a flat layout and a nested `packages/<pkg>/src/` one.
  * Anything else (docs, .claude/, bin/, config) is allowed on `main`.
  *
@@ -34,7 +34,8 @@ import {
   canonicalize,
   isAbsoluteLike,
   isProtectedPath,
-} from "../../bin/lib/protected-paths.mjs";
+} from "./lib/protected-paths.mjs";
+import { payloadCwd, pluginSkipReason } from "./lib/hook-context.mjs";
 export { isProtectedPath };
 
 /**
@@ -103,6 +104,11 @@ if (isEntryPoint()) {
     process.exit(0);
   }
 
+  const cwd = payloadCwd(input);
+  // A plugin's copy stands down outside a groundwork project and where the
+  // project registers its own copy (lib/hook-context.mjs).
+  if (pluginSkipReason(import.meta.url, input) !== null) process.exit(0);
+
   const filePath = input.tool_input?.file_path ?? "";
   // Cheap, unscoped pre-check first (same cost as before this file's
   // scoping fix): anything that can't possibly be a src/tests path by raw
@@ -118,7 +124,7 @@ if (isEntryPoint()) {
   // it's on `main` at all and allow the write through unblocked. Any
   // ancestor within the same worktree resolves the same repo root and
   // branch, so walking up costs nothing in accuracy.
-  let probeDir = dirname(resolve(filePath));
+  let probeDir = dirname(resolve(cwd, filePath));
   while (!existsSync(probeDir)) {
     const parent = dirname(probeDir);
     if (parent === probeDir) break; // filesystem root; let git fail naturally
@@ -127,7 +133,7 @@ if (isEntryPoint()) {
   const git = defaultGitFor(probeDir);
   const worktreeRoot = git(["rev-parse", "--show-toplevel"]);
   // Re-check scoped to the file's OWN worktree root (more accurate than a
-  // guess from CLAUDE_PROJECT_DIR/cwd, and what this guard already resolves
+  // guess from the session cwd, and what this guard already resolves
   // everything else against): a checkout whose own path merely contains the
   // substring "/src/" above the worktree root (e.g. a clone at
   // ~/src/other-project) must not count as protected just because of that.
@@ -152,9 +158,9 @@ if (isEntryPoint()) {
 
   if (isMainOrDetachedOnMain(git)) {
     const inDifferentTree =
-      worktreeRoot !== "" && resolve(worktreeRoot) !== resolve(process.cwd());
+      worktreeRoot !== "" && resolve(worktreeRoot) !== resolve(cwd);
     const location = inDifferentTree
-      ? `the worktree at \`${relative(process.cwd(), worktreeRoot) || worktreeRoot}\``
+      ? `the worktree at \`${relative(cwd, worktreeRoot) || worktreeRoot}\``
       : "HEAD";
 
     process.stderr.write(

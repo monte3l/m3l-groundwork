@@ -3,9 +3,10 @@
 
 /**
  * Shared loader for the `guard-readonly-bash.mjs` pack hook. The hook imports
- * `../../bin/lib/agent-roster.mjs`, which only exists in an emitted project,
- * so each call copies the hook and the roster into a fresh temp directory
- * mirroring that layout (`.claude/hooks/` + `bin/lib/`) and imports it from
+ * `./lib/agent-roster.mjs` and `./lib/hook-context.mjs`, which only exist in an
+ * emitted project, so each call copies the hook and those helpers into a fresh
+ * temp directory mirroring that layout (`.claude/hooks/` + `.claude/hooks/lib/`)
+ * and imports it from
  * there with a cache-busting URL.
  */
 import { spawnSync } from "node:child_process";
@@ -27,7 +28,7 @@ const hookSource = join(
   repoRoot,
   "templates/packs/harness-extras/files/.claude/hooks/guard-readonly-bash.mjs",
 );
-const rosterSource = join(repoRoot, "templates/core/bin/lib/agent-roster.mjs");
+const coreHooksLib = join(repoRoot, "templates/core/.claude/hooks/lib");
 
 export interface GuardVerdict {
   blocked: boolean;
@@ -54,10 +55,15 @@ interface GuardModule {
 export async function loadGuard(): Promise<LoadedGuard> {
   const scratch: PathLike = mkdtempSync(join(tmpdir(), "guard-readonly-bash-"));
   mkdirSync(join(scratch, ".claude", "hooks"), { recursive: true });
-  mkdirSync(join(scratch, "bin", "lib"), { recursive: true });
+  mkdirSync(join(scratch, ".claude", "hooks", "lib"), { recursive: true });
   const hookCopy = join(scratch, ".claude", "hooks", "guard-readonly-bash.mjs");
   copyFileSync(hookSource, hookCopy);
-  copyFileSync(rosterSource, join(scratch, "bin", "lib", "agent-roster.mjs"));
+  for (const name of ["agent-roster.mjs", "hook-context.mjs"]) {
+    copyFileSync(
+      join(coreHooksLib, name),
+      join(scratch, ".claude", "hooks", "lib", name),
+    );
+  }
   mkdirSync(join(scratch, ".claude", "agents"), { recursive: true });
   writeFileSync(
     join(scratch, ".claude", "agents", "code-reviewer.md"),
@@ -69,7 +75,13 @@ export async function loadGuard(): Promise<LoadedGuard> {
     classify: (command) => mod.classifyBashCommand(command),
     runHook: (payload) => {
       const result = spawnSync(process.execPath, [hookCopy], {
-        input: JSON.stringify(payload),
+        // The hook reads the roster from the payload's cwd, so point it at the
+        // temp project (not a git repo: the hook falls back to the dir itself).
+        input: JSON.stringify({
+          ...(payload as Record<string, unknown>),
+          cwd: scratch,
+        }),
+        cwd: scratch,
         encoding: "utf8",
       });
       return { status: result.status, stderr: result.stderr };

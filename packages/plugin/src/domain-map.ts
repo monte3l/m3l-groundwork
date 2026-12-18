@@ -115,6 +115,7 @@ export const HARNESS_DOMAIN_GLOBS = [
   ".claude/settings.json",
   ".claude/settings.local.json",
   ".claude/hooks/*.mjs",
+  ".claude/hooks/lib/*.mjs",
   ".claude/hooks/*.js",
   ".claude/agents/*.md",
   ".claude/skills/**",

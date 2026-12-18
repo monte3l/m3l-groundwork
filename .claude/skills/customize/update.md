@@ -107,7 +107,11 @@ the owner; `current`, `keep` and `skip` leave it alone.
    `theirsSha256` is `null` (the release dropped the file), it deletes the
    file. Resolve with me merges the two with the
    user, starting from `merged/<path>.staged` when it is staged. A dismissed
-   question is skip: nothing changes for that entry. Ask per pack too, here
+   question is skip: nothing changes for that entry. Treat the entries under
+   `.claude/hooks/lib/` and the `.claude/hooks/*.mjs` entries that import
+   them as one set and ask once for the set: a hook updated without its
+   helpers fails to load, and with `"onFailure": "block"` that blocks every
+   call it guards. Ask per pack too, here
    and only here, once per item: apply its wiring `added` items; apply each
    `changed` item that `plan.packs[].wiring.changed[].applies` marks true;
    drop each removed item that `plan.packs[].wiring.removed[].removable`

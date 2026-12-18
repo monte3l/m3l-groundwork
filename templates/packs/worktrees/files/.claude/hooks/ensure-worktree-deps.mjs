@@ -39,7 +39,7 @@ import {
 } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { canonicalize } from "../../bin/lib/protected-paths.mjs";
+import { canonicalize } from "./lib/protected-paths.mjs";
 
 /**
  * Same pattern as `guard-worktree-only.mjs`'s `defaultGitFor`, but this

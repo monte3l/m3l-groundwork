@@ -19,6 +19,7 @@ function text(...segments: string[]): string {
 
 interface Handler {
   command?: string;
+  args?: string[];
   if?: string;
   onFailure?: string;
 }
@@ -35,10 +36,17 @@ const settings = JSON.parse(
   readFileSync(join(core, ".claude", "settings.json"), "utf8"),
 ) as Settings;
 
+/** Exec-form registrations name the script in `args`, not in `command`. */
+function runsScript(h: Handler, script: string): boolean {
+  return [h.command ?? "", ...(h.args ?? [])].some((part) =>
+    part.includes(script),
+  );
+}
+
 function handlersFor(event: string, script: string): Handler[] {
   return (settings.hooks[event] ?? [])
     .flatMap((g) => g.hooks)
-    .filter((h) => (h.command ?? "").includes(script));
+    .filter((h) => runsScript(h, script));
 }
 
 describe("settings.json hook failure modes", () => {
@@ -58,7 +66,7 @@ describe("settings.json hook failure modes", () => {
     const hs = (settings.hooks["PreToolUse"] ?? [])
       .filter((g) => g.matcher === "NotebookEdit")
       .flatMap((g) => g.hooks)
-      .filter((h) => (h.command ?? "").includes("guard-secret-writes.mjs"));
+      .filter((h) => runsScript(h, "guard-secret-writes.mjs"));
     expect(hs).toHaveLength(1);
     for (const h of hs) expect(h.onFailure).toBe("block");
   });
@@ -67,7 +75,7 @@ describe("settings.json hook failure modes", () => {
     const hs = (settings.hooks["PreToolUse"] ?? [])
       .filter((g) => g.matcher === "Bash")
       .flatMap((g) => g.hooks)
-      .filter((h) => (h.command ?? "").includes("guard-secret-writes.mjs"));
+      .filter((h) => runsScript(h, "guard-secret-writes.mjs"));
     expect(hs).toHaveLength(1);
     for (const h of hs) expect(h.onFailure).toBe("block");
   });

@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/index.ts", "bin/*.mjs", ".claude/hooks/*.mjs"],
+  "entry": [
+    "src/index.ts",
+    "bin/*.mjs",
+    ".claude/hooks/*.mjs",
+    ".claude/hooks/lib/*.mjs"
+  ],
   "project": ["src/**/*.ts", "bin/**/*.mjs", ".claude/hooks/**/*.mjs"],
   "ignoreDependencies": [
     "@commitlint/config-conventional",

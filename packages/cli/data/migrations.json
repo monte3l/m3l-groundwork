@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "hook-helpers-into-hooks-lib",
+    "since": "1.10.0",
+    "renames": [
+      {
+        "from": "bin/lib/agent-roster.mjs",
+        "to": ".claude/hooks/lib/agent-roster.mjs"
+      },
+      {
+        "from": "bin/lib/protected-paths.mjs",
+        "to": ".claude/hooks/lib/protected-paths.mjs"
+      }
+    ]
+  }
+]

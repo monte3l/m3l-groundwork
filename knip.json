@@ -16,6 +16,10 @@
       "entry": [
         "bin/*.mjs",
         ".claude/hooks/*.mjs",
+        // The hooks' shared helpers. A plugin's copy of a hook and the pack
+        // hooks use exports the baseline's own hooks do not, and the tests
+        // load them by URL, so their exports are an API, not dead code.
+        ".claude/hooks/lib/*.mjs",
         // Unlike a bin/lib/*.mjs helper fully covered by a real entry
         // script's own static imports, design-tokens.mjs is a general-purpose
         // DTCG resolver whose full API is exercised only from

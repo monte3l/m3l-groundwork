@@ -1215,10 +1215,13 @@ describe("untested edges of origin, ledger and facts (real fixtures)", () => {
       const dir = bootstrap(["harness-extras"]);
       editJson(dir, ".claude/settings.json", (settings) => {
         for (const entry of settingsHooks(settings).PreToolUse as {
-          hooks: { command: string }[];
+          hooks: { command: string; args?: string[] }[];
         }[]) {
           entry.hooks = entry.hooks.filter(
-            (hook) => !hook.command.includes("guard-shell-portability"),
+            (hook) =>
+              ![hook.command, ...(hook.args ?? [])]
+                .join(" ")
+                .includes("guard-shell-portability"),
           );
         }
       });
@@ -1229,10 +1232,14 @@ describe("untested edges of origin, ledger and facts (real fixtures)", () => {
       const dir = bootstrap(["harness-extras"]);
       editJson(dir, ".claude/settings.json", (settings) => {
         for (const entry of settingsHooks(settings).PreToolUse as {
-          hooks: { command: string; timeout: number }[];
+          hooks: { command: string; args?: string[]; timeout: number }[];
         }[]) {
           for (const hook of entry.hooks) {
-            if (hook.command.includes("guard-shell-portability")) {
+            if (
+              [hook.command, ...(hook.args ?? [])]
+                .join(" ")
+                .includes("guard-shell-portability")
+            ) {
               hook.timeout = 99;
             }
           }

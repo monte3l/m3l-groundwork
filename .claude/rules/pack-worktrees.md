@@ -12,7 +12,7 @@ paths:
 **What it is.** Worktree-only development: `guard-worktree-only.mjs`, the
 `working-in-worktrees` skill, `ensure-worktree-deps.mjs`,
 `repair-core-bare.mjs` and a `.worktreeinclude`. Modes: fresh and adopt.
-Budget: 1 skill, 3 hooks. Requires `bin/lib/protected-paths.mjs`.
+Budget: 1 skill, 3 hooks. Requires `.claude/hooks/lib/protected-paths.mjs`.
 `recommended: false` in `packages/plugin/src/pack-map.ts`, on purpose,
 because it changes the day-to-day workflow.
 
@@ -21,8 +21,8 @@ because it changes the day-to-day workflow.
   on any branch, for any caller. Do not soften it, and do not make the pack
   recommended. Its `pack.json` registration carries `"onFailure": "block"`
   like the baseline's invariant guards, so a crash blocks the write.
-  `harness-extras`' `guard-readonly-bash.mjs` stays fail-open on purpose: it
-  is ergonomics, not an invariant.
+  `harness-extras`' `guard-readonly-bash.mjs` carries it too (tracker:
+  M3L-375), so a crash blocks the read-only spoke's command.
 - **`ensure-worktree-deps.mjs` runs `pnpm install --frozen-lockfile`.** That
   runs lifecycle scripts, limited only by the project's own pnpm policy. It
   must skip when `node_modules` is a symlink, since installing there would
