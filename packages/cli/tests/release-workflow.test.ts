@@ -266,7 +266,9 @@ describe("release.yml", () => {
 
     // Checking out `ref: <released sha>` directly runs unproved code, so the
     // run's commit is checked out with full history, the released commit is
-    // proved an ancestor, and only then switched to.
+    // proved to be in the live history of the branch (fetched in the step: not
+    // HEAD, which a delayed run may trail, and not refs/remotes/origin/<branch>,
+    // which checkout rewinds to the run's commit), and only then switched to.
     it.each(["pack", "publish"])(
       "%s proves the released commit is an ancestor, then switches to it",
       (name) => {
@@ -332,11 +334,21 @@ describe("release.yml", () => {
         return r.stdout.trim();
       };
 
-      /** main = first -> second (HEAD); side = first -> third. */
+      const head = (cwd: string): string => git(cwd, "rev-parse", "HEAD");
+
+      /**
+       * A bare `origin` holds main = first -> second -> newer and
+       * side = first -> third. The work repo is left as actions/checkout leaves
+       * it when main has moved on: HEAD detached at `second` (the run's own,
+       * older commit) and `refs/remotes/origin/main` rewound to `second`, so
+       * only a fetch in the script can see `newer`.
+       */
       const setup = (): {
         cwd: string;
+        origin: string;
         first: string;
         second: string;
+        newer: string;
         side: string;
       } => {
         const cwd = mkdtempSync(join(tmpdir(), "release-switch-"));
@@ -346,11 +358,19 @@ describe("release.yml", () => {
         const first = git(cwd, "rev-parse", "HEAD");
         git(cwd, "commit", "-q", "--allow-empty", "-m", "second");
         const second = git(cwd, "rev-parse", "HEAD");
+        git(cwd, "commit", "-q", "--allow-empty", "-m", "newer");
+        const newer = git(cwd, "rev-parse", "HEAD");
         git(cwd, "checkout", "-q", "-b", "side", first);
         git(cwd, "commit", "-q", "--allow-empty", "-m", "third");
         const side = git(cwd, "rev-parse", "HEAD");
-        git(cwd, "checkout", "-q", "main");
-        return { cwd, first, second, side };
+        const origin = join(cwd, "origin.git");
+        git(cwd, "init", "-q", "--bare", origin);
+        git(cwd, "remote", "add", "origin", origin);
+        git(cwd, "push", "-q", "origin", "main", "side");
+        git(cwd, "checkout", "-q", "--detach", second);
+        git(cwd, "branch", "-q", "-D", "main", "side");
+        git(cwd, "update-ref", "refs/remotes/origin/main", second);
+        return { cwd, origin, first, second, newer, side };
       };
 
       const run = (
@@ -366,10 +386,10 @@ describe("release.yml", () => {
             GITHUB_REF_NAME: "main",
           },
         });
-        return { status: r.status, head: git(cwd, "rev-parse", "HEAD") };
+        return { status: r.status, head: head(cwd) };
       };
 
-      it("switches to an ancestor of HEAD", () => {
+      it("switches to an older release picked up by a later run", () => {
         const { cwd, first } = setup();
         expect(run(cwd, first)).toEqual({ status: 0, head: first });
       });
@@ -377,6 +397,23 @@ describe("release.yml", () => {
       it("accepts HEAD itself", () => {
         const { cwd, second } = setup();
         expect(run(cwd, second)).toEqual({ status: 0, head: second });
+      });
+
+      // A delayed run started from an older push can pick up a release PR that
+      // merged after it: the released commit is newer than HEAD and than the
+      // rewound refs/remotes/origin/main, yet at the live tip of origin's main.
+      it("switches to a newer merge picked up by a delayed run", () => {
+        const { cwd, second, newer } = setup();
+        for (const ref of ["HEAD", "refs/remotes/origin/main"]) {
+          const r = spawnSync(
+            "git",
+            ["merge-base", "--is-ancestor", newer, ref],
+            { cwd },
+          );
+          expect(r.status, `newer is an ancestor of ${ref}`).toBe(1);
+        }
+        expect(head(cwd)).toBe(second);
+        expect(run(cwd, newer)).toEqual({ status: 0, head: newer });
       });
 
       it.each([
@@ -389,6 +426,14 @@ describe("release.yml", () => {
           status: 1,
           head: repo.second,
         });
+      });
+
+      it("fails when the fetch fails and leaves HEAD alone", () => {
+        const { cwd, origin, first, second } = setup();
+        git(cwd, "remote", "set-url", "origin", join(origin, "missing"));
+        const result = run(cwd, first);
+        expect(result.status).not.toBe(0);
+        expect(result.head).toBe(second);
       });
     });
 
