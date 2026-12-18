@@ -7,9 +7,10 @@
  * `--check-update` and `--update` compare them. It writes nothing but that
  * ledger (creating `.groundwork/` when absent), atomically, after every check
  * for every named pack has passed. Each entry's `cliVersion` is the release
- * whose recorded hashes the project's copies match best
- * ({@link registeredPackVersion}), so a pack copied from an older release is
- * compared from that release, not mistaken for an up-to-date one.
+ * whose files the project's copies match best, by hash or as a template with
+ * its tokens filled in ({@link registeredPackVersion}), so a pack copied from
+ * an older release is compared from that release, not mistaken for an
+ * up-to-date one.
  */
 import assert from "node:assert/strict";
 import {
@@ -28,8 +29,9 @@ import {
   LEDGER_PATH,
   LEDGER_SCHEMA_VERSION,
   compareVersions,
+  matchesTokenizedTemplate,
   sha256Hex,
-  templateFileHashes,
+  templateFileSources,
 } from "./pack-installation.js";
 import { describeEntry, projectEntry } from "./project-entry.js";
 import {
@@ -42,6 +44,7 @@ import type { Pack } from "./packs.js";
 import { readMergeableLedger } from "./record-bootstrap.js";
 import { loadTemplateHistory, packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
+import { buildTokens } from "./tokens.js";
 import { CliUsageError } from "./usage.js";
 import type { CliOptions } from "./main.js";
 
@@ -88,26 +91,54 @@ export function assertRegisterPackWriteScope(
   }
 }
 
-/** How many of `present`'s paths hash, in `candidate`, to what the project holds. */
-function matchCount(
-  present: Readonly<Record<string, string>>,
-  candidate: Readonly<Record<string, string>>,
-): number {
-  // Hashes are of raw template bytes, with no token substitution: no pack
-  // file carries tokens today.
-  return Object.entries(present).filter(
-    ([path, sha256]) =>
-      Object.hasOwn(candidate, path) && candidate[path] === sha256,
-  ).length;
+/** `record`'s own value for `key`, or `undefined` when it has none. */
+function ownValue(
+  record: Readonly<Record<string, string>>,
+  key: string,
+): string | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 /** {@link registeredPackVersion}'s input. */
 interface PackVersionInput {
   readonly name: string;
+  /** Project path to the sha256 of each pack file the project has. */
   readonly present: Readonly<Record<string, string>>;
+  /** Project path to the UTF-8 text of each file in `present`. */
+  readonly contents: Readonly<Record<string, string>>;
+  /** Project path to the sha256 of each raw template of the running pack. */
   readonly running: Readonly<Record<string, string>>;
+  /** Raw template text of the running pack's files, keyed by its sha256. */
+  readonly runningBlobs: Readonly<Record<string, string>>;
   readonly runningVersion: string;
   readonly history: TemplateHistory | undefined;
+}
+
+/**
+ * How many present files match `candidate` (project path to raw template
+ * sha256). A file matches when its hash is equal, or when `blobs` holds the
+ * template's text and the file is that text with its tokens filled in. The
+ * token values are not checked: the project may have been renamed since.
+ */
+function matchCount(
+  { present, contents }: Pick<PackVersionInput, "present" | "contents">,
+  candidate: Readonly<Record<string, string>>,
+  blobs: Readonly<Record<string, string>>,
+): number {
+  // Only the keys are used, so the name given here does not matter.
+  const tokenKeys = Object.keys(buildTokens(""));
+  return Object.entries(present).filter(([path, sha256]) => {
+    const expected = ownValue(candidate, path);
+    if (expected === undefined) return false;
+    if (expected === sha256) return true;
+    const template = ownValue(blobs, expected);
+    const actual = ownValue(contents, path);
+    return (
+      template !== undefined &&
+      actual !== undefined &&
+      matchesTokenizedTemplate(template, actual, tokenKeys)
+    );
+  }).length;
 }
 
 /** True when `version` is a plain `x.y.z` release `compareVersions` can order. */
@@ -124,9 +155,9 @@ function scorePackVersion(input: PackVersionInput): {
   readonly version: string;
   readonly top: number;
 } {
-  const { name, present, running, runningVersion, history } = input;
+  const { name, running, runningBlobs, runningVersion, history } = input;
   let best = runningVersion;
-  let top = matchCount(present, running);
+  let top = matchCount(input, running, runningBlobs);
   if (history === undefined) return { version: best, top };
   const older = Object.keys(history.versions)
     .filter((version) => {
@@ -137,7 +168,7 @@ function scorePackVersion(input: PackVersionInput): {
   for (const version of older) {
     const recorded = packHashesAt(history, version, name);
     if (recorded === undefined) continue;
-    const score = matchCount(present, recorded.files);
+    const score = matchCount(input, recorded.files, history.blobs);
     // Strictly greater: an equal later release never displaces an older
     // one, nor the running version (which was scored first).
     if (score > top) {
@@ -150,10 +181,17 @@ function scorePackVersion(input: PackVersionInput): {
 
 /**
  * The release a registered pack's project copies match best, for its ledger
- * entry's `cliVersion`. Each candidate scores the number of `present` files
- * whose sha256 equals its hash for that path: the running CLI's own pack
- * (`running`, as `runningVersion`), and every plain `x.y.z` release in
- * `history` older than `runningVersion` that records the pack. The result is
+ * entry's `cliVersion`. The candidates are the running CLI's own pack
+ * (`running`, as `runningVersion`) and every plain `x.y.z` release in
+ * `history` older than `runningVersion` that records the pack. Each scores the
+ * number of `present` files that match it. A file matches when its sha256
+ * equals the candidate's hash for that path. It also matches when the
+ * candidate's raw template text is known (in `runningBlobs` for the running
+ * pack, in `history.blobs` for a release) and the file's text in `contents` is
+ * that template with any value in place of each token
+ * ({@link matchesTokenizedTemplate}). Any value is accepted because a project
+ * may have changed its name since the install. A template whose text is not
+ * stored is compared by hash only. The result is
  * `runningVersion` when `history` is undefined, nothing matches, or the
  * running pack scores as high as any release; otherwise the oldest release
  * with the top score (ties go to the oldest, as `--update`'s base inference
@@ -166,7 +204,9 @@ function scorePackVersion(input: PackVersionInput): {
  * const version = registeredPackVersion({
  *   name: "quality",
  *   present: { "a.txt": "o1" },
+ *   contents: { "a.txt": "name: acme\n" },
  *   running: { "a.txt": "r1" },
+ *   runningBlobs: { r1: "project: __PROJECT_NAME__\n" },
  *   runningVersion: "1.8.2",
  *   history: undefined,
  * }); // "1.8.2": no history, nothing older to match
@@ -239,16 +279,28 @@ function ledgerNames(packs: readonly unknown[]): Set<string> {
   return names;
 }
 
+/** A file's sha256 and UTF-8 text, both from one read of its bytes. */
+interface FileSnapshot {
+  readonly sha256: string;
+  readonly text: string;
+}
+
+/** The {@link FileSnapshot} of the file at `path`; throws the raw `fs` error. */
+function snapshotFile(path: string): FileSnapshot {
+  const bytes = readFileSync(path);
+  return { sha256: sha256Hex(bytes), text: bytes.toString("utf8") };
+}
+
 /**
- * The current sha256 of `rel` in the project, or `undefined` when it is
- * absent. Anything but a regular file reached without a symlink is an
+ * The current sha256 and text of `rel` in the project, or `undefined` when it
+ * is absent. Anything but a regular file reached without a symlink is an
  * `Error` naming `rel`.
  */
-function projectFileSha256(
+function projectFileSnapshot(
   targetDir: string,
   packName: string,
   rel: string,
-): string | undefined {
+): FileSnapshot | undefined {
   const entry = projectEntry(targetDir, rel);
   if (entry.kind === "absent") return undefined;
   if (entry.kind !== "file") {
@@ -257,7 +309,7 @@ function projectFileSha256(
     );
   }
   try {
-    return sha256Hex(readFileSync(inTarget(targetDir, rel)));
+    return snapshotFile(inTarget(targetDir, rel));
   } catch (cause) {
     throw new Error(
       `cannot register pack "${packName}": ${rel} could not be read -- ${REGISTER_ADVICE}`,
@@ -270,8 +322,10 @@ function projectFileSha256(
  * `pack`'s ledger entry from the project as it is: each file the pack ships
  * that is a regular file in the project, by its current sha256; each absent
  * one as dropped; every wiring item as skipped. Its `cliVersion` is the
- * release those files match best ({@link registeredPackVersion}), and
- * `matchedNone` is true when no candidate matches any of them.
+ * release those files match best, by hash or as a template with its tokens
+ * filled in ({@link registeredPackVersion}), and `matchedNone` is true when no
+ * candidate matches any of them. Each project file and each of the pack's
+ * templates is read once, so a hash and its text always agree.
  */
 function planEntry(
   targetDir: string,
@@ -283,15 +337,25 @@ function planEntry(
   const { manifest } = pack;
   const files: { path: string; sha256: string }[] = [];
   const dropped: { path: string; reason: string }[] = [];
-  const running = templateFileHashes(pack.filesDir);
+  const running: Record<string, string> = {};
+  const runningBlobs: Record<string, string> = {};
+  for (const [path, source] of Object.entries(
+    templateFileSources(pack.filesDir),
+  )) {
+    const template = snapshotFile(source);
+    running[path] = template.sha256;
+    runningBlobs[template.sha256] = template.text;
+  }
   const present: Record<string, string> = {};
+  const contents: Record<string, string> = {};
   for (const path of Object.keys(running).sort()) {
-    const sha256 = projectFileSha256(targetDir, manifest.name, path);
-    if (sha256 === undefined) {
+    const snapshot = projectFileSnapshot(targetDir, manifest.name, path);
+    if (snapshot === undefined) {
       dropped.push({ path, reason: DROPPED_REASON });
     } else {
-      files.push({ path, sha256 });
-      present[path] = sha256;
+      files.push({ path, sha256: snapshot.sha256 });
+      present[path] = snapshot.sha256;
+      contents[path] = snapshot.text;
     }
   }
   if (files.length === 0) {
@@ -302,7 +366,9 @@ function planEntry(
   const { version, top } = scorePackVersion({
     name: manifest.name,
     present,
+    contents,
     running,
+    runningBlobs,
     runningVersion,
     history,
   });
@@ -391,7 +457,8 @@ function writeLedgerAtomically(targetDir: string, text: string): void {
  * kept; new entries are appended in name order.
  *
  * Each entry's `cliVersion` is the release its present files match best
- * against the shipped template history ({@link registeredPackVersion}): the
+ * against the shipped template history, by hash or as a template with its
+ * tokens filled in under any project name ({@link registeredPackVersion}): the
  * running CLI's version unless an older release matches strictly more of
  * them, in which case its `registered` line ends with
  * `; its files match release <version>`. When no present file matches the

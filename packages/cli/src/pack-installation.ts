@@ -1375,6 +1375,24 @@ export interface PackInstallationReport {
 }
 
 /**
+ * The absolute path of every template file under `root`, keyed by its
+ * untokenized, `/`-separated project path (an escaped dotfile name restored).
+ *
+ * @example
+ * ```ts
+ * const sources = templateFileSources("/path/to/templates/core");
+ * console.log(sources[".gitignore"]); // the file to read it from
+ * ```
+ */
+export function templateFileSources(root: string): Record<string, string> {
+  return Object.fromEntries(
+    [...templateSources(root, {})].map(
+      ([path, source]) => [toPosix(path), source] as const,
+    ),
+  );
+}
+
+/**
  * The sha256 of every template file's raw bytes under `root` (no token
  * substitution), keyed by its untokenized, `/`-separated project path (an
  * escaped dotfile name restored) -- the form the template history records.
@@ -1388,9 +1406,8 @@ export interface PackInstallationReport {
  */
 export function templateFileHashes(root: string): Record<string, string> {
   return Object.fromEntries(
-    [...templateSources(root, {})].map(
-      ([path, source]) =>
-        [toPosix(path), sha256Hex(readFileSync(source))] as const,
+    Object.entries(templateFileSources(root)).map(
+      ([path, source]) => [path, sha256Hex(readFileSync(source))] as const,
     ),
   );
 }
