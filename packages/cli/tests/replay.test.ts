@@ -26,6 +26,7 @@ type Tree = Map<string, string> | Record<string, string>;
 interface PlanFile {
   path: string;
   action: string;
+  renamedTo?: string;
   reason?: string;
   oursSha256?: string | null;
   theirsSha256?: string | null;
@@ -557,6 +558,36 @@ describe("checkLockTruth", () => {
       ).toEqual([]);
     },
   );
+
+  it("passes an installed absent file that is the target of a planned rename", () => {
+    expect(
+      run(
+        [{ path: "new/f", status: "installed" }],
+        [{ path: "old/f", action: "rename", renamedTo: "new/f" }],
+      ),
+    ).toEqual([]);
+  });
+
+  it("still flags an unrelated absent file beside a planned rename", () => {
+    const out = run(
+      [{ path: "other", status: "installed" }],
+      [{ path: "old/f", action: "rename", renamedTo: "new/f" }],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]?.message).toContain("does not plan it");
+  });
+
+  it("still flags a rename target whose own plan entry is keep", () => {
+    const out = run(
+      [{ path: "new/f", status: "installed" }],
+      [
+        { path: "old/f", action: "rename", renamedTo: "new/f" },
+        { path: "new/f", action: "keep" },
+      ],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]?.message).toContain("plans keep");
+  });
 
   it("passes when the file is on disk", () => {
     expect(run([{ path: "f", status: "installed" }], [], { f: A })).toEqual([]);

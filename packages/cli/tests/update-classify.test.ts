@@ -91,6 +91,53 @@ describe("classifyFile", () => {
     expect(entry).toMatchObject({ action: "rename", default: "ask" });
   });
 
+  it("1: a rename onto an existing file with ours untouched is review, ask, and carries no renamedTo", () => {
+    const entry = classifyFile(
+      input({
+        renamedTo: "y.ts",
+        renameTargetPresent: true,
+        theirs: undefined,
+      }),
+    );
+    expect(entry).toMatchObject({
+      action: "review",
+      default: "ask",
+      reason:
+        "moved upstream to y.ts, but the project already has a file there",
+    });
+    expect(Object.hasOwn(entry, "renamedTo")).toBe(false);
+  });
+
+  it("1: a rename onto an existing file with ours edited is also review, ask", () => {
+    const entry = classifyFile(
+      input({
+        renamedTo: "y.ts",
+        renameTargetPresent: true,
+        ours: enc("edited"),
+        theirs: undefined,
+      }),
+    );
+    expect(entry).toMatchObject({
+      action: "review",
+      default: "ask",
+      reason:
+        "moved upstream to y.ts, but the project already has a file there",
+    });
+    expect(Object.hasOwn(entry, "renamedTo")).toBe(false);
+  });
+
+  it("0 beats 1: skipped wins even when the rename target is present", () => {
+    expect(
+      classifyFile(
+        input({
+          skipped: true,
+          renamedTo: "y.ts",
+          renameTargetPresent: true,
+        }),
+      ).action,
+    ).toBe("skip");
+  });
+
   it("1 beats 2: a rename wins over a declined status", () => {
     expect(
       classifyFile(input({ renamedTo: "y.ts", status: "declined" })).action,
@@ -773,6 +820,18 @@ describe("classifyProject", () => {
       expect(result.summary.rename).toBe(1);
       expect(result.summary.add).toBe(0);
       targetIsNotApplied(result);
+    });
+
+    it("a rename onto a file the project already has is review (ask) with no renamedTo, and the target keeps its own entry", () => {
+      bootstrapFresh(project);
+      mkdirSync(join(project, "cfg"));
+      writeFileSync(join(project, "cfg", "lefthook.yml"), "mine: true\n");
+      const result = classifyMoved();
+      const source = byPath(result, "lefthook.yml");
+      expect(source).toMatchObject({ action: "review", default: "ask" });
+      expect(Object.hasOwn(source ?? {}, "renamedTo")).toBe(false);
+      expect(byPath(result, "cfg/lefthook.yml")).toBeDefined();
+      expect(result.summary.rename).toBe(0);
     });
 
     it("a rename whose source the project never had is current, not rename", () => {

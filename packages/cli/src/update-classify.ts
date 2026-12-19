@@ -127,6 +127,11 @@ export interface ClassifyFileInput {
   readonly jsonMerge: boolean;
   readonly status?: LockFile["status"] | undefined;
   readonly renamedTo?: string | undefined;
+  /**
+   * Whether the project already holds an entry at `renamedTo` (an unreadable
+   * one included). When true, rule 1 asks instead of moving onto that file.
+   */
+  readonly renameTargetPresent?: boolean;
 }
 
 /**
@@ -287,13 +292,20 @@ function decide(input: ClassifyFileInput): Verdict {
     return { action: "skip", default: "skip", reason: "the lock skips it" };
   }
   // 1: a migration moved it upstream (nothing to move when the project
-  // never had it).
+  // never had it, and no move onto a file the project already has).
   if (renamedTo !== undefined) {
     if (ours === undefined) {
       return {
         action: "current",
         default: "skip",
         reason: `moved upstream to ${renamedTo}, but the project does not have it`,
+      };
+    }
+    if (input.renameTargetPresent === true) {
+      return {
+        action: "review",
+        default: "ask",
+        reason: `moved upstream to ${renamedTo}, but the project already has a file there`,
       };
     }
     return matchesBase(base, ours)
@@ -418,7 +430,8 @@ function baseHash(base: UpdateBaseContent): string | null {
 /**
  * Classifies one file by the update decision table, in order: (0) a skipped
  * path is `skip`; (1) a migration rename is `rename` (`apply` when ours is
- * the base, else `ask`; `current` when ours is absent); (2) a
+ * the base, else `ask`; `current` when ours is absent; `review` when the
+ * project already has a file at the new path); (2) a
  * `declined`/`kept`/`removed` file is `skip` when theirs is the base, else
  * `review`; (3) ours equal to theirs is `current`; (4)
  * theirs equal to the base is `keep`; (9) with no base: theirs only is
@@ -1112,6 +1125,7 @@ export function classifyProject(
     const source = sourceOf(path, lockFile, history, input.theirsSources);
     const ours = readGuarded(targetDir, path);
     const theirs = readTheirs(theirsDir, theirsFiles, path);
+    const renamedTo = renames.get(path);
     const entry = classifyFile({
       path,
       source,
@@ -1129,7 +1143,13 @@ export function classifyProject(
       theirs,
       jsonMerge: path.endsWith(".json"),
       status: lockFile?.status,
-      renamedTo: renames.get(path),
+      renamedTo,
+      ...(renamedTo === undefined
+        ? {}
+        : {
+            renameTargetPresent:
+              projectEntry(targetDir, renamedTo).kind !== "absent",
+          }),
     });
     if (
       ours.kind === "absent" &&
