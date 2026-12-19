@@ -689,6 +689,21 @@ exact strings.
 The CLI never edits your `.gitignore`: the closing note says so and leaves
 the choice to you.
 
+## Coming in 2.0.0
+
+1.10.0 is the warning release that the [deprecation rule](#versioning-policy)
+promises, and it is the last 1.x minor. 2.0.0 follows at least two weeks
+after it. From 1.10.0, a fresh bootstrap, an adoption, `--add-pack`,
+`--check-update` and `--update` print a `Coming in 2.0.0:` block on stderr,
+with only the lines that apply to the project. Nothing changes behaviour in
+1.10.0.
+
+| Break in 2.0.0                               | What changes                                                                                                                                                                                                                                                                                    | Who is warned                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `/customize` becomes `/groundwork:customize` | The skill ships in the groundwork Claude Code plugin, under the plugin's name                                                                                                                                                                                                                   | Every run of the five commands above                                                   |
+| Hook copies stop                             | 2.0.0 no longer copies the baseline's guard hooks into `.claude/hooks/`: the groundwork plugin runs them. Upgrading removes only the hook files recorded in `.groundwork/groundwork.lock.json` as placed by the baseline. Any other file under `.claude/hooks/`, a pack's hooks included, stays | A run that writes or stages the baseline's hooks, or a project whose lock records them |
+| Node 22 floor                                | The `engines.node` floor stays at 22.13 until Node 22's end of life on 30 April 2027. Move to Node 24 or later before then                                                                                                                                                                      | A run on Node 22                                                                       |
+
 ## Versioning policy
 
 `@monte3l/groundwork` follows [Semantic Versioning](https://semver.org/).

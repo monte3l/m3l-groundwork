@@ -104,6 +104,12 @@ import { runUpdate } from "./update.js";
 import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
 import { packCatalogueJson, packStatusJson } from "./json-output.js";
 import { outputWidth } from "./text-layout.js";
+import { LOCK_FILE, readLock } from "./lock.js";
+import {
+  formatV2Notices,
+  lockOwnedHookCopies,
+  v2Notices,
+} from "./v2-notices.js";
 
 export { assertAdoptWriteScope } from "./write-scope.js";
 export { CliUsageError } from "./usage.js";
@@ -740,6 +746,7 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
     ),
   );
   printSetupBlock();
+  printV2Notices(targetDir, true);
 }
 
 /**
@@ -1274,6 +1281,43 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
     ),
   );
   console.log(nextStep);
+  printV2Notices(
+    options.targetDir,
+    stagedBaselineFiles.some((file) => file.path.startsWith(".claude/hooks/")),
+  );
+}
+
+/**
+ * Prints the "Coming in 2.0.0:" block ({@link formatV2Notices}) on stderr,
+ * so a `--json` stdout stays one document. Called only at the end of a run
+ * that succeeded: every such run points the user at /customize, and
+ * `installsHookCopies` says whether this one wrote or staged hook copies.
+ * The hook count comes from the project's lock; an absent or unreadable
+ * lock counts none. The run has already succeeded by now, so a lock read
+ * that throws only warns (one line naming the cause) and the block still
+ * prints, never turning a finished run into a failure.
+ */
+function printV2Notices(targetDir: string, installsHookCopies: boolean): void {
+  let owned = 0;
+  try {
+    const read = readLock(targetDir);
+    owned = "lock" in read ? lockOwnedHookCopies(read.lock).length : 0;
+  } catch (error) {
+    console.warn(
+      `warning: could not read ${LOCK_FILE} for the 2.0.0 notices (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
+  const block = formatV2Notices(
+    v2Notices({
+      customize: true,
+      installsHookCopies,
+      lockOwnedHookCopies: owned,
+      nodeVersion: process.versions.node,
+    }),
+  );
+  if (block !== undefined) {
+    console.warn(paint(process.stderr, "warning", block));
+  }
 }
 
 /**
@@ -1331,7 +1375,10 @@ function listPackStatus(targetDir: string, json: boolean): void {
  * ({@link formatPackStatus}), both wrapped to the terminal's width; neither sets an exit code.
  * With `--json`, both `--list-packs` forms and `--check-update` print one
  * JSON document instead (`json-output.ts`); `--help` and `--version` still
- * print their text.
+ * print their text. Fresh, adopt, `--add-pack`, `--check-update` and
+ * `--update` end a successful run with the "Coming in 2.0.0:" notices on
+ * stderr ({@link formatV2Notices}); no other mode and no failing run prints
+ * them.
  */
 export function main(
   argv: string[],
@@ -1368,23 +1415,27 @@ export function main(
   }
   if (options.checkUpdate) {
     // Read-only: never through mode detection, never creating anything.
-    return runCheckUpdate({
+    const code = runCheckUpdate({
       targetDir: options.targetDir,
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
       verbose: options.verbose,
       json: options.json,
     });
+    printV2Notices(options.targetDir, false);
+    return code;
   }
 
   if (options.update) {
     // Staging only: never through mode detection, never writing outside
     // .groundwork/update/.
-    return runUpdate({
+    const code = runUpdate({
       targetDir: options.targetDir,
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
     });
+    printV2Notices(options.targetDir, false);
+    return code;
   }
 
   if (options.recordUpdate) {
@@ -1406,6 +1457,7 @@ export function main(
   if (options.addPacks.length > 0) {
     // Staging only: never through mode detection, never a fresh or adopt run.
     runAddPack(options);
+    printV2Notices(options.targetDir, false);
     return undefined;
   }
 
