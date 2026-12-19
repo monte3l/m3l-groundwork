@@ -84,6 +84,15 @@ function document(stdout: string): Doc {
   return parsed;
 }
 
+/** stderr holds the 2.0.0 notices block and nothing else. */
+function expectOnlyNoticesOnStderr(stderr: string): void {
+  expect(stderr.startsWith("Coming in 2.0.0:\n")).toBe(true);
+  expect(stderr).toContain("  - /customize becomes /groundwork:customize:");
+  for (const line of stderr.split("\n").filter((l) => l !== "")) {
+    expect(line === "Coming in 2.0.0:" || line.startsWith("  - ")).toBe(true);
+  }
+}
+
 describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
   let root: string;
   let dir: string;
@@ -128,7 +137,7 @@ describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
     it("--check-update --json on an up-to-date project: exit 0, up-to-date, next null", () => {
       const result = run([dir, "--check-update", "--json"]);
       expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
+      expectOnlyNoticesOnStderr(result.stderr);
       const parsed = document(result.stdout);
       expect(parsed.command).toBe("check-update");
       expect(parsed.status).toBe("up-to-date");
@@ -139,7 +148,7 @@ describe.skipIf(process.platform === "win32")("--json (built bin)", () => {
       installFromOlderRelease(dir, oldest);
       const result = run([dir, "--check-update", "--json"]);
       expect(result.status).toBe(3);
-      expect(result.stderr).toBe("");
+      expectOnlyNoticesOnStderr(result.stderr);
       const parsed = document(result.stdout);
       expect(parsed.status).toBe("update-available");
       expect(parsed.next?.command.startsWith("npx @monte3l/groundwork@")).toBe(
