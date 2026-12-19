@@ -1,5 +1,18 @@
 # @monte3l/groundwork
 
+## [1.10.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.2...@monte3l/groundwork@1.10.0) (2026-12-19)
+
+
+### Features
+
+* **cli:** warn about the 2.0.0 breaks during install and upgrade ([#563](https://github.com/monte3l/m3l-groundwork/issues/563)) ([a2b9481](https://github.com/monte3l/m3l-groundwork/commit/a2b948116b4a0ecbc2a8110578c8e4dc4cc7e082))
+* **hooks:** let the guard hooks run from a plugin ([#562](https://github.com/monte3l/m3l-groundwork/issues/562)) ([dbccc58](https://github.com/monte3l/m3l-groundwork/commit/dbccc58727993e9325e6ed1a1c4ebdeff97da991))
+
+
+### Bug Fixes
+
+* **cli:** review a rename whose new path the project already has ([#565](https://github.com/monte3l/m3l-groundwork/issues/565)) ([096c43d](https://github.com/monte3l/m3l-groundwork/commit/096c43d433523446ee0b2eb4efd1bcfdc1daf277))
+
 ## [1.9.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.1...@monte3l/groundwork@1.9.2) (2026-12-18)
 
 
