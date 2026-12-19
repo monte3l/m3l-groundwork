@@ -1206,7 +1206,22 @@ export function classifyProject(
         : [],
     ),
   );
-  const entries = classified.filter((entry) => !targets.has(entry.path));
+  // A migration rename removed theirs at the old path upstream, so only an
+  // entry whose final verdict is still "rename" (after every transform above)
+  // swaps its theirsSha256 for the hash of theirs at the new path. Any other
+  // verdict (skip, review) keeps theirs at the old path.
+  const entries = classified
+    .filter((entry) => !targets.has(entry.path))
+    .map((entry): UpdateFileEntry => {
+      if (entry.action !== "rename" || entry.renamedTo === undefined) {
+        return entry;
+      }
+      const renamed = readTheirs(theirsDir, theirsFiles, entry.renamedTo);
+      return {
+        ...entry,
+        theirsSha256: renamed === undefined ? null : hashOf(renamed),
+      };
+    });
   const summary = emptySummary();
   for (const { action } of entries) summary[action] += 1;
   return { entries, summary, notes };
