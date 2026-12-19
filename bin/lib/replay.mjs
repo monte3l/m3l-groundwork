@@ -281,11 +281,24 @@ export function checkLedgerTruth({ repo, command, ledger, tree, packs }) {
  * G4: the staged lock (`lock-next.json`) records no file as `installed`
  * that the project does not hold and the staged update leaves alone.
  *
- * @param {{repo: string, command: string, lockNext: {files?: Array<{path: string, status: string}>}, plan: {files?: Array<{path: string, action: string}>}, tree: object}} run
+ * A `rename` entry is filed under its old path and also plans its
+ * `renamedTo` path, unless that path has a plan entry of its own.
+ *
+ * @param {{repo: string, command: string, lockNext: {files?: Array<{path: string, status: string}>}, plan: {files?: Array<{path: string, action: string, renamedTo?: string}>}, tree: object}} run
  */
 export function checkLockTruth({ repo, command, lockNext, plan, tree }) {
   const disk = toMap(tree);
-  const actions = new Map((plan?.files ?? []).map((f) => [f.path, f.action]));
+  const entries = plan?.files ?? [];
+  const actions = new Map(entries.map((f) => [f.path, f.action]));
+  for (const f of entries) {
+    if (
+      f.action === "rename" &&
+      typeof f.renamedTo === "string" &&
+      !actions.has(f.renamedTo)
+    ) {
+      actions.set(f.renamedTo, f.action);
+    }
+  }
   const out = [];
   for (const record of lockNext?.files ?? []) {
     if (record.status !== "installed" || disk.has(record.path)) continue;

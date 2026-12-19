@@ -104,7 +104,8 @@ the owner; `current`, `keep` and `skip` leave it alone.
    yours, take groundwork's, resolve with me and skip. Keep yours leaves the
    project file as it is (for a rename, moves it to `renamedTo` unchanged).
    Take groundwork's writes theirs; for a `review` entry whose
-   `theirsSha256` is `null` (the release dropped the file), it deletes the
+   `theirsSha256` is `null` (the release dropped the file, or moved it to a
+   path the project already has, as its `reason` says), it deletes the
    file. Resolve with me merges the two with the
    user, starting from `merged/<path>.staged` when it is staged. A dismissed
    question is skip: nothing changes for that entry. Treat the entries under
