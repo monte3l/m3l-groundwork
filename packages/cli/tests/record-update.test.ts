@@ -298,6 +298,32 @@ describe("runRecordUpdate: the lock", () => {
     );
   });
 
+  it("records an ask-default rename applied at renamedTo as applied, installed at the new path only", () => {
+    const built = make({
+      entries: [
+        entry({
+          path: "a.txt",
+          action: "rename",
+          default: "ask",
+          renamedTo: "b.txt",
+        }),
+      ],
+      disk: { "b.txt": T },
+      prevLock: [installed("a.txt", sha(O))],
+      nextLock: [
+        installed("a.txt", sha(O)),
+        installed("b.txt", sha(T), "skill"),
+      ],
+    });
+    record(built);
+    expect(output()).toContain(summary("1 applied"));
+    expect(lockRecord(built.dir, "a.txt")).toBeUndefined();
+    expect(lockRecord(built.dir, "b.txt")).toMatchObject({
+      baseSha256: sha(T),
+      status: "installed",
+    });
+  });
+
   it("moves a kept rename's record to renamedTo at theirs, status kept", () => {
     const built = make({
       entries: [entry({ path: "a.txt", action: "rename", renamedTo: "b.txt" })],

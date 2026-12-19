@@ -19,7 +19,8 @@ Round 2 and Step 7's report entirely, and it never writes
 `plan.files` holds one entry per file: its `path`, `source` (`core`,
 `skill` or `pack:<name>`), `action`, `default` (`apply`, `ask` or `skip`),
 `reason`, the three sides' hashes (`baseSha256`, `oursSha256`,
-`theirsSha256`), `renamedTo` for a rename, `keyDiffs` for a JSON merge,
+`theirsSha256`; a rename's `theirsSha256` is groundwork's file at
+`renamedTo`), `renamedTo` for a rename, `keyDiffs` for a JSON merge,
 `conflicts` for a text conflict, and `staged` (`theirs`, `merged`, `base`:
 paths relative to `.groundwork/update/`). The actions: `take`, `add`,
 `merge`, `delete` and `rename` change a file; `conflict` and `review` need

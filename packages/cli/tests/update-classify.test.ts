@@ -7,6 +7,7 @@
  * `classifyProject` merges as JSON every path ending in `.json`.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -758,8 +759,10 @@ describe("classifyProject", () => {
     ];
 
     /** Classifies with `lefthook.yml` moved to `cfg/lefthook.yml` upstream. */
-    function classifyMoved(): ReturnType<typeof classifyProject> {
-      const lock = readLockOrThrow(project);
+    function classifyMoved(
+      skip: readonly string[] = [],
+    ): ReturnType<typeof classifyProject> {
+      const lock = { ...readLockOrThrow(project), skip: [...skip] };
       const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
       try {
         const content = readText(theirs.dir, "lefthook.yml");
@@ -792,6 +795,109 @@ describe("classifyProject", () => {
           (target.action !== "add" && target.default !== "apply"),
       ).toBe(true);
     }
+
+    /** The sha256 of the upstream bytes, which sit at the new path. */
+    const theirsHash = ((): string => {
+      const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
+      try {
+        return createHash("sha256")
+          .update(readFileSync(join(theirs.dir, "lefthook.yml")))
+          .digest("hex");
+      } finally {
+        theirs.cleanup();
+      }
+    })();
+    const movedTheirsHash = (): string => theirsHash;
+
+    it("a rename whose source the project never had is current with theirsSha256 null", () => {
+      bootstrapFresh(project);
+      rmSync(join(project, "lefthook.yml"));
+      const lock = readLockOrThrow(project);
+      const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
+      try {
+        const content = readText(theirs.dir, "lefthook.yml");
+        rmSync(join(theirs.dir, "lefthook.yml"));
+        mkdirSync(join(theirs.dir, "cfg"));
+        writeFileSync(join(theirs.dir, "cfg", "lefthook.yml"), content);
+        const result = classifyProject({
+          targetDir: project,
+          lock: {
+            ...lock,
+            files: lock.files.filter((f) => f.path !== "lefthook.yml"),
+          },
+          history: EMPTY_HISTORY,
+          baseVersion: "1.0.0",
+          ledgerPacks: [],
+          tokens: TOKENS,
+          theirsDir: theirs.dir,
+          theirsSources: theirs.sources,
+          migrations: MOVE,
+          runningVersion: "1.5.0",
+          origin: "fresh",
+        });
+        expect(byPath(result, "lefthook.yml")).toMatchObject({
+          action: "current",
+          theirsSha256: null,
+        });
+      } finally {
+        theirs.cleanup();
+      }
+    });
+
+    it("a rename whose source is on the lock's skip list is skip with theirsSha256 null", () => {
+      bootstrapFresh(project);
+      const result = classifyMoved(["lefthook.yml"]);
+      expect(byPath(result, "lefthook.yml")).toMatchObject({
+        action: "skip",
+        theirsSha256: null,
+      });
+    });
+
+    it("a rename whose source is unreadable is review with theirsSha256 null", () => {
+      bootstrapFresh(project);
+      rmSync(join(project, "lefthook.yml"));
+      symlinkSync(join(root, "elsewhere"), join(project, "lefthook.yml"));
+      const result = classifyMoved();
+      expect(byPath(result, "lefthook.yml")).toMatchObject({
+        action: "review",
+        theirsSha256: null,
+      });
+    });
+
+    it("an untouched rename carries the hash of theirs at renamedTo, not null", () => {
+      bootstrapFresh(project);
+      const result = classifyMoved();
+      expect(byPath(result, "lefthook.yml")).toMatchObject({
+        action: "rename",
+        default: "apply",
+        theirsSha256: movedTheirsHash(),
+      });
+    });
+
+    it("a locally edited rename (ask) carries the hash of theirs at renamedTo, not null", () => {
+      bootstrapFresh(project);
+      writeFileSync(
+        join(project, "lefthook.yml"),
+        `${readText(project, "lefthook.yml")}# tailored\n`,
+      );
+      const result = classifyMoved();
+      expect(byPath(result, "lefthook.yml")).toMatchObject({
+        action: "rename",
+        default: "ask",
+        theirsSha256: movedTheirsHash(),
+      });
+    });
+
+    it("a rename onto an existing file stays review with theirsSha256 null", () => {
+      bootstrapFresh(project);
+      mkdirSync(join(project, "cfg"));
+      writeFileSync(join(project, "cfg", "lefthook.yml"), "mine: true\n");
+      const result = classifyMoved();
+      expect(byPath(result, "lefthook.yml")).toMatchObject({
+        action: "review",
+        theirsSha256: null,
+      });
+    });
 
     it("a locally edited source is one rename (ask) and its target is not an apply", () => {
       bootstrapFresh(project);
