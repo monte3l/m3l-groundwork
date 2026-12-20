@@ -476,17 +476,18 @@ pnpm build
 node packages/cli/bin/m3l-groundwork.mjs ../my-new-project
 ```
 
-The `/customize` skill is also available as a Claude Code plugin, for use in
-a project that was not bootstrapped by this CLI:
+The `/customize` skill is also available in the `groundwork` Claude Code
+plugin, as `/groundwork:customize`, together with the baseline's guard hooks.
+The hooks act only in a project that carries a groundwork lock:
 
 ```bash
 claude plugin marketplace add monte3l/m3l-plugins
-claude plugin install m3l-groundwork-customize@monte3l
+claude plugin install groundwork@monte3l
 ```
 
 ```text
 /plugin marketplace add monte3l/m3l-plugins
-/plugin install m3l-groundwork-customize@monte3l
+/plugin install groundwork@monte3l
 ```
 
 The first pair runs in your shell, the second inside a Claude Code session.

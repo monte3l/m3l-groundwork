@@ -54,6 +54,10 @@ export default defineConfig(
       // the original.
       ".claude/skills/customize/*.ts",
       "packages/plugin/skills/**/*.md",
+      // Byte-for-byte copies of templates/core/.claude/hooks/, written by
+      // bin/sync-plugin-hooks.mjs. The originals are linted as the emitted
+      // project lints them; a drift test keeps these equal to them.
+      "packages/plugin/hooks/**",
       // StrykerJS output and its sandbox copy of the project -- see .gitignore.
       "reports/**",
       ".stryker-tmp/**",
