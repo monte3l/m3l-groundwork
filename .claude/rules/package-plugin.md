@@ -28,6 +28,13 @@ paths:
   it ships after the next CLI release and a pin-bump PR there (see
   `releases.md`). This repo carries no `marketplace.json`; develop locally
   with `claude --plugin-dir packages/plugin`.
+- **`hooks/` is generated.** `node bin/sync-plugin-hooks.mjs` copies the
+  gated guards and their `lib/` from `templates/core/.claude/hooks/` and
+  builds `hooks.json` from the baseline's `settings.json`.
+  `tests/plugin-hooks.test.ts` fails on any drift, so change the template and
+  re-run the generator in the same commit. A shipped file may import only
+  `node:` built-ins and its `./lib/` siblings: the marketplace installs only
+  this folder and installs no dependencies.
 - **`SKILL.md` edits change `/customize`'s behaviour,** so run
   `pnpm test:e2e`. The behavioural evals (`pnpm eval`) are paid and never
   part of `verify`; `evals.md` covers them.

@@ -5,7 +5,8 @@ and Claude Code setup to your specifics, either right after bootstrapping
 it or when adopting it into an existing project.
 
 The [m3l-groundwork](https://github.com/monte3l/m3l-groundwork) Claude Code
-plugin: the `/customize` skill. For a freshly bootstrapped project it interviews
+plugin, named `groundwork`. It ships the `/groundwork:customize` skill and
+groundwork's guard hooks. For a freshly bootstrapped project the skill interviews
 you and tailors the baseline (the standard project **harness** -- its Claude
 Code agents, skills, hooks, and settings -- plus its TypeScript toolchain).
 For an adopted project -- one that already existed before this tool touched
@@ -24,25 +25,32 @@ From your shell:
 
 ```bash
 claude plugin marketplace add monte3l/m3l-plugins
-claude plugin install m3l-groundwork-customize@monte3l
+claude plugin install groundwork@monte3l
 ```
 
 Or inside a Claude Code session:
 
 ```text
 /plugin marketplace add monte3l/m3l-plugins
-/plugin install m3l-groundwork-customize@monte3l
+/plugin install groundwork@monte3l
 ```
 
 To add the marketplace and install in one step, use
-`claude plugin install m3l-groundwork-customize --marketplace monte3l/m3l-plugins`
+`claude plugin install groundwork --marketplace monte3l/m3l-plugins`
 (Claude Code 2.1.292 or newer) or
-`/plugin install m3l-groundwork-customize --marketplace monte3l/m3l-plugins`
+`/plugin install groundwork --marketplace monte3l/m3l-plugins`
 (2.1.275 or newer).
 
 The shell form installs at user scope unless you pass `--scope project` or
 `--scope local`. The session form opens the plugin's details and asks you to
-pick a scope. Then open a project and run `/customize`.
+pick a scope. Then open a project and run `/groundwork:customize`.
+
+> [!NOTE]
+> Up to 1.10.0 the plugin was named `m3l-groundwork-customize`. Claude Code
+> namespaces a plugin's skills under its manifest name, so the skill is now
+> `/groundwork:customize`. If an update does not carry an existing install
+> over to the new name, uninstall `m3l-groundwork-customize@monte3l` and
+> install `groundwork@monte3l`.
 
 ## Settings
 
@@ -51,14 +59,14 @@ This plugin declares no options, so there is nothing to configure at install.
 
 ## Manage the plugin
 
-| Task                               | From your shell                                                                                                        | Inside a session                                                                                           |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Update                             | `claude plugin update m3l-groundwork-customize@monte3l`                                                                | `/plugin`, then **Installed**, the plugin, **Update now**                                                  |
-| Update automatically               | Not available                                                                                                          | `/plugin`, then **Marketplaces**, `monte3l`, **Enable auto-update**                                        |
-| Turn off or on                     | `claude plugin disable m3l-groundwork-customize@monte3l`, then `claude plugin enable m3l-groundwork-customize@monte3l` | `/plugin disable m3l-groundwork-customize@monte3l`, then `/plugin enable m3l-groundwork-customize@monte3l` |
-| Uninstall                          | `claude plugin uninstall m3l-groundwork-customize@monte3l`                                                             | `/plugin uninstall m3l-groundwork-customize@monte3l`                                                       |
-| Try a local change for one session | `claude --plugin-dir packages/plugin`, from the repository root                                                        | Not available                                                                                              |
-| Run an older release               | Check out its tag, `@monte3l/groundwork@X.Y.Z`, then use `--plugin-dir`                                                | Not available                                                                                              |
+| Task                               | From your shell                                                                            | Inside a session                                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Update                             | `claude plugin update groundwork@monte3l`                                                  | `/plugin`, then **Installed**, the plugin, **Update now**                      |
+| Update automatically               | Not available                                                                              | `/plugin`, then **Marketplaces**, `monte3l`, **Enable auto-update**            |
+| Turn off or on                     | `claude plugin disable groundwork@monte3l`, then `claude plugin enable groundwork@monte3l` | `/plugin disable groundwork@monte3l`, then `/plugin enable groundwork@monte3l` |
+| Uninstall                          | `claude plugin uninstall groundwork@monte3l`                                               | `/plugin uninstall groundwork@monte3l`                                         |
+| Try a local change for one session | `claude --plugin-dir packages/plugin`, from the repository root                            | Not available                                                                  |
+| Run an older release               | Check out its tag, `@monte3l/groundwork@X.Y.Z`, then use `--plugin-dir`                    | Not available                                                                  |
 
 `monte3l` is not an official Anthropic marketplace, so Claude Code does not
 update its plugins automatically unless you turn auto-update on. After a change
@@ -78,10 +86,38 @@ in the version this plugin's `plugin.json` currently displays.
 
 ## What it runs, fetches and writes
 
-The plugin is skill text and metadata. It ships **no hooks, no MCP servers and
-no scripts**: Claude Code loads the `/customize` skill under `skills/` and
-nothing else runs on install. Everything below happens only while you run
-`/customize`. In adopt mode it confirms with you what to add and how to
+The plugin ships the `/groundwork:customize` skill under `skills/` and five
+guard hooks under `hooks/`. It ships **no MCP servers and no other scripts**,
+and nothing runs on install.
+
+### Guard hooks
+
+The hooks are copies of the baseline's own guards in
+`templates/core/.claude/hooks/`, with their `lib/` helpers. They need only
+Node.js built-ins, so the plugin has no dependencies to install.
+`node bin/sync-plugin-hooks.mjs` writes them and `hooks/hooks.json` from the
+baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
+
+| Hook                         | Runs on                    | Blocks                                                             |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| `guard-hub-src-writes.mjs`   | `Bash`, `Write` and `Edit` | A write to `src/` or tests from anyone but the writer spokes       |
+| `guard-branch-isolation.mjs` | `Write` and `Edit`         | A write to `src/` or tests while `HEAD` is `main`                  |
+| `guard-protected-paths.mjs`  | `Write` and `Edit`         | A hand edit to `dist/` or `coverage/`                              |
+| `guard-js-extension.mjs`     | `Write` and `Edit`         | A relative import without its `.js` extension                      |
+| `guard-no-commonjs.mjs`      | `Write` and `Edit`         | `require`, `module.exports`, `__dirname` and other CommonJS idioms |
+
+Each hook does nothing in a repository with no
+`.groundwork/groundwork.lock.json`, so a user-wide install never polices a
+project that did not opt in. It also does nothing where the project's
+`.claude/settings.json` registers its own copy of the same hook, so the two
+never both run. `guard-secret-writes`, `guard-double-background` and
+`guard-git-push-signed` are not in the plugin yet, because they have no such
+check: a project keeps its own copies of those three.
+
+### /groundwork:customize
+
+Everything below happens only while you run
+`/groundwork:customize`. In adopt mode it confirms with you what to add and how to
 resolve conflicts before it edits anything; in a freshly bootstrapped project
 it acts on the answers you give in its interview.
 

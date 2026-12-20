@@ -21,6 +21,7 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { parseJsonFlag, createReporter, repoRoot } from "./lib/report.mjs";
+import { PLUGIN_HOOKS } from "./sync-plugin-hooks.mjs";
 
 const root = repoRoot();
 const reporter = createReporter(parseJsonFlag(process.argv.slice(2)));
@@ -39,24 +40,44 @@ if (spawnSync("claude", ["--version"], { stdio: "ignore" }).error) {
   process.exit();
 }
 
-/** Each target, and the skills its validation must list as provided. */
+/**
+ * Each target, and the skills and hook files its validation must list as
+ * provided. A hook file counts when a provided hook's command or args name it
+ * under the plugin's `hooks/`, so a hooks.json that stops loading fails here.
+ */
 const targets = [
   {
-    label: "m3l-groundwork-customize plugin",
+    label: "groundwork plugin",
     path: "packages/plugin",
-    skills: ["m3l-groundwork-customize:customize"],
+    skills: ["groundwork:customize"],
+    hooks: PLUGIN_HOOKS,
   },
   {
     label: "subagent-rows mod (statusline pack copy)",
     path: "templates/packs/statusline/files/.claude/skills/subagent-rows",
     skills: [],
+    hooks: [],
   },
   {
     label: "subagent-rows mod (root copy)",
     path: ".claude/skills/subagent-rows",
     skills: [],
+    hooks: [],
   },
 ];
+
+/** The hook files in `hooks` that no provided hook names. */
+function missingHooks(report, hooks) {
+  const provided = Array.isArray(report.provides?.hooks)
+    ? report.provides.hooks
+    : [];
+  const text = provided.map((hook) =>
+    [hook?.command, ...(Array.isArray(hook?.args) ? hook.args : [])].join(" "),
+  );
+  return hooks.filter(
+    (name) => !text.some((line) => line.includes(`/hooks/${name}`)),
+  );
+}
 
 /** The validator's JSON report, or `undefined` when stdout is not one. */
 function parseReport(stdout) {
@@ -69,7 +90,7 @@ function parseReport(stdout) {
   }
 }
 
-for (const { label, path, skills } of targets) {
+for (const { label, path, skills, hooks } of targets) {
   const result = spawnSync(
     "claude",
     ["plugin", "validate", "--strict", "--json", path],
@@ -91,7 +112,16 @@ for (const { label, path, skills } of targets) {
     );
     continue;
   }
-  const loads = skills.length > 0 ? `, provides ${skills.join(", ")}` : "";
+  const absent = missingHooks(report, hooks);
+  if (absent.length > 0) {
+    reporter.fail(
+      `claude plugin validate: ${label} passed, but it no longer provides the hook(s) ${absent.join(", ")}`,
+    );
+    continue;
+  }
+  const names = [...skills];
+  if (hooks.length > 0) names.push(`${hooks.length} hook files`);
+  const loads = names.length > 0 ? `, provides ${names.join(", ")}` : "";
   reporter.ok(`claude plugin validate: ${label} passed${loads}`);
 }
 

@@ -22,7 +22,7 @@ Only `@monte3l/groundwork` (the CLI, `packages/cli`) ships to npm.
 `@monte3l/groundwork-plugin` (`/customize`, `packages/plugin`) is `private`
 and never published there -- it distributes only through the central
 `monte3l/m3l-plugins` marketplace (marketplace name `monte3l`, install id
-`m3l-groundwork-customize@monte3l`). That catalog lists it as a `git-subdir`
+`groundwork@monte3l`). That catalog lists it as a `git-subdir`
 source (this repo, path `packages/plugin`) **pinned to a release tag**
 (`@monte3l/groundwork@X.Y.Z`) and its commit. This repo ships no
 `marketplace.json` of its own, and a plugin repo must not.
