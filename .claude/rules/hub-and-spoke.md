@@ -71,6 +71,14 @@ the managed one, and if `guard-hub-src-writes.mjs`/`guard-branch-isolation.mjs`
 aren't among what's actually running, treat this section as an unenforced
 checklist rather than an enforced gate until confirmed otherwise.
 
+**The guards run only where this repo's `.claude/settings.json` hooks load:** a
+local session started in this folder, or a cloud session with only this
+repository. A project's cloud threads and a cloud session with several
+repositories skip them
+([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+so there hub-and-spoke is a rule with no guard. The groundwork plugin's copies still run wherever the plugin
+is enabled ([hook locations](https://code.claude.com/docs/en/hooks#hook-locations)).
+
 **An installed Claude Code mod is a second silent override, below managed
 settings.** Mods (plugin-shipped TypeScript handlers) are on by default from
 Claude Code 2.1.286 (the upstream mods admin page documents no terminal or
@@ -193,7 +201,7 @@ baseline's five agents.
 ## Why there is no opt-out
 
 CLAUDE.md's "Agent Operating Model" states the loop. The mandatory,
-hook-enforced shape was chosen with the maintainer during the self-adoption's
-Step 0, over two real alternatives: installing the harness without
+hook-enforced shape (where the hooks load, see above) was chosen with the
+maintainer during the self-adoption's Step 0, over two real alternatives: installing the harness without
 `guard-hub-src-writes.mjs` and `guard-branch-isolation.mjs`, or holding off
 entirely. It is not a default nobody looked at.
