@@ -7,6 +7,27 @@
           {
             "type": "command",
             "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-git-push-signed.mjs"],
+            "onFailure": "block",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-double-background.mjs"],
+            "onFailure": "block",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-secret-writes.mjs"],
+            "onFailure": "block",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-hub-src-writes.mjs"],
             "onFailure": "block",
             "timeout": 30
@@ -46,6 +67,25 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-hub-src-writes.mjs"],
+            "onFailure": "block",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-secret-writes.mjs"],
+            "onFailure": "block",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-secret-writes.mjs"],
             "onFailure": "block",
             "timeout": 30
           }

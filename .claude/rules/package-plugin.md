@@ -29,7 +29,8 @@ paths:
   `releases.md`). This repo carries no `marketplace.json`; develop locally
   with `claude --plugin-dir packages/plugin`.
 - **`hooks/` is generated.** `node bin/sync-plugin-hooks.mjs` copies the
-  gated guards and their `lib/` from `templates/core/.claude/hooks/` and
+  gated guards and their `lib/` from `templates/core/.claude/hooks/`, adds
+  `bin/lib/signed-range.mjs` to that `lib/` for the push guard, and
   builds `hooks.json` from the baseline's `settings.json`.
   `tests/plugin-hooks.test.ts` fails on any drift, so change the template and
   re-run the generator in the same commit. A shipped file may import only

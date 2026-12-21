@@ -86,33 +86,35 @@ in the version this plugin's `plugin.json` currently displays.
 
 ## What it runs, fetches and writes
 
-The plugin ships the `/groundwork:customize` skill under `skills/` and five
+The plugin ships the `/groundwork:customize` skill under `skills/` and eight
 guard hooks under `hooks/`. It ships **no MCP servers and no other scripts**,
 and nothing runs on install.
 
 ### Guard hooks
 
 The hooks are copies of the baseline's own guards in
-`templates/core/.claude/hooks/`, with their `lib/` helpers. They need only
-Node.js built-ins, so the plugin has no dependencies to install.
+`templates/core/.claude/hooks/`, with their `lib/` helpers and a copy of the
+baseline's `bin/lib/signed-range.mjs`, which the push guard needs. They need
+only Node.js built-ins, so the plugin has no dependencies to install.
 `node bin/sync-plugin-hooks.mjs` writes them and `hooks/hooks.json` from the
 baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
 
-| Hook                         | Runs on                    | Blocks                                                             |
-| ---------------------------- | -------------------------- | ------------------------------------------------------------------ |
-| `guard-hub-src-writes.mjs`   | `Bash`, `Write` and `Edit` | A write to `src/` or tests from anyone but the writer spokes       |
-| `guard-branch-isolation.mjs` | `Write` and `Edit`         | A write to `src/` or tests while `HEAD` is `main`                  |
-| `guard-protected-paths.mjs`  | `Write` and `Edit`         | A hand edit to `dist/` or `coverage/`                              |
-| `guard-js-extension.mjs`     | `Write` and `Edit`         | A relative import without its `.js` extension                      |
-| `guard-no-commonjs.mjs`      | `Write` and `Edit`         | `require`, `module.exports`, `__dirname` and other CommonJS idioms |
+| Hook                          | Runs on                                    | Blocks                                                                                    |
+| ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `guard-hub-src-writes.mjs`    | `Bash`, `Write` and `Edit`                 | A write to `src/` or tests from anyone but the writer spokes                              |
+| `guard-branch-isolation.mjs`  | `Write` and `Edit`                         | A write to `src/` or tests while `HEAD` is `main`                                         |
+| `guard-protected-paths.mjs`   | `Write` and `Edit`                         | A hand edit to `dist/` or `coverage/`                                                     |
+| `guard-js-extension.mjs`      | `Write` and `Edit`                         | A relative import without its `.js` extension                                             |
+| `guard-no-commonjs.mjs`       | `Write` and `Edit`                         | `require`, `module.exports`, `__dirname` and other CommonJS idioms                        |
+| `guard-secret-writes.mjs`     | `Bash`, `Write`, `Edit` and `NotebookEdit` | A dotenv file, or a real secret or token, written to disk                                 |
+| `guard-double-background.mjs` | `Bash`                                     | `run_in_background` stacked with `nohup`, `disown` or a trailing `&`                      |
+| `guard-git-push-signed.mjs`   | `Bash`                                     | A `git push` of an unsigned or unverified commit, only where git's `commit.gpgsign` is on |
 
 Each hook does nothing in a repository with no
 `.groundwork/groundwork.lock.json`, so a user-wide install never polices a
 project that did not opt in. It also does nothing where the project's
 `.claude/settings.json` registers its own copy of the same hook, so the two
-never both run. `guard-secret-writes`, `guard-double-background` and
-`guard-git-push-signed` are not in the plugin yet, because they have no such
-check: a project keeps its own copies of those three.
+never both run.
 
 ### /groundwork:customize
 
