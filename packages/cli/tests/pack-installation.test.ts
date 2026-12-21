@@ -2490,7 +2490,7 @@ describe("comparableManifestHash: valid JSON that is not an object", () => {
 
 describe("inspectPackInstallations: files the ledger allows to be absent", () => {
   const LEDGER = ".groundwork/installed-packs.json";
-  const GUARD = ".claude/hooks/guard-readonly-bash.mjs";
+  const GUARD = ".claude/hooks/inject-decision-gate.mjs";
   const STATUSLINE_SCRIPTS = [
     ".claude/hooks/statusline.mjs",
     ".claude/hooks/statusline-layout.mjs",

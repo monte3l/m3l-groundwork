@@ -1364,10 +1364,6 @@ describe("pack-install.md -- the staged-pack install procedure moved out of step
       "A project that still carries a `subagentStatusLine` key keeps it untouched",
     ],
     [
-      "harness-extras guard-readonly-bash skip is recorded in round1.dropped",
-      "skip that one hook too (the pack's `adoptNotes` allow it), record it in `round1.dropped` and say in Step 7 that it was skipped and why",
-    ],
-    [
       "verifySteps becomes a step in the project's real gate runner",
       "`wiring.verifySteps` becomes a step in whatever this project's real gate runner is",
     ],

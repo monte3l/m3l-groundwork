@@ -53,7 +53,7 @@ describe("harness-extras pack end-to-end", () => {
       ).toBe(true);
       expect(
         existsSync(
-          join(targetDir, ".claude", "hooks", "guard-readonly-bash.mjs"),
+          join(targetDir, ".claude", "hooks", "inject-decision-gate.mjs"),
         ),
       ).toBe(true);
 
@@ -104,11 +104,12 @@ describe("harness-extras pack end-to-end", () => {
           e.hooks.map((h) => [h.command, ...(h.args ?? [])].join(" ")),
         ),
       );
-      // The baseline registers 18 hook commands (1 UserPromptSubmit + 4
-      // PreToolUse[Bash] + 6 PreToolUse[Write|Edit] + 1 PreToolUse[NotebookEdit]
-      // + 6 PostToolUse, one per Write/Edit x .ts/.mts/.cts); this pack's
-      // wiring.settings adds 4 more (PreCompact, SessionStart and two
-      // PreToolUse[Bash]) for 22 total.
+      // The baseline registers 18 hook commands (5 PreToolUse[Bash], now
+      // including guard-readonly-bash, + 6 PreToolUse[Write|Edit] + 1
+      // PreToolUse[NotebookEdit] + 6 PostToolUse, one per Write/Edit x
+      // .ts/.mts/.cts); this pack's wiring.settings adds 4 more
+      // (UserPromptSubmit, PreCompact, SessionStart and one PreToolUse[Bash])
+      // for 22 total.
       expect(allCommands).toHaveLength(22);
       expect(
         allCommands.some((c) => c.includes("write-compact-handoff.mjs")),
@@ -117,7 +118,7 @@ describe("harness-extras pack end-to-end", () => {
         allCommands.some((c) => c.includes("reinject-compact-handoff.mjs")),
       ).toBe(true);
       expect(
-        allCommands.some((c) => c.includes("guard-readonly-bash.mjs")),
+        allCommands.some((c) => c.includes("inject-decision-gate.mjs")),
       ).toBe(true);
       // The baseline's own PreToolUse[Bash] guards are still present.
       expect(

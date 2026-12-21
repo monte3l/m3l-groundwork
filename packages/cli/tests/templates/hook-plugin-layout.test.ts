@@ -27,15 +27,6 @@ import { afterEach, describe, expect, it, test } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
 const coreHooks = join(repoRoot, "templates", "core", ".claude", "hooks");
-const packHooks = join(
-  repoRoot,
-  "templates",
-  "packs",
-  "harness-extras",
-  "files",
-  ".claude",
-  "hooks",
-);
 const hookContextPath = join(coreHooks, "lib", "hook-context.mjs");
 const signedRangePath = join(
   repoRoot,
@@ -85,7 +76,7 @@ function git(cwd: string, ...args: string[]): void {
   }
 }
 
-/** Copies every core hook, its lib/ directory and the pack hook into `dest`. */
+/** Copies every core hook, and its lib/ directory into `dest`. */
 function installHooks(dest: string): void {
   mkdirSync(dest, { recursive: true });
   for (const file of readdirSync(coreHooks)) {
@@ -93,10 +84,6 @@ function installHooks(dest: string): void {
   }
   cpSync(join(coreHooks, "lib"), join(dest, "lib"), { recursive: true });
   cpSync(signedRangePath, join(dest, "lib", "signed-range.mjs"));
-  cpSync(
-    join(packHooks, "guard-readonly-bash.mjs"),
-    join(dest, "guard-readonly-bash.mjs"),
-  );
 }
 
 interface RepoOptions {
