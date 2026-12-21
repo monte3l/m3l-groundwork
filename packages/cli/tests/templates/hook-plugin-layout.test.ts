@@ -37,6 +37,14 @@ const packHooks = join(
   "hooks",
 );
 const hookContextPath = join(coreHooks, "lib", "hook-context.mjs");
+const signedRangePath = join(
+  repoRoot,
+  "templates",
+  "core",
+  "bin",
+  "lib",
+  "signed-range.mjs",
+);
 const agentRosterPath = join(coreHooks, "lib", "agent-roster.mjs");
 
 // Built by concatenation so this file does not trip the write guards that
@@ -84,6 +92,7 @@ function installHooks(dest: string): void {
     if (file.endsWith(".mjs")) cpSync(join(coreHooks, file), join(dest, file));
   }
   cpSync(join(coreHooks, "lib"), join(dest, "lib"), { recursive: true });
+  cpSync(signedRangePath, join(dest, "lib", "signed-range.mjs"));
   cpSync(
     join(packHooks, "guard-readonly-bash.mjs"),
     join(dest, "guard-readonly-bash.mjs"),
@@ -126,6 +135,13 @@ function makeRepo(base: string, options: RepoOptions): string {
   }
   git(repo, "add", ...tracked);
   git(repo, "commit", "-q", "-m", "init");
+  // Opt in to signing after the (unsigned) init commit, so the push guard vets
+  // main and finds it unsigned. It only switches the push guard on: git()
+  // always passes -c commit.gpgsign=false for fixture commits.
+  const cfg = spawnSync("git", ["config", "commit.gpgsign", "true"], {
+    cwd: repo,
+  });
+  if (cfg.status !== 0) throw new Error("git config commit.gpgsign failed");
   return repo;
 }
 
@@ -161,6 +177,22 @@ const HOOKS: readonly HookCase[] = [
       tool_input: { command: "rm -rf x" },
       agent_type: "code-reviewer",
       agent_id: "a1b2c3d4",
+    }),
+  },
+  // Built by concatenation so this file does not name a dotenv path literally.
+  { name: "guard-secret-writes.mjs", payload: write("." + "env", "X=1") },
+  {
+    name: "guard-double-background.mjs",
+    payload: () => ({
+      tool_name: "Bash",
+      tool_input: { command: "sleep 1 &", run_in_background: true },
+    }),
+  },
+  {
+    name: "guard-git-push-signed.mjs",
+    payload: () => ({
+      tool_name: "Bash",
+      tool_input: { command: "git push origin main" },
     }),
   },
 ];
@@ -641,7 +673,7 @@ describe("a project's copy of guard-hub-src-writes follows the repository its pa
 
 describe("a plugin's copy follows the repository its payload targets", () => {
   const WRITE_HOOK_CASES = HOOK_CASES.filter(
-    ([name]) => name !== READONLY_BASH.name,
+    ([, hook]) => toolOf(hook) === "Write",
   );
   const bashInto = (repo: string) => ({
     tool_name: "Bash",
@@ -1143,5 +1175,122 @@ describe("hook-context legacy and target helpers", async () => {
         tool_input: { command: "ls /usr 2>/dev/null > /proc/x" },
       }),
     ).toEqual(["/usr"]);
+  });
+});
+
+const NEW_GATED = [
+  "guard-secret-writes.mjs",
+  "guard-double-background.mjs",
+  "guard-git-push-signed.mjs",
+].map((name) => [name, hookNamed(name)] as const);
+
+/** Runs a hook with raw stdin that is not JSON; `cwd` is the repo. */
+function runNonJson(hookPath: string, repo: string, pluginRoot?: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env["CLAUDE_PLUGIN_ROOT"];
+  delete env["CLAUDE_PROJECT_DIR"];
+  if (pluginRoot !== undefined) env["CLAUDE_PLUGIN_ROOT"] = pluginRoot;
+  return spawnSync("node", [hookPath], {
+    input: "this is not json",
+    cwd: repo,
+    env,
+    encoding: "utf8",
+  });
+}
+
+describe("the plugin gate runs before the payload-unreadable fail-closed check", () => {
+  test.each(NEW_GATED)(
+    "%s in a plugin stands down on non-JSON input in a repo with no lock",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: false });
+      const plugin = makePlugin(base);
+      expect(runNonJson(pluginHook(plugin, hook), repo, plugin).status).toBe(0);
+    },
+  );
+
+  test.each(NEW_GATED)(
+    "%s in a plugin still fails closed on non-JSON input with a lock",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: true });
+      const plugin = makePlugin(base);
+      expect(runNonJson(pluginHook(plugin, hook), repo, plugin).status).toBe(2);
+    },
+  );
+
+  test.each(NEW_GATED)(
+    "%s as a project copy fails closed on non-JSON input with no lock",
+    (_n, hook) => {
+      const repo = makeRepo(makeTmp(), { lock: false, projectHooks: true });
+      expect(runNonJson(projectHook(repo, hook), repo).status).toBe(2);
+    },
+  );
+});
+
+describe("a plugin copy whose lib/hook-context.mjs is unusable", () => {
+  /** Plugin with only the guard in hooks/; the push guard's helper goes to <base>/bin/lib. */
+  function bareGuardPlugin(base: string, name: string): string {
+    const plugin = join(base, "plugin");
+    mkdirSync(join(plugin, "hooks"), { recursive: true });
+    cpSync(join(coreHooks, name), join(plugin, "hooks", name));
+    mkdirSync(join(base, "bin", "lib"), { recursive: true });
+    cpSync(signedRangePath, join(base, "bin", "lib", "signed-range.mjs"));
+    return plugin;
+  }
+
+  test.each(NEW_GATED)(
+    "%s with no lib/ warns and runs as a project copy, blocking without a lock",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: false });
+      const plugin = bareGuardPlugin(base, hook.name);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).toBe(2);
+      expect(out.stderr).toContain(
+        "lib/hook-context.mjs is missing or unreadable",
+      );
+      expect(out.stderr).toContain("running as a project's copy");
+    },
+  );
+
+  test.each(NEW_GATED)(
+    "%s fails closed when pluginSkipReason throws",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, { lock: true });
+      const plugin = bareGuardPlugin(base, hook.name);
+      mkdirSync(join(plugin, "hooks", "lib"));
+      writeFileSync(
+        join(plugin, "hooks", "lib", "hook-context.mjs"),
+        'export function pluginSkipReason() { throw new Error("boom"); }\n',
+      );
+      cpSync(signedRangePath, join(plugin, "hooks", "lib", "signed-range.mjs"));
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).not.toBe(0);
+    },
+  );
+});
+
+describe("a project copy runs without a .claude/hooks/lib directory", () => {
+  test.each(NEW_GATED)("%s still blocks its blocking payload", (_n, hook) => {
+    const repo = makeRepo(makeTmp(), { lock: false });
+    mkdirSync(join(repo, ".claude", "hooks"), { recursive: true });
+    cpSync(join(coreHooks, hook.name), projectHook(repo, hook));
+    mkdirSync(join(repo, "bin", "lib"), { recursive: true });
+    cpSync(signedRangePath, join(repo, "bin", "lib", "signed-range.mjs"));
+    expect(run(projectHook(repo, hook), hook.payload(repo), repo).status).toBe(
+      2,
+    );
   });
 });
