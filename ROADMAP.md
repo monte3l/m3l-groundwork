@@ -50,7 +50,7 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
   - The baseline's guard hooks are no longer copied into projects, because the plugin runs them. An upgrade removes only the hook copies recorded in `.groundwork/groundwork.lock.json`.
   - The Node 22 floor stays until Node 22's end of life on 30 April 2027.
 
-  1.10.0, the last 1.x minor, warns about each break during install and upgrade, and 2.0.0 ships at least two weeks after it. See the README's ["Coming in 2.0.0"](README.md#coming-in-200). (tracker: M3L-374)
+  1.10.0 and 1.11.0, the last 1.x minors, warn about each break during install and upgrade, and 2.0.0 ships at least two weeks after the release that first prints each warning. See the README's ["Coming in 2.0.0"](README.md#coming-in-200). (tracker: M3L-374)
 
 - **`pnpm/setup` for the rest of CI.** The main lanes, the daily audit and
   mutation testing have moved. The publish jobs, the replay, the soak, the
