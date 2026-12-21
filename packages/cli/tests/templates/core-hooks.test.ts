@@ -435,6 +435,118 @@ describe("post-edit-verify resolves the worktree root, not CLAUDE_PROJECT_DIR", 
     expect(cwds).not.toContain(repoRoot);
   });
 
+  it.each([
+    ["--phase=slow", 0, false],
+    ["--phase=fast", 2, true],
+  ] as [string, number, boolean][])(
+    "with no node_modules in the worktree, %s exits %i (reports node_modules: %s) and runs no pnpm",
+    (phaseArg, status, reports) => {
+      const { repoRoot, worktreeDir, filePath } = buildRepoWithWorktree(false);
+      installStubPnpm();
+
+      const result = spawnSync(
+        "node",
+        [join(hooksDir, "post-edit-verify.mjs"), phaseArg],
+        {
+          input: JSON.stringify({
+            tool_name: "Write",
+            tool_input: { file_path: filePath },
+            cwd: worktreeDir,
+          }),
+          encoding: "utf8",
+          env: {
+            ...envWithoutRepoLocals(),
+            PATH: `${stubBinDir}:${process.env["PATH"] ?? ""}`,
+            CLAUDE_PROJECT_DIR: repoRoot,
+            STUB_LOG: logFile,
+          },
+        },
+      );
+
+      expect(result.status, result.stderr).toBe(status);
+      expect(result.stderr.includes("node_modules")).toBe(reports);
+      expect(existsSync(logFile)).toBe(false);
+    },
+  );
+
+  it.each([
+    {
+      phase: "fast",
+      args: ["--phase=fast"],
+      present: ["exec prettier --write", "exec eslint "],
+      absent: ["typecheck", "vitest related"],
+    },
+    {
+      phase: "slow",
+      args: ["--phase=slow"],
+      present: ["typecheck", "vitest related", "exec eslint "],
+      absent: ["prettier"],
+    },
+    {
+      phase: "none (all)",
+      args: [] as string[],
+      present: [
+        "exec prettier --write",
+        "typecheck",
+        "vitest related",
+        "exec eslint ",
+      ],
+      absent: [] as string[],
+    },
+  ])(
+    "runs only the $phase steps for the matching --phase argument",
+    ({ phase, args, present, absent }) => {
+      const { repoRoot, worktreeDir, filePath } = buildRepoWithWorktree(true);
+      mkdirSync(join(worktreeDir, "tests"), { recursive: true });
+      installStubPnpm();
+
+      const result = spawnSync(
+        "node",
+        [join(hooksDir, "post-edit-verify.mjs"), ...args],
+        {
+          input: JSON.stringify({
+            tool_name: "Write",
+            tool_input: { file_path: filePath },
+            cwd: worktreeDir,
+          }),
+          encoding: "utf8",
+          env: {
+            ...envWithoutRepoLocals(),
+            PATH: `${stubBinDir}:${process.env["PATH"] ?? ""}`,
+            CLAUDE_PROJECT_DIR: repoRoot,
+            STUB_LOG: logFile,
+          },
+        },
+      );
+
+      expect(result.status, result.stderr).toBe(0);
+      const calls = readFileSync(logFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("\t")[1] ?? "");
+      for (const fragment of present) {
+        expect(
+          calls.some((c) => c.includes(fragment)),
+          `${phase}: expected a call containing "${fragment}" in ${JSON.stringify(calls)}`,
+        ).toBe(true);
+      }
+      for (const fragment of absent) {
+        expect(
+          calls.some((c) => c.includes(fragment)),
+          `${phase}: unexpected call containing "${fragment}" in ${JSON.stringify(calls)}`,
+        ).toBe(false);
+      }
+      // eslint on the edited file is a fast step; eslint on tests/ is slow.
+      const eslintCalls = calls.filter((c) => c.startsWith("exec eslint "));
+      expect(eslintCalls.some((c) => c.endsWith("a.ts"))).toBe(
+        phase !== "slow",
+      );
+      expect(eslintCalls.some((c) => c.endsWith("tests"))).toBe(
+        phase !== "fast",
+      );
+    },
+  );
+
   it("skips with a node_modules hint on stderr, and never spawns a step, when the worktree has no dependencies installed", () => {
     const { repoRoot, worktreeDir, filePath } = buildRepoWithWorktree(false);
     installStubPnpm();

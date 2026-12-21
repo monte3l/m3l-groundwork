@@ -33,9 +33,14 @@
  * eslint runs in-loop (not just at the hub's `pnpm lint` gate) so eslint-only
  * failures surface here, not a round later.
  *
+ * Steps 1-2 run synchronously (`--phase=fast`); steps 3-5 run in the
+ * background as an `asyncRewake` hook (`--phase=slow`), so a long typecheck or
+ * test run never holds the next edit (see `verifyPhase`).
+ *
  * On any failure it exits 2 with a concise stderr summary, which Claude Code
- * surfaces back to the model as advisory feedback. The edit has already been
- * applied -- this is a nudge, not a hard gate.
+ * surfaces back to the model as advisory feedback (for the background phase,
+ * as a reminder that wakes Claude). The edit has already been applied -- this
+ * is a nudge, not a hard gate.
  *
  * Worktree correctness: `CLAUDE_PROJECT_DIR` is pinned to the session's
  * ORIGINAL project root and stays there even after the session moves into a
@@ -141,6 +146,34 @@ export function resolveVerifyRoot(
   return root === "" ? fallback : root;
 }
 
+/**
+ * Which steps this run covers, from a `--phase=<name>` argument.
+ *
+ * `.claude/settings.json` registers the hook twice per TypeScript file
+ * pattern: once with `--phase=fast` (format and lint the edited file,
+ * synchronously, so the file is clean before the next edit) and once with
+ * `--phase=slow` (typecheck and related tests) as an `asyncRewake` hook,
+ * because those take minutes in this repository and would otherwise hold
+ * every edit. The slow run wakes Claude only when it fails. With no
+ * `--phase` argument every step runs, which is what the `.mjs`/`.js`
+ * registrations use (they only ever reach steps 1-2).
+ *
+ * Both registrations start together, so the slow phase can read the file
+ * while the fast phase's formatter rewrites it; a rare spurious failure is
+ * only advisory. Claude Code's hooks reference documents `asyncRewake` with no
+ * version note, and its changelog already fixes it in 2.1.333. A client that
+ * ignores the key would run the slow phase as an ordinary blocking hook, up
+ * to its 600-second timeout.
+ *
+ * @param {readonly string[]} argv Arguments after the script path.
+ * @returns {"fast" | "slow" | "all"}
+ */
+export function verifyPhase(argv) {
+  const arg = argv.find((a) => a.startsWith("--phase="));
+  const value = arg?.slice("--phase=".length);
+  return value === "fast" || value === "slow" ? value : "all";
+}
+
 // Kept as a duplicated, self-contained block rather than a shared helper --
 // see the comment on `defaultGitFor` above. `import.meta.url` is
 // symlink-resolved by Node's ESM loader but `process.argv[1]` is not, so
@@ -232,8 +265,16 @@ if (isEntryPoint()) {
   // does -- "install dependencies" is actionable feedback, and a silent
   // exit 0 here would just be a quieter version of the bug this file exists
   // to fix.
+  const phase = verifyPhase(process.argv.slice(2));
+  const runsFast = phase !== "slow";
+  const runsSlow = phase !== "fast";
+
+  // The fast phase already reports a missing install or a missing `pnpm` for
+  // the same edit, so the background phase exits quietly instead of waking
+  // Claude a second time with the same message.
   const depsDir = pkgDir ?? root;
   if (!fs.existsSync(path.join(depsDir, "node_modules"))) {
+    if (phase === "slow") process.exit(0);
     process.stderr.write(
       `post-edit-verify: no node_modules under \`${depsDir}\` -- run ` +
         "`pnpm install` there before this edit can be verified.\n",
@@ -282,9 +323,11 @@ if (isEntryPoint()) {
   // 1. Format the edited file (best-effort; a parse error is itself signal).
   // Runs for every matched file, `templates/**` included -- Prettier covers
   // it the same way the root `pnpm format` script does.
-  const fmt = run("pnpm", ["exec", "prettier", "--write", abs]);
-  if (fmt && fmt.status !== 0) {
-    failures.push(`prettier:\n${(fmt.stderr || fmt.stdout || "").trim()}`);
+  if (runsFast) {
+    const fmt = run("pnpm", ["exec", "prettier", "--write", abs]);
+    if (fmt && fmt.status !== 0) {
+      failures.push(`prettier:\n${(fmt.stderr || fmt.stdout || "").trim()}`);
+    }
   }
 
   // 2. Lint the edited file (single file; flat config resolves from repo root
@@ -293,14 +336,14 @@ if (isEntryPoint()) {
   //    Skipped under `templates/**`: the root `eslint.config.js` excludes it
   //    entirely (it ships its own toolchain into every bootstrapped project),
   //    so running eslint against it here would only report "file ignored".
-  if (!underTemplates) {
+  if (runsFast && !underTemplates) {
     const lint = run("pnpm", ["exec", "eslint", abs]);
     if (lint && lint.status !== 0) {
       failures.push(`eslint:\n${(lint.stdout || lint.stderr || "").trim()}`);
     }
   }
 
-  if (runsFullBattery && pkgDir !== undefined) {
+  if (runsSlow && runsFullBattery && pkgDir !== undefined) {
     // 3. Type-check the owning package. Neither package.json defines its own
     //    `typecheck` script (only the root does, `tsc -b --force` over both
     //    projects at once) -- invoke `tsc -b` directly against the owning
@@ -354,7 +397,7 @@ if (isEntryPoint()) {
     process.exit(2);
   }
 
-  if (toolMissing) {
+  if (toolMissing && phase !== "slow") {
     process.stderr.write(
       "post-edit-verify: `pnpm` was not found on PATH -- checks skipped.\n",
     );

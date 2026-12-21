@@ -6,9 +6,10 @@ paths:
 
 # Subagent dispatch rules (hub-and-spoke TDD loop, truncation prevention & recovery)
 
-> The terse checklist consulted when dispatching or resuming a spoke. No
-> natural path-glob covers "dispatching a subagent," so this rule is also
-> referenced from CLAUDE.md's Agent Operating Model section.
+> The full record behind dispatching and resuming a spoke. No path-glob
+> covers "dispatching a subagent," so CLAUDE.md's Agent Operating Model
+> section carries the short form that every session loads, and this file
+> loads when you edit the skills or agents it governs.
 
 ## The loop
 

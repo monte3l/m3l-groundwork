@@ -109,6 +109,7 @@ describe("statusline pack end-to-end", () => {
       };
       expect(Object.keys(settings)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
         "statusLine",
