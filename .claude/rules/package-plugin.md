@@ -36,6 +36,12 @@ paths:
   re-run the generator in the same commit. A shipped file may import only
   `node:` built-ins and its `./lib/` siblings: the marketplace installs only
   this folder and installs no dependencies.
+- **`skills/customize/*.ts` is generated too.** `node bin/sync-plugin-skill.mjs`
+  copies the four map modules from `src/` beside `SKILL.md`, because a
+  marketplace install loads this folder as it is and the skill reads them
+  from its own directory. `src/` stays the tested source, and
+  `tests/customize-skill-files.test.ts` fails on drift or on a file the
+  skill names that the folder lacks.
 - **`SKILL.md` edits change `/customize`'s behaviour,** so run
   `pnpm test:e2e`. The behavioural evals (`pnpm eval`) are paid and never
   part of `verify`; `evals.md` covers them.

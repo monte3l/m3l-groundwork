@@ -53,6 +53,10 @@ export default defineConfig(
       // a copy would be redundant with -- and could drift from -- linting
       // the original.
       ".claude/skills/customize/*.ts",
+      // The same copies in the plugin tree, written by
+      // bin/sync-plugin-skill.mjs so a marketplace install finds them beside
+      // SKILL.md. A drift test keeps them equal to packages/plugin/src.
+      "packages/plugin/skills/customize/*.ts",
       "packages/plugin/skills/**/*.md",
       // Byte-for-byte copies of templates/core/.claude/hooks/, written by
       // bin/sync-plugin-hooks.mjs. The originals are linted as the emitted
