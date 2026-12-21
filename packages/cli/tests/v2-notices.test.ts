@@ -10,6 +10,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { buildLock } from "../src/lock.js";
 import type { Lock, LockFile } from "../src/lock.js";
 import {
+  DECISION_GATE_HOOK_PATH,
   formatV2Notices,
   lockOwnedHookCopies,
   v2Notices,
@@ -20,6 +21,8 @@ const CUSTOMIZE_TEXT =
   "/customize becomes /groundwork:customize: 2.0.0 ships it in the groundwork Claude Code plugin.";
 const HOOK_TEXT =
   "2.0.0 stops installing copies of the guard hooks: the groundwork plugin runs them.";
+const DECISION_GATE_TEXT =
+  "2.0.0 replaces the inject-decision-gate hook with guard-readonly-bash in the baseline and moves the decision gate to the harness-extras pack: add that pack to keep it.";
 const NODE_TEXT =
   "Node 22 stays supported until 30 April 2027, its end of life. Move to Node 24 or later before then.";
 
@@ -27,6 +30,7 @@ const QUIET: V2NoticeFacts = {
   customize: false,
   installsHookCopies: false,
   lockOwnedHookCopies: 0,
+  decisionGate: false,
   nodeVersion: "24.1.0",
 };
 
@@ -91,6 +95,24 @@ describe("v2Notices", () => {
     ]);
   });
 
+  it("exports the decision gate hook path", () => {
+    expect(DECISION_GATE_HOOK_PATH).toBe(
+      ".claude/hooks/inject-decision-gate.mjs",
+    );
+  });
+
+  it("returns the decision gate notice with its exact text", () => {
+    expect(v2Notices({ ...QUIET, decisionGate: true })).toEqual([
+      { id: "decision-gate", text: DECISION_GATE_TEXT },
+    ]);
+  });
+
+  it("does not switch the decision gate notice on from the hook facts alone", () => {
+    expect(ids({ installsHookCopies: true, lockOwnedHookCopies: 4 })).toEqual([
+      "hook-copies",
+    ]);
+  });
+
   it("returns the node notice with its exact text on Node 22", () => {
     expect(v2Notices({ ...QUIET, nodeVersion: "22.13.0" })).toEqual([
       { id: "node-22", text: NODE_TEXT },
@@ -118,16 +140,18 @@ describe("v2Notices", () => {
     },
   );
 
-  it("returns every notice in the order customize, hooks, node", () => {
+  it("returns every notice in the order customize, hooks, decision gate, node", () => {
     const notices = v2Notices({
       customize: true,
       installsHookCopies: true,
       lockOwnedHookCopies: 2,
+      decisionGate: true,
       nodeVersion: "22.13.0",
     });
     expect(notices.map((notice) => notice.id)).toEqual([
       "customize-rename",
       "hook-copies",
+      "decision-gate",
       "node-22",
     ]);
   });
@@ -137,6 +161,7 @@ describe("v2Notices", () => {
       "customize-rename",
     ]);
     expect(ids({ lockOwnedHookCopies: 3 })).toEqual(["hook-copies"]);
+    expect(ids({ decisionGate: true })).toEqual(["decision-gate"]);
   });
 
   it("types its notices", () => {
@@ -156,6 +181,7 @@ describe("formatV2Notices", () => {
         customize: true,
         installsHookCopies: true,
         lockOwnedHookCopies: 0,
+        decisionGate: true,
         nodeVersion: "22.1.0",
       }),
     );
@@ -164,6 +190,7 @@ describe("formatV2Notices", () => {
         "Coming in 2.0.0:",
         `  - ${CUSTOMIZE_TEXT}`,
         `  - ${HOOK_TEXT}`,
+        `  - ${DECISION_GATE_TEXT}`,
         `  - ${NODE_TEXT}`,
       ].join("\n"),
     );
