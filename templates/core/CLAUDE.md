@@ -86,7 +86,11 @@ Skills, each in `.claude/skills/<name>/`:
 - `typescript-guidance` / `harness-guidance` — live research and refresh
   sweeps (see Freshness).
 
-**The guards raise the bar; they are not a proof.** The hook screens `Bash`
+**The guards raise the bar; they are not a proof.** They run only where
+Claude Code loads this project's `.claude/settings.json` hooks; a project's
+cloud threads and a cloud session with several repositories skip them
+([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+so there hub-and-spoke is a rule with no guard. The hook screens `Bash`
 only for visible writes into `src/`/`tests/`, and an indirect write (a script,
 `eval`, a formatter, `git rm`) gets past it. A managed deployment or an
 installed mod can disable the guards without a trace: on a machine you don't

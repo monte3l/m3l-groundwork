@@ -119,7 +119,9 @@ dependency -- there isn't one (`packages/cli/package.json`'s
   someone other than its author. There is no standing bypass
   path for source or test writes on `main` either: `guard-hub-src-writes.mjs`
   and `guard-branch-isolation.mjs` enforce the
-  [hub-and-spoke](glossary.md#hub-and-spoke) model unconditionally.
+  [hub-and-spoke](glossary.md#hub-and-spoke) model with no opt-out, in every
+  session that loads this repository's `.claude/settings.json` hooks (see the
+  limits below).
 - **Separation of privilege.** Publishing a release needs two independent
   approvals from the same person acting in two different capacities: the
   `release` GitHub environment's required-reviewer gate (before the git
@@ -346,6 +348,15 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
   bound by the staged files' hashes. A pack's own `pack.json`/`wiring`
   fragment is also inside this project's trusted-content boundary (see the
   table above).
+- **The hub-and-spoke and branch guards run only where this repository's
+  hooks load.** That is a local session started in the repository folder, or
+  a cloud session with only this repository. A project's cloud threads and a
+  cloud session with several repositories do not apply a repository's
+  `.claude/settings.json` hooks
+  ([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+  so there hub-and-spoke is a rule with no guard. The groundwork plugin's copies
+  of the guards load wherever the plugin is enabled
+  ([hook locations](https://code.claude.com/docs/en/hooks#hook-locations)).
 - **The hub-and-spoke and branch guards can be overridden by an installed
   Claude Code mod, or by managed settings.** A mod that handles `tool.check`
   can approve a call a project `PreToolUse` hook blocked, unless managed
