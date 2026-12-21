@@ -18,9 +18,9 @@
  * each calls `pluginSkipReason` from `lib/hook-context.mjs`, which does
  * nothing without `.groundwork/groundwork.lock.json` or when the project
  * registers its own copy. `guard-secret-writes`, `guard-double-background`
- * and `guard-git-push-signed` have no such gate yet (they are org starters),
- * so a user-scoped plugin would police every repository; they stay out until
- * they gain it.
+ * and `guard-git-push-signed` carry the same gate, loaded dynamically, but are
+ * not listed yet: shipping them is a separate change (the push guard also
+ * needs `signed-range.mjs` in `lib/`).
  *
  *   node bin/sync-plugin-hooks.mjs          write the copies
  *   node bin/sync-plugin-hooks.mjs --check  report drift, exit 1 on any

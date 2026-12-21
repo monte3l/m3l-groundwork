@@ -649,6 +649,29 @@ export function isSecretBash(command) {
   return reasons;
 }
 
+// A plugin's copy stands down outside a groundwork project and where the
+// project registers its own copy (lib/hook-context.mjs). The helper is loaded
+// here, not imported: the template sync can refresh this file into a repository
+// with no .claude/hooks/lib/, and a static import would then crash the hook and,
+// under onFailure: "block", refuse every call. A plugin always ships lib/, so a
+// copy without it is a project's own copy, which never stands down.
+async function pluginSkipReason(input) {
+  let lib = null;
+  let why = "no pluginSkipReason export";
+  try {
+    lib = await import("./lib/hook-context.mjs");
+  } catch (error) {
+    why = error instanceof Error ? error.message : String(error);
+  }
+  if (typeof lib?.pluginSkipReason !== "function") {
+    if (process.env.CLAUDE_PLUGIN_ROOT) {
+      process.stderr.write(`[guard-secret-writes] lib/hook-context.mjs is missing or unreadable (${why}); running as a project's copy.\n`);
+    }
+    return null;
+  }
+  return lib.pluginSkipReason(import.meta.url, input);
+}
+
 // Kept as a duplicated, self-contained block in every hook file rather than
 // imported from a shared helper -- each hook stays a single independent
 // file, which keeps this project's hook count easy to reason about against
@@ -673,6 +696,9 @@ if (isEntryPoint()) {
   } catch {
     input = null;
   }
+  // Before the payload check, so a plugin's copy outside a groundwork project
+  // does nothing at all; the cwd then falls back to this process's own.
+  if ((await pluginSkipReason(input)) !== null) process.exit(0);
   // A payload that cannot be read cannot be judged, so fail closed. The hook is
   // registered with onFailure: "block", which covers a crash but not a
   // deliberate exit 0, and exit 0 means allow.
