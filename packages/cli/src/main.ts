@@ -106,6 +106,7 @@ import { packCatalogueJson, packStatusJson } from "./json-output.js";
 import { outputWidth } from "./text-layout.js";
 import { LOCK_FILE, readLock } from "./lock.js";
 import {
+  DECISION_GATE_HOOK_PATH,
   formatV2Notices,
   lockOwnedHookCopies,
   v2Notices,
@@ -746,7 +747,7 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
     ),
   );
   printSetupBlock();
-  printV2Notices(targetDir, true);
+  printV2Notices(targetDir, true, true);
 }
 
 /**
@@ -1284,6 +1285,7 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
   printV2Notices(
     options.targetDir,
     stagedBaselineFiles.some((file) => file.path.startsWith(".claude/hooks/")),
+    stagedBaselineFiles.some((file) => file.path === DECISION_GATE_HOOK_PATH),
   );
 }
 
@@ -1291,17 +1293,24 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
  * Prints the "Coming in 2.0.0:" block ({@link formatV2Notices}) on stderr,
  * so a `--json` stdout stays one document. Called only at the end of a run
  * that succeeded: every such run points the user at /customize, and
- * `installsHookCopies` says whether this one wrote or staged hook copies.
- * The hook count comes from the project's lock; an absent or unreadable
- * lock counts none. The run has already succeeded by now, so a lock read
+ * `installsHookCopies` says whether this one wrote or staged hook copies,
+ * and `installsDecisionGate` whether it wrote or staged the decision gate
+ * hook ({@link DECISION_GATE_HOOK_PATH}). The hook count comes from the
+ * project's lock, and the decision gate notice also prints when the lock
+ * records that hook as an installed core file; an absent or unreadable lock
+ * counts none. The run has already succeeded by now, so a lock read
  * that throws only warns (one line naming the cause) and the block still
  * prints, never turning a finished run into a failure.
  */
-function printV2Notices(targetDir: string, installsHookCopies: boolean): void {
-  let owned = 0;
+function printV2Notices(
+  targetDir: string,
+  installsHookCopies: boolean,
+  installsDecisionGate: boolean,
+): void {
+  let owned: readonly string[] = [];
   try {
     const read = readLock(targetDir);
-    owned = "lock" in read ? lockOwnedHookCopies(read.lock).length : 0;
+    owned = "lock" in read ? lockOwnedHookCopies(read.lock) : [];
   } catch (error) {
     console.warn(
       `warning: could not read ${LOCK_FILE} for the 2.0.0 notices (${error instanceof Error ? error.message : String(error)})`,
@@ -1311,7 +1320,9 @@ function printV2Notices(targetDir: string, installsHookCopies: boolean): void {
     v2Notices({
       customize: true,
       installsHookCopies,
-      lockOwnedHookCopies: owned,
+      lockOwnedHookCopies: owned.length,
+      decisionGate:
+        installsDecisionGate || owned.includes(DECISION_GATE_HOOK_PATH),
       nodeVersion: process.versions.node,
     }),
   );
@@ -1422,7 +1433,7 @@ export function main(
       verbose: options.verbose,
       json: options.json,
     });
-    printV2Notices(options.targetDir, false);
+    printV2Notices(options.targetDir, false, false);
     return code;
   }
 
@@ -1434,7 +1445,7 @@ export function main(
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
     });
-    printV2Notices(options.targetDir, false);
+    printV2Notices(options.targetDir, false, false);
     return code;
   }
 
@@ -1457,7 +1468,7 @@ export function main(
   if (options.addPacks.length > 0) {
     // Staging only: never through mode detection, never a fresh or adopt run.
     runAddPack(options);
-    printV2Notices(options.targetDir, false);
+    printV2Notices(options.targetDir, false, false);
     return undefined;
   }
 

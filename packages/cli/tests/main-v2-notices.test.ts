@@ -35,6 +35,7 @@ import { runCheckUpdate } from "../src/check-update.js";
 import { runRecordUpdate } from "../src/record-update.js";
 import { runRegisterPack } from "../src/register-pack.js";
 import { runUpdate } from "../src/update.js";
+import { DECISION_GATE_HOOK_PATH } from "../src/v2-notices.js";
 
 vi.mock("../src/git.js", () => ({ gitInit: vi.fn(), runInstall: vi.fn() }));
 vi.mock("../src/plugin.js", async (importOriginal) => ({
@@ -73,6 +74,8 @@ const CUSTOMIZE_TEXT =
   "/customize becomes /groundwork:customize: 2.0.0 ships it in the groundwork Claude Code plugin.";
 const HOOK_TEXT =
   "2.0.0 stops installing copies of the guard hooks: the groundwork plugin runs them.";
+const DECISION_GATE_TEXT =
+  "2.0.0 replaces the inject-decision-gate hook with guard-readonly-bash in the baseline and moves the decision gate to the harness-extras pack: add that pack to keep it.";
 const NODE_TEXT =
   "Node 22 stays supported until 30 April 2027, its end of life. Move to Node 24 or later before then.";
 
@@ -157,8 +160,8 @@ describe("main: 2.0.0 notices", () => {
     ).length;
   }
 
-  /** Rewrites the project's lock without any `.claude/hooks/` entry. */
-  function dropHooksFromLock(dir: string): void {
+  /** Rewrites the project's lock without the entries `drop` selects. */
+  function rewriteLock(dir: string, drop: (path: string) => boolean): void {
     const lock = parseLock(readFileSync(join(dir, LOCK_FILE), "utf8"));
     writeFileSync(
       join(dir, LOCK_FILE),
@@ -170,12 +173,20 @@ describe("main: 2.0.0 notices", () => {
           via: lock.via,
           updatedAt: lock.updatedAt,
           skip: lock.skip,
-          files: lock.files.filter(
-            (file) => !file.path.startsWith(".claude/hooks/"),
-          ),
+          files: lock.files.filter((file) => !drop(file.path)),
         }),
       ),
     );
+  }
+
+  /** Rewrites the project's lock without any `.claude/hooks/` entry. */
+  function dropHooksFromLock(dir: string): void {
+    rewriteLock(dir, (path) => path.startsWith(".claude/hooks/"));
+  }
+
+  /** Rewrites the lock without the decision gate entry only. */
+  function dropDecisionGateFromLock(dir: string): void {
+    rewriteLock(dir, (path) => path === DECISION_GATE_HOOK_PATH);
   }
 
   describe("fresh mode", () => {
@@ -190,7 +201,16 @@ describe("main: 2.0.0 notices", () => {
       expect(text).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(text).toContain(`  - ${HOOK_TEXT} Upgrading removes only the`);
       expect(text).toContain(`the ${String(count)} hook files recorded in`);
+      expect(text).toContain(`  - ${DECISION_GATE_TEXT}`);
       expect(text).not.toContain(NODE_TEXT);
+    });
+
+    it("prints the decision gate line after the hook line", () => {
+      main([join(root, "fresh"), "--skip-install"]);
+      const text = block();
+      expect(text.indexOf(DECISION_GATE_TEXT)).toBeGreaterThan(
+        text.indexOf(HOOK_TEXT),
+      );
     });
 
     it("prints it after the ready line", () => {
@@ -240,6 +260,25 @@ describe("main: 2.0.0 notices", () => {
       expect(text).not.toContain("Upgrading removes");
     });
 
+    it("prints the decision gate line when the run stages the gate hook", () => {
+      main([adoptable(), "--adopt"]);
+      expect(block()).toContain(`  - ${DECISION_GATE_TEXT}`);
+    });
+
+    it("prints the hook line but no decision gate line when the project already has the gate hook, so it is not staged", () => {
+      // Only absent baseline files are staged: the project's own copy of the
+      // gate keeps it out of the staging while the other hooks are staged.
+      const dir = adoptable();
+      mkdirSync(join(dir, ".claude", "hooks"), { recursive: true });
+      writeFileSync(
+        join(dir, DECISION_GATE_HOOK_PATH),
+        "// the project's own\n",
+      );
+      main([dir, "--adopt"]);
+      expect(block()).toContain(`  - ${HOOK_TEXT}`);
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
+    });
+
     it("prints it after the next-step line, on stderr only", () => {
       main([adoptable(), "--adopt"]);
       expect(blockOrder()).toBeGreaterThan(
@@ -267,6 +306,7 @@ describe("main: 2.0.0 notices", () => {
       const text = block() ?? "";
       expect(text).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(text).toContain(`the ${String(count)} hook files recorded in`);
+      expect(text).toContain(`  - ${DECISION_GATE_TEXT}`);
     });
 
     it("prints no hook line when the lock owns no hook copies", () => {
@@ -276,6 +316,7 @@ describe("main: 2.0.0 notices", () => {
       const text = block() ?? "";
       expect(text).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(text).not.toContain("guard hooks");
+      expect(text).not.toContain(DECISION_GATE_TEXT);
     });
 
     it("prints no block when the run fails", () => {
@@ -293,6 +334,7 @@ describe("main: 2.0.0 notices", () => {
       expect(blocks()).toHaveLength(1);
       expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(block()).toContain("hook files recorded in");
+      expect(block()).toContain(`  - ${DECISION_GATE_TEXT}`);
     });
 
     it.each([0, 3])(
@@ -320,6 +362,17 @@ describe("main: 2.0.0 notices", () => {
       main([dir, "--check-update"]);
       expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(block()).not.toContain("guard hooks");
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
+    });
+
+    it("prints the hook line but no decision gate line when only the gate entry is gone", () => {
+      const dir = freshProject();
+      dropDecisionGateFromLock(dir);
+      vi.mocked(runCheckUpdate).mockReturnValue(0);
+      main([dir, "--check-update"]);
+      expect(block()).toContain(`  - ${HOOK_TEXT}`);
+      expect(block()).toContain("hook files recorded in");
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
 
     it("prints only the customize line for a project with no lock", () => {
@@ -354,6 +407,7 @@ describe("main: 2.0.0 notices", () => {
       expect(blocks()).toHaveLength(1);
       expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(block()).toContain("hook files recorded in");
+      expect(block()).toContain(`  - ${DECISION_GATE_TEXT}`);
     });
 
     it("prints no hook line when the lock owns none", () => {
@@ -415,6 +469,7 @@ describe("main: 2.0.0 notices", () => {
       expect(lines[0]).toContain("boom");
       expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(block()).not.toContain("Upgrading removes");
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
   });
 
