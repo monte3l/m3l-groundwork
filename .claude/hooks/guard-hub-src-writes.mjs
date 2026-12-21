@@ -172,8 +172,11 @@
  *     shell runs them, but the body is treated as data
  *   - an absolute path outside every project anchor (the session cwd's
  *     repository, or its main checkout when the cwd is a linked worktree
- *     nested inside it, and CLAUDE_PROJECT_DIR when set): it is outside the
- *     project and so is never guarded
+ *     nested inside it; the repository of a path the call names, when it
+ *     carries the groundwork lock or registers this hook; and, for a
+ *     project's own copy only, CLAUDE_PROJECT_DIR): it is outside the
+ *     project and so is never guarded. A path the shell builds in a Bash
+ *     command (`$HOME/x`, `~/x`) names no repository
  *   - anything nested deeper than MAX_DEPTH, a path spelled through a
  *     symlinked alias of the project root, and a script or patch file larger
  *     than MAX_READ_BYTES (the depth and both size cases are reported as
@@ -1844,9 +1847,10 @@ function runWriteGuard(input) {
   // filesystem can confirm it -- isProtectedPath's own case-insensitive
   // comparison (see its doc comment) is the fallback for whatever a
   // not-yet-existing path can't be canonicalized against.
-  // Every project anchor (the cwd's repository and the session's project
-  // directory, see lib/hook-context.mjs): a path inside any of them counts.
-  const projectDirs = projectRoots(payloadCwd(input)).map(canonicalize);
+  // Every project anchor (the cwd's repository, the target's when it opted
+  // in, and a project copy's session directory, see lib/hook-context.mjs): a
+  // path inside any of them counts.
+  const projectDirs = projectRoots(input, import.meta.url).map(canonicalize);
   // Only an ABSOLUTE filePath has a filesystem anchor worth canonicalizing --
   // canonicalize() resolves a relative path against this hook's own cwd,
   // which is not necessarily the project the write actually targets, and
@@ -1885,7 +1889,8 @@ function runBashGuard(input) {
     // Both anchors canonicalized, so a payload cwd spelled through a
     // symlink (macOS's /var -> /private/var) still lands inside projectDir.
     const cwd = canonicalize(payloadCwd(input));
-    for (const projectDir of projectRoots(cwd).map(canonicalize)) {
+    const projectDirs = projectRoots(input, import.meta.url).map(canonicalize);
+    for (const projectDir of projectDirs) {
       hit = shouldBlockHubBashWrite(command, spokeAgentType(input), {
         cwd,
         projectDir,

@@ -108,7 +108,13 @@ baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
 
 Each hook does nothing in a repository with no
 `.groundwork/groundwork.lock.json`, so a user-wide install never polices a
-project that did not opt in. It also does nothing where the project's
+project that did not opt in. A hook checks the repository the call acts on:
+for `Write` and `Edit` the one holding the target file, so a session started
+in another folder still guards a groundwork project it writes into, and for
+`Bash` the working directory's and any absolute path's in the command. The
+plugin's hooks never anchor on `CLAUDE_PROJECT_DIR`, because a user-wide
+install cannot assume the session's folder is a groundwork project. A hook
+also does nothing where the project's
 `.claude/settings.json` registers its own copy of the same hook, so the two
 never both run. `guard-secret-writes`, `guard-double-background` and
 `guard-git-push-signed` are not in the plugin yet, because they have no such

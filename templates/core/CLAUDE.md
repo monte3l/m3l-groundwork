@@ -106,7 +106,9 @@ beside it: refresh the two files together. The other guards import their
 helpers from `.claude/hooks/lib/`, so copy that folder with them. A copy of a
 guard that runs from a Claude Code plugin does nothing in a repository with no
 `.groundwork/groundwork.lock.json`, or where `.claude/settings.json` registers
-the project's own copy of the same hook. `permissions.deny` blocks
+the project's own copy of the same hook. A plugin's copy checks a write
+against the repository of the file it targets, so a session started in another
+folder still guards this one. `permissions.deny` blocks
 reading secrets and editing lock files and `.git/`, but not `grep -r` or a
 script that opens the file itself. A session in auto, `acceptEdits` or
 `bypassPermissions` mode overrides a spoke's `permissionMode`, so the hooks,

@@ -6,11 +6,14 @@
  * `guard-*.mjs` hook so a hook works the same from the project's own
  * `.claude/hooks/` and from a Claude Code plugin's copy.
  *
- * Two questions, answered from the payload's `cwd` rather than only from
- * `CLAUDE_PROJECT_DIR`, which is the directory the session started in and does
- * not follow a session into a linked worktree:
+ * Two questions, answered from the payload (its `cwd` and the paths it
+ * targets) rather than from `CLAUDE_PROJECT_DIR`, which is the directory the
+ * session started in: it does not follow a session into a linked worktree or
+ * another repository, and a plugin's copy cannot assume it is a groundwork
+ * project:
  *
- *  - `projectRoots(cwd)`: the directories a guard scopes an absolute path to.
+ *  - `projectRoots(input, hookUrl)`: the directories a guard scopes an
+ *    absolute path to.
  *  - `pluginSkipReason(hookUrl, input)`: why a plugin's copy of a hook stands
  *    down, or null when it runs. A project's own copy never stands down.
  *
@@ -19,7 +22,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -113,24 +116,199 @@ export function projectRoot(cwd) {
 }
 
 /**
- * Every directory a guard scopes an absolute path to: `projectRoot(cwd)`, and
- * `CLAUDE_PROJECT_DIR` when Claude Code sets it. A path inside any of them is
- * in the project. Keeping the session's project directory means a `cwd` in a
- * sibling worktree, a submodule or another repository never narrows what the
- * guard covered before; adding the `cwd`'s repository is what lets a plugin's
- * copy, or a session that moved into a worktree, guard where it works.
+ * Every directory a guard scopes an absolute path to. A path inside any of
+ * them is in the project:
  *
- * @param {string} cwd
+ *  - `projectRoot(cwd)`, the repository the payload's `cwd` is in;
+ *  - the repository of each path the payload targets (`payloadTargets`), when
+ *    that repository opted in: it carries the groundwork lock, or its settings
+ *    register their own copy of this hook. So a session started in one folder
+ *    still guards a groundwork project it writes into elsewhere, and never
+ *    polices a repository that did not opt in;
+ *  - `CLAUDE_PROJECT_DIR`, for a project's own copy only. The project's
+ *    settings loaded that copy, so the session's project directory is the
+ *    project. A plugin's copy is installed for the user, not for one project,
+ *    so it never anchors there.
+ *
+ * A plugin's copy counts the cwd's repository only when it opted in too, so a
+ * Bash command run in a repository that never opted in is not policed merely
+ * because it names a groundwork project's path.
+ *
+ * The 1.10.0 form `projectRoots(cwd, env)` still works, with its old answer
+ * (the cwd's project and `CLAUDE_PROJECT_DIR`), so a project whose update
+ * refreshes this file but keeps a customized hook does not break.
+ *
+ * @param {unknown} input The hook payload, or a `cwd` string (1.10.0 form).
+ * @param {string | NodeJS.ProcessEnv} [hookUrl] `import.meta.url` of the
+ *   hook; the environment in the 1.10.0 form.
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {string[]}
  */
-export function projectRoots(cwd, env = process.env) {
-  const roots = [projectRoot(cwd)];
-  const sessionDir = env.CLAUDE_PROJECT_DIR;
-  if (typeof sessionDir === "string" && sessionDir !== "") {
-    roots.push(realOr(sessionDir));
+export function projectRoots(input, hookUrl, env = process.env) {
+  if (typeof input === "string") {
+    const legacyEnv =
+      hookUrl !== null && typeof hookUrl === "object" ? hookUrl : env;
+    return withSessionDir([projectRoot(input)], legacyEnv);
   }
-  return [...new Set(roots)];
+  const name = basename(fileURLToPath(hookUrl));
+  const fromPlugin = runsFromPlugin(hookUrl, env);
+  const optedIn = (dir) =>
+    scopeRoots(dir).some(
+      (root) =>
+        existsSync(join(root, LOCK_PATH)) || registersOwnCopy(root, name),
+    );
+  const cwd = payloadCwd(input);
+  const roots = [];
+  if (!fromPlugin || optedIn(cwd)) roots.push(projectRoot(cwd));
+  for (const dir of targetDirs(input)) {
+    if (optedIn(dir)) roots.push(repositoryRoot(dir));
+  }
+  return fromPlugin ? [...new Set(roots)] : withSessionDir(roots, env);
+}
+
+/** `roots` and `CLAUDE_PROJECT_DIR` when set, without duplicates. */
+function withSessionDir(roots, env) {
+  const sessionDir = env.CLAUDE_PROJECT_DIR;
+  const all =
+    typeof sessionDir === "string" && sessionDir !== ""
+      ? [...roots, realOr(sessionDir)]
+      : roots;
+  return [...new Set(all)];
+}
+
+/** Most absolute paths a Bash command's scope is taken from. */
+const MAX_COMMAND_TARGETS = 16;
+
+/**
+ * An absolute POSIX path word in a shell command: a `/` at the start of a
+ * word, after `=` (`--out=/x`) or after a redirect, up to the next shell
+ * metacharacter or quote. Not seen, so not scoped: a path the shell builds
+ * (`$HOME/x`, `~/x`), one glued to a short flag (`-o/x`) or after a colon
+ * (`host:/x`, `PATH=a:/x`), and a quoted path is cut at its first space.
+ */
+const ABSOLUTE_WORD = /(?:^|[\s"'=<>|;&(`])(\/[^\s"'<>|;&()`]+)/g;
+
+/** Set once the cap note is printed, so a hook asking twice prints it once. */
+let capNoted = false;
+
+/** Kernel and device paths a command names that are never a project. */
+const SYSTEM_PATH = /^\/(?:dev|proc|sys)(?:\/|$)/;
+
+/**
+ * The distinct existing directories of the payload's targets, at most
+ * `MAX_COMMAND_TARGETS`. Past the cap the rest are left out, and a stderr
+ * line says so, because the scope is then narrower than the command.
+ */
+function targetDirs(input) {
+  const targets = payloadTargets(input);
+  if (targets.length > MAX_COMMAND_TARGETS && !capNoted) {
+    capNoted = true;
+    process.stderr.write(
+      `hook-context: the command names ${targets.length} absolute paths; scoping by the first ${MAX_COMMAND_TARGETS}.\n`,
+    );
+  }
+  return [...new Set(targets.slice(0, MAX_COMMAND_TARGETS).map(existingDir))];
+}
+
+function payloadObject(input) {
+  return input !== null && typeof input === "object" ? input : {};
+}
+
+function toolInputOf(input) {
+  const toolInput = payloadObject(input).tool_input;
+  return toolInput !== null && typeof toolInput === "object" ? toolInput : {};
+}
+
+/**
+ * True for a Bash payload: `tool_name` is `Bash`, or there is no tool name and
+ * the input carries a string `command`.
+ *
+ * @param {unknown} input
+ * @returns {boolean}
+ */
+export function isBashPayload(input) {
+  const toolName = payloadObject(input).tool_name;
+  return (
+    toolName === "Bash" ||
+    (toolName === undefined && typeof toolInputOf(input).command === "string")
+  );
+}
+
+/**
+ * The absolute paths a payload acts on. For a Bash payload, every distinct
+ * absolute path word in its command, in order, leaving out `/dev`, `/proc`
+ * and `/sys`; otherwise its `tool_input.file_path` and
+ * `tool_input.notebook_path`, a relative one resolved against the payload's
+ * `cwd`.
+ *
+ * @param {unknown} input
+ * @returns {string[]}
+ */
+export function payloadTargets(input) {
+  const toolInput = toolInputOf(input);
+  if (isBashPayload(input)) {
+    const command = toolInput.command;
+    if (typeof command !== "string") return [];
+    const found = new Set();
+    for (const match of command.matchAll(ABSOLUTE_WORD)) {
+      if (!SYSTEM_PATH.test(match[1])) found.add(match[1]);
+    }
+    return [...found];
+  }
+  const cwd = payloadCwd(input);
+  return ["file_path", "notebook_path"]
+    .map((key) => toolInput[key])
+    .filter((value) => typeof value === "string" && value !== "")
+    .map((value) => resolve(cwd, value));
+}
+
+/**
+ * The nearest existing directory at or above `path`: a file's own directory,
+ * or the deepest ancestor of a path that does not exist yet.
+ */
+function existingDir(path) {
+  let dir = resolve(path);
+  while (!existsSync(dir)) {
+    const parent = dirname(dir);
+    if (parent === dir) return dir;
+    dir = parent;
+  }
+  try {
+    return statSync(dir).isDirectory() ? dir : dirname(dir);
+  } catch (error) {
+    // It existed a moment ago; scope by the path itself and say so.
+    const code = error && typeof error === "object" ? error.code : undefined;
+    process.stderr.write(
+      `hook-context: could not stat ${dir} (${String(code ?? error)}); scoping by the path itself.\n`,
+    );
+    return dir;
+  }
+}
+
+/**
+ * The project a directory belongs to: `projectRoot(dir)` inside a repository,
+ * otherwise the directory above it that holds the lock, or `dir` itself.
+ */
+function repositoryRoot(dir) {
+  if (gitPath(dir, ["rev-parse", "--show-toplevel"]) !== undefined) {
+    return projectRoot(dir);
+  }
+  return lockAbove(dir) ?? realOr(dir);
+}
+
+/**
+ * Where to look for the lock and a project's own registration for a
+ * directory: its worktree, its main checkout, and the first directory above
+ * it that holds the lock.
+ */
+function scopeRoots(dir) {
+  return [
+    ...new Set(
+      [worktreeRoot(dir), projectRoot(dir), lockAbove(dir)].filter(
+        (root) => root !== undefined,
+      ),
+    ),
+  ];
 }
 
 /**
@@ -267,9 +445,12 @@ function lockAbove(start) {
  * not for one project, and must not police projects that never opted in), and
  * where the project registers its own copy of the same hook for the same event
  * and tool (Claude Code runs a plugin's handler and a settings handler
- * separately, so both would fire). The lock is looked up in the worktree `cwd`
- * is in, the main checkout, and every directory above `cwd`; the settings in
- * the worktree and the main checkout.
+ * separately, so both would fire). The lock is looked up in the repository the
+ * call acts on: for a Write or Edit, the one its target path is in, wherever
+ * the session started; for Bash, the one `cwd` is in or any that an absolute
+ * path in the command is in. Each counts its worktree, its main checkout and
+ * the directories above up to the repository root. The settings are read in
+ * the worktree `cwd` is in and its main checkout.
  *
  * @param {string} hookUrl `import.meta.url` of the hook.
  * @param {unknown} input The hook payload (`cwd`, `hook_event_name`, `tool_name`).
@@ -291,17 +472,18 @@ export function pluginSkipReason(hookUrl, input, env = process.env) {
       : undefined;
   const toolName =
     typeof payload.tool_name === "string" ? payload.tool_name : undefined;
-  const lockRoot = lockAbove(cwd);
-  const roots = [
-    ...new Set(
-      [worktreeRoot(cwd), projectRoot(cwd), lockRoot].filter(
-        (root) => root !== undefined,
-      ),
-    ),
-  ];
-  if (!roots.some((root) => existsSync(join(root, LOCK_PATH)))) {
-    return `no ${LOCK_PATH} in this repository`;
+  // A Write or Edit acts on its target's repository, wherever the session
+  // started; a Bash command acts in its cwd and on any absolute path it names.
+  const targets = targetDirs(input);
+  const lockDirs =
+    isBashPayload(input) || targets.length === 0 ? [cwd, ...targets] : targets;
+  const locked = lockDirs.some((dir) =>
+    scopeRoots(dir).some((root) => existsSync(join(root, LOCK_PATH))),
+  );
+  if (!locked) {
+    return `no ${LOCK_PATH} in the repository this call acts on`;
   }
+  const roots = scopeRoots(cwd);
   const name = basename(fileURLToPath(hookUrl));
   if (roots.some((root) => registersOwnCopy(root, name, event, toolName))) {
     return `the project registers its own .claude/hooks/${name}`;

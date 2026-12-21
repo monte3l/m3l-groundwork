@@ -564,14 +564,172 @@ describe("a project's copy of guard-hub-src-writes scopes by CLAUDE_PROJECT_DIR"
     expect(out.status).toBe(2);
   });
 
-  it("does not guard the same path without CLAUDE_PROJECT_DIR", () => {
+  it("still guards a locked target repository without CLAUDE_PROJECT_DIR", () => {
     const { repo, elsewhere } = setup();
     const out = run(
       projectHook(repo, HUB_WRITES),
       HUB_WRITES.payload(repo),
       elsewhere,
     );
-    expect(out.status).toBe(0);
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("a project's copy of guard-hub-src-writes follows the repository its payload targets", () => {
+  const bashInto = (repo: string) => ({
+    tool_name: "Bash",
+    tool_input: { command: `echo x > ${join(repo, "src", "a.ts")}` },
+  });
+
+  function setup(): { hookRepo: string; elsewhere: string; base: string } {
+    const base = makeTmp();
+    const hookRepo = makeRepo(join(base, "hooks"), {
+      lock: false,
+      projectHooks: true,
+    });
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    return { hookRepo, elsewhere, base };
+  }
+
+  it("blocks a Write into a locked repository from an unrelated cwd", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    const out = run(
+      projectHook(repo, HUB_WRITES),
+      HUB_WRITES.payload(repo),
+      elsewhere,
+    );
+    expect(out.status).toBe(2);
+  });
+
+  it("blocks a Bash redirect into a locked repository from an unrelated cwd", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    const out = run(projectHook(repo, HUB_WRITES), bashInto(repo), elsewhere);
+    expect(out.status).toBe(2);
+  });
+
+  it("does not guard a repository with no lock and no settings, where a locked one blocks", () => {
+    const { hookRepo, elsewhere, base } = setup();
+    const hookPath = projectHook(hookRepo, HUB_WRITES);
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    expect(run(hookPath, HUB_WRITES.payload(locked), elsewhere).status).toBe(2);
+
+    const bare = makeRepo(join(base, "bare"), { lock: false });
+    expect(run(hookPath, HUB_WRITES.payload(bare), elsewhere).status).toBe(0);
+  });
+
+  it("guards a repository with no lock whose settings register its own copy", () => {
+    const { hookRepo, elsewhere, base } = setup();
+    const target = makeRepo(join(base, "target"), {
+      lock: false,
+      settings: execSettings(HUB_WRITES.name),
+    });
+    const out = run(
+      projectHook(hookRepo, HUB_WRITES),
+      HUB_WRITES.payload(target),
+      elsewhere,
+    );
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("a plugin's copy follows the repository its payload targets", () => {
+  const WRITE_HOOK_CASES = HOOK_CASES.filter(
+    ([name]) => name !== READONLY_BASH.name,
+  );
+  const bashInto = (repo: string) => ({
+    tool_name: "Bash",
+    tool_input: { command: `echo x > ${join(repo, "src", "a.ts")}` },
+  });
+
+  function plain(base: string, name: string): string {
+    const dir = join(base, name);
+    mkdirSync(dir);
+    return dir;
+  }
+
+  test.each(WRITE_HOOK_CASES)(
+    "%s blocks a Write into a locked repository outside the start folder",
+    (_n, hook) => {
+      const base = makeTmp();
+      const locked = makeRepo(join(base, "locked"), { lock: true });
+      const plugin = makePlugin(base);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(locked),
+        plain(base, "elsewhere"),
+        plugin,
+      );
+      expect(out.status).toBe(2);
+    },
+  );
+
+  test.each(WRITE_HOOK_CASES)(
+    "%s stands down on a Write into an unlocked repository while the start folder is locked",
+    (_n, hook) => {
+      const base = makeTmp();
+      const start = makeRepo(join(base, "start"), { lock: true });
+      const other = makeRepo(join(base, "other"), { lock: true });
+      const bare = makeRepo(join(base, "bare"), { lock: false });
+      const plugin = makePlugin(base);
+      const hookPath = pluginHook(plugin, hook);
+      expect(run(hookPath, hook.payload(other), start, plugin).status).toBe(2);
+      expect(run(hookPath, hook.payload(bare), start, plugin).status).toBe(0);
+    },
+  );
+
+  it("blocks a Bash redirect into a locked repository from an unrelated cwd, and stands down for an unlocked one", () => {
+    const base = makeTmp();
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const bare = makeRepo(join(base, "bare"), { lock: false });
+    const plugin = makePlugin(base);
+    const elsewhere = plain(base, "elsewhere");
+    const hookPath = pluginHook(plugin, HUB_WRITES);
+    expect(run(hookPath, bashInto(locked), elsewhere, plugin).status).toBe(2);
+    expect(run(hookPath, bashInto(bare), elsewhere, plugin).status).toBe(0);
+  });
+
+  it("lets a plugin-scoped writer spoke write into a locked repository outside the start folder, and blocks a reviewer", () => {
+    const base = makeTmp();
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const plugin = makePlugin(base);
+    const elsewhere = plain(base, "elsewhere");
+    const hookPath = pluginHook(plugin, HUB_WRITES);
+    const as = (agentType: string) =>
+      run(
+        hookPath,
+        {
+          ...HUB_WRITES.payload(locked),
+          agent_type: agentType,
+          agent_id: "a1b2c3d4",
+        },
+        elsewhere,
+        plugin,
+      ).status;
+    expect(as("groundwork:code-implementer")).toBe(0);
+    expect(as("groundwork:code-reviewer")).toBe(2);
+  });
+
+  it("ignores CLAUDE_PROJECT_DIR when choosing which repository to guard", () => {
+    const base = makeTmp();
+    const dir = plain(base, "no-git");
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const plugin = makePlugin(base);
+    const elsewhere = plain(base, "elsewhere");
+    const hookPath = pluginHook(plugin, HUB_WRITES);
+    const env = { CLAUDE_PROJECT_DIR: dir };
+    expect(
+      run(hookPath, HUB_WRITES.payload(dir), elsewhere, plugin, env).status,
+    ).toBe(0);
+    expect(
+      run(hookPath, HUB_WRITES.payload(locked), elsewhere, plugin, env).status,
+    ).toBe(2);
   });
 });
 
@@ -877,5 +1035,113 @@ describe("hook-context", async () => {
         ctx.pluginSkipReason(hookUrl, input(repo, "Bash"), env),
       ).toBeNull();
     });
+  });
+});
+
+describe("a plugin's copy never polices a repository that did not opt in", () => {
+  it("stands down in an unlocked cwd even when the command names a locked repository, where a locked cwd blocks", () => {
+    const base = makeTmp();
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const unlocked = makeRepo(join(base, "unlocked"), { lock: false });
+    const plugin = makePlugin(base);
+    const hookPath = pluginHook(plugin, HUB_WRITES);
+    const payload = {
+      tool_name: "Bash",
+      tool_input: {
+        command: `echo x > src/a.ts; cat ${join(locked, "README.md")}`,
+      },
+    };
+    expect(run(hookPath, payload, locked, plugin).status).toBe(2);
+    expect(run(hookPath, payload, unlocked, plugin).status).toBe(0);
+  });
+});
+
+describe("a plugin's copy of guard-hub-src-writes with a relative file_path", () => {
+  it("blocks in a locked cwd and stands down in an unlocked one", () => {
+    const base = makeTmp();
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const unlocked = makeRepo(join(base, "unlocked"), { lock: false });
+    const plugin = makePlugin(base);
+    const hookPath = pluginHook(plugin, HUB_WRITES);
+    const payload = {
+      tool_name: "Write",
+      tool_input: { file_path: "src/a.ts" },
+    };
+    expect(run(hookPath, payload, locked, plugin).status).toBe(2);
+    expect(run(hookPath, payload, unlocked, plugin).status).toBe(0);
+  });
+});
+
+describe("a plugin's copy of guard-hub-src-writes in a non-git project", () => {
+  it("blocks a Write into a directory holding the lock from an unrelated cwd", () => {
+    const base = makeTmp();
+    const project = join(base, "no-git-project");
+    mkdirSync(join(project, ".groundwork"), { recursive: true });
+    writeFileSync(join(project, ".groundwork", "groundwork.lock.json"), "{}\n");
+    const elsewhere = join(base, "elsewhere");
+    mkdirSync(elsewhere);
+    const plugin = makePlugin(base);
+    const out = run(
+      pluginHook(plugin, HUB_WRITES),
+      HUB_WRITES.payload(project),
+      elsewhere,
+      plugin,
+    );
+    expect(out.status).toBe(2);
+  });
+});
+
+describe("a plugin's copy reports a command with more absolute paths than it scopes", () => {
+  it("scopes by the first 16 paths and says so on stderr", () => {
+    const base = makeTmp();
+    const locked = makeRepo(join(base, "locked"), { lock: true });
+    const plain = join(base, "plain");
+    mkdirSync(plain);
+    const plugin = makePlugin(base);
+    const filler = Array.from(
+      { length: 17 },
+      (_unused, index) => `cat /nonexistent-dir-${String(index)}/x;`,
+    ).join(" ");
+    const command = `${filler} echo x > ${join(locked, "src", "a.ts")}`;
+    const out = run(
+      pluginHook(plugin, HUB_WRITES),
+      { tool_name: "Bash", tool_input: { command } },
+      plain,
+      plugin,
+    );
+    expect(out.status).toBe(0);
+    expect(out.stderr).toMatch(/absolute paths/);
+  });
+});
+
+interface HookContextTargets {
+  projectRoots(cwd: string, env?: NodeJS.ProcessEnv): string[];
+  payloadTargets(input: unknown): string[];
+}
+
+describe("hook-context legacy and target helpers", async () => {
+  const ctx = (await import(
+    pathToFileURL(hookContextPath).href
+  )) as HookContextTargets;
+
+  it("projectRoots(cwd, env) keeps the legacy form: the cwd's project plus CLAUDE_PROJECT_DIR", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: false });
+    const dir = join(base, "plain");
+    mkdirSync(dir);
+    expect(ctx.projectRoots(repo, { CLAUDE_PROJECT_DIR: dir })).toEqual([
+      repo,
+      dir,
+    ]);
+    expect(ctx.projectRoots(repo, {})).toEqual([repo]);
+  });
+
+  it("payloadTargets leaves out paths under /dev, /proc and /sys", () => {
+    expect(
+      ctx.payloadTargets({
+        tool_name: "Bash",
+        tool_input: { command: "ls /usr 2>/dev/null > /proc/x" },
+      }),
+    ).toEqual(["/usr"]);
   });
 });
