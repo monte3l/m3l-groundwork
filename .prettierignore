@@ -50,6 +50,13 @@ templates/core/.claude/hooks/guard-git-push-signed.mjs
 templates/core/.claude/hooks/guard-secret-writes.mjs
 templates/core/bin/lib/signed-range.mjs
 templates/packs/harness-extras/files/.claude/hooks/guard-shell-portability.mjs
+# The groundwork plugin's copies of those starters, which
+# bin/sync-plugin-hooks.mjs writes byte for byte from templates/core: the drift
+# test would fail if Prettier reformatted them.
+packages/plugin/hooks/guard-double-background.mjs
+packages/plugin/hooks/guard-git-push-signed.mjs
+packages/plugin/hooks/guard-secret-writes.mjs
+packages/plugin/hooks/lib/signed-range.mjs
 # The working-tracker-items skill is a verbatim org starter too
 # (blueprint/files/working-tracker-items.md), for the same reason.
 .claude/skills/working-tracker-items/SKILL.md

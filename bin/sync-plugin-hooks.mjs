@@ -18,9 +18,16 @@
  * each calls `pluginSkipReason` from `lib/hook-context.mjs`, which does
  * nothing without `.groundwork/groundwork.lock.json` or when the project
  * registers its own copy. `guard-secret-writes`, `guard-double-background`
- * and `guard-git-push-signed` carry the same gate, loaded dynamically, but are
- * not listed yet: shipping them is a separate change (the push guard also
- * needs `signed-range.mjs` in `lib/`).
+ * and `guard-git-push-signed` load that helper dynamically, so a project's
+ * copy with no `lib/` still runs.
+ *
+ * The push guard's helper, `signed-range.mjs`, lives in the baseline's
+ * `bin/lib/`, which the plugin does not ship, so it is copied into the
+ * plugin's `hooks/lib/` (`BUNDLED_LIB`). The guard tries
+ * `../../bin/lib/signed-range.mjs` first and falls back to
+ * `./lib/signed-range.mjs`. That first import is dynamic, inside a `try`, and
+ * cannot resolve inside the plugin, so it is the one import outside the
+ * shipped folder the generator lets through (`OPTIONAL_IMPORTS`).
  *
  *   node bin/sync-plugin-hooks.mjs          write the copies
  *   node bin/sync-plugin-hooks.mjs --check  report drift, exit 1 on any
@@ -41,11 +48,41 @@ import { fileURLToPath } from "node:url";
 /** The guards the plugin ships, each gated by `pluginSkipReason`. */
 export const PLUGIN_HOOKS = [
   "guard-branch-isolation.mjs",
+  "guard-double-background.mjs",
+  "guard-git-push-signed.mjs",
   "guard-hub-src-writes.mjs",
   "guard-js-extension.mjs",
   "guard-no-commonjs.mjs",
   "guard-protected-paths.mjs",
+  "guard-secret-writes.mjs",
 ];
+
+/**
+ * Helpers from outside `templates/core/.claude/hooks/lib/` that a shipped
+ * hook needs, copied into the plugin's `hooks/lib/`: the path inside the
+ * plugin's `hooks/`, and the baseline file it is copied from.
+ */
+export const BUNDLED_LIB = [
+  {
+    rel: "lib/signed-range.mjs",
+    source: "templates/core/bin/lib/signed-range.mjs",
+  },
+];
+
+/**
+ * Imports a shipped file may name although they resolve outside the plugin,
+ * keyed by the file's path inside `hooks/`. The generator lets such a
+ * specifier through only as a dynamic `import()` in the file named here; a
+ * static import of it, or the same specifier in another file, is still
+ * refused. That the hook catches the failed import and falls back to a shipped
+ * copy is not checked here but by `tests/plugin-hooks.test.ts`, which runs the
+ * plugin's copy and expects the helper it bundles.
+ *
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const OPTIONAL_IMPORTS = {
+  "guard-git-push-signed.mjs": ["../../bin/lib/signed-range.mjs"],
+};
 
 const SOURCE_DIR = "templates/core/.claude/hooks";
 const SOURCE_SETTINGS = "templates/core/.claude/settings.json";
@@ -65,6 +102,16 @@ export function defaultRoot() {
  * @returns {string[]}
  */
 export function importSpecifiers(source) {
+  return imports(source).map(({ specifier }) => specifier);
+}
+
+/**
+ * Every import a file makes, and whether it is a dynamic `import()`.
+ *
+ * @param {string} source
+ * @returns {{ specifier: string, dynamic: boolean }[]}
+ */
+export function imports(source) {
   // Block comments and whole-line `//` comments are dropped first, so an
   // example in a comment is not read as an import.
   const code = source
@@ -72,12 +119,20 @@ export function importSpecifiers(source) {
     .replace(/^\s*\/\/.*$/gm, "");
   const found = [];
   const patterns = [
-    /^\s*import\s+(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/gm,
-    /^\s*export\s+[^"';]*?\s+from\s+["']([^"']+)["']/gm,
-    /\bimport\(\s*["']([^"']+)["']\s*\)/g,
+    {
+      pattern: /^\s*import\s+(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/gm,
+      dynamic: false,
+    },
+    {
+      pattern: /^\s*export\s+[^"';]*?\s+from\s+["']([^"']+)["']/gm,
+      dynamic: false,
+    },
+    { pattern: /\bimport\(\s*["']([^"']+)["']\s*\)/g, dynamic: true },
   ];
-  for (const pattern of patterns) {
-    for (const match of code.matchAll(pattern)) found.push(match[1]);
+  for (const { pattern, dynamic } of patterns) {
+    for (const match of code.matchAll(pattern)) {
+      found.push({ specifier: match[1], dynamic });
+    }
   }
   return found;
 }
@@ -164,14 +219,29 @@ export function planPluginHooks(root = defaultRoot()) {
     .filter((name) => name.endsWith(".mjs"))
     .sort();
   const files = [
-    ...PLUGIN_HOOKS.map((name) => ({ rel: name, inLib: false })),
-    ...libNames.map((name) => ({ rel: `lib/${name}`, inLib: true })),
+    ...PLUGIN_HOOKS.map((name) => ({
+      rel: name,
+      from: `${SOURCE_DIR}/${name}`,
+      inLib: false,
+    })),
+    ...libNames.map((name) => ({
+      rel: `lib/${name}`,
+      from: `${SOURCE_DIR}/lib/${name}`,
+      inLib: true,
+    })),
+    ...BUNDLED_LIB.map(({ rel, source: from }) => ({ rel, from, inLib: true })),
   ];
-  for (const { rel, inLib } of files) {
-    const text = readFileSync(join(source, rel), "utf8");
-    for (const specifier of importSpecifiers(text)) {
+  for (const { rel, from, inLib } of files) {
+    if (plan.has(rel)) {
+      problems.push(`${from} would replace another file's copy at ${rel}`);
+      continue;
+    }
+    const text = readFileSync(join(root, from), "utf8");
+    const optional = OPTIONAL_IMPORTS[rel] ?? [];
+    for (const { specifier, dynamic } of imports(text)) {
+      if (dynamic && optional.includes(specifier)) continue;
       const problem = importProblem(specifier, inLib);
-      if (problem !== null) problems.push(`${SOURCE_DIR}/${rel} ${problem}`);
+      if (problem !== null) problems.push(`${from} ${problem}`);
     }
     plan.set(rel, text);
   }

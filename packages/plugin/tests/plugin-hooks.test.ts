@@ -46,6 +46,9 @@ interface SyncModule {
   defaultRoot(): string;
   importSpecifiers(source: string): string[];
   importProblem(specifier: string, inLib: boolean): string | null;
+  imports(source: string): { specifier: string; dynamic: boolean }[];
+  BUNDLED_LIB: { rel: string; source: string }[];
+  OPTIONAL_IMPORTS: Record<string, readonly string[]>;
   pluginHooksJson(
     settings: unknown,
     names?: readonly string[],
@@ -64,6 +67,14 @@ const sync = (await import(
 
 const HOOKS_REL = join("templates", "core", ".claude", "hooks");
 const SETTINGS_REL = join("templates", "core", ".claude", "settings.json");
+const SIGNED_RANGE_SRC_REL = join(
+  "templates",
+  "core",
+  "bin",
+  "lib",
+  "signed-range.mjs",
+);
+const SIGNED_RANGE_COPY_REL = "packages/plugin/hooks/lib/signed-range.mjs";
 const TARGET_REL = join("packages", "plugin", "hooks");
 const PLUGIN_PREFIX = "${CLAUDE_PLUGIN_ROOT}";
 
@@ -80,12 +91,17 @@ function makeTmp(): string {
   return dir;
 }
 
-/** A scratch root holding only the three inputs the sync reads. */
+/** A scratch root holding only the inputs the sync reads. */
 function makeRoot(): string {
   const root = makeTmp();
   cpSync(join(repoRoot, HOOKS_REL), join(root, HOOKS_REL), {
     recursive: true,
   });
+  mkdirSync(dirname(join(root, SIGNED_RANGE_SRC_REL)), { recursive: true });
+  cpSync(
+    join(repoRoot, SIGNED_RANGE_SRC_REL),
+    join(root, SIGNED_RANGE_SRC_REL),
+  );
   cpSync(join(repoRoot, SETTINGS_REL), join(root, SETTINGS_REL));
   cpSync(join(repoRoot, TARGET_REL), join(root, TARGET_REL), {
     recursive: true,
@@ -144,6 +160,8 @@ describe("drift detection and repair", () => {
   test.each([
     ["packages/plugin/hooks/guard-no-commonjs.mjs"],
     ["packages/plugin/hooks/lib/hook-context.mjs"],
+    ["packages/plugin/hooks/lib/signed-range.mjs"],
+    ["packages/plugin/hooks/guard-git-push-signed.mjs"],
   ])(
     "reports a one-character hand edit to %s as changed, and write repairs it",
     (rel) => {
@@ -158,6 +176,26 @@ describe("drift detection and repair", () => {
       );
     },
   );
+
+  it("reports the bundled plugin copy changed when its templates/core source is edited", () => {
+    const root = makeRoot();
+    const source = join(root, SIGNED_RANGE_SRC_REL);
+    writeFileSync(source, `${readFileSync(source, "utf8")}// edited\n`);
+    expect(sync.findDrift(root)).toEqual([
+      { path: SIGNED_RANGE_COPY_REL, problem: "changed" },
+    ]);
+  });
+
+  it("plans the bundled helper as the exact text of its templates/core source", () => {
+    const expected = readFileSync(
+      join(repoRoot, "templates", "core", "bin", "lib", "signed-range.mjs"),
+      "utf8",
+    );
+    expect(expected.length).toBeGreaterThan(0);
+    expect(sync.planPluginHooks(repoRoot).get("lib/signed-range.mjs")).toBe(
+      expected,
+    );
+  });
 
   it("reports a deleted copy as missing, and write restores it", () => {
     const root = makeRoot();
@@ -250,7 +288,7 @@ describe("pluginHooksJson", () => {
       expect(arg.startsWith(`${PLUGIN_PREFIX}/hooks/`)).toBe(true);
       expect(sync.PLUGIN_HOOKS).toContain(arg.split("/").pop());
     }
-    for (const name of ["guard-secret-writes.mjs", "post-edit-verify.mjs"]) {
+    for (const name of ["inject-decision-gate.mjs", "post-edit-verify.mjs"]) {
       // The baseline does register them, so their absence is a real filter.
       expect(
         registrations(baselineSettings.hooks, name).length,
@@ -328,6 +366,65 @@ describe("importSpecifiers and importProblem", () => {
     expect(() => sync.findDrift(root)).toThrowError(/guard-no-commonjs\.mjs/);
   });
 
+  it("marks a dynamic import() as dynamic and every other form as static", () => {
+    const source = [
+      'import a from "node:fs";',
+      'import "./lib/side.mjs";',
+      'export { b } from "node:path";',
+      'const m = await import("../../x.mjs");',
+    ].join("\n");
+    const found = sync.imports(source);
+    expect(found).toHaveLength(4);
+    expect(found).toContainEqual({ specifier: "../../x.mjs", dynamic: true });
+    for (const specifier of ["node:fs", "./lib/side.mjs", "node:path"]) {
+      expect(found).toContainEqual({ specifier, dynamic: false });
+    }
+  });
+
+  describe("optional imports", () => {
+    const optional = '"../../bin/lib/signed-range.mjs"';
+
+    it("lets the unmodified tree through", () => {
+      expect(() => sync.planPluginHooks(makeRoot())).not.toThrow();
+      expect(sync.OPTIONAL_IMPORTS["guard-git-push-signed.mjs"]).toEqual([
+        "../../bin/lib/signed-range.mjs",
+      ]);
+    });
+
+    it("refuses a static import of the optional specifier in the push guard", () => {
+      const root = makeRoot();
+      const file = join(root, HOOKS_REL, "guard-git-push-signed.mjs");
+      writeFileSync(file, `import ${optional};\n${readFileSync(file, "utf8")}`);
+      expect(() => sync.planPluginHooks(root)).toThrowError(
+        /guard-git-push-signed\.mjs[^\n]*signed-range\.mjs/,
+      );
+    });
+
+    it("refuses the same dynamic import in another file", () => {
+      const root = makeRoot();
+      const file = join(root, HOOKS_REL, "guard-no-commonjs.mjs");
+      writeFileSync(
+        file,
+        `${readFileSync(file, "utf8")}\nawait import(${optional});\n`,
+      );
+      expect(() => sync.planPluginHooks(root)).toThrowError(
+        /guard-no-commonjs\.mjs[^\n]*signed-range\.mjs/,
+      );
+    });
+
+    it("refuses a bare-package import in the bundled helper", () => {
+      const root = makeRoot();
+      const file = join(root, SIGNED_RANGE_SRC_REL);
+      writeFileSync(
+        file,
+        `import fc from "fast-check";\n${readFileSync(file, "utf8")}`,
+      );
+      expect(() => sync.planPluginHooks(root)).toThrowError(
+        /signed-range\.mjs[^\n]*fast-check/,
+      );
+    });
+  });
+
   it("makes planPluginHooks throw when a lib file imports from ./lib/", () => {
     const root = makeRoot();
     const file = join(root, HOOKS_REL, "lib", "agent-roster.mjs");
@@ -362,6 +459,24 @@ const PAYLOADS: Record<string, (repo: string) => Record<string, unknown>> = {
   "guard-hub-src-writes.mjs|Bash": () => ({
     tool_name: "Bash",
     tool_input: { command: "echo x > src/a.ts" },
+  }),
+  // Dotenv names are built by concatenation so this file never names one.
+  "guard-secret-writes.mjs|Write|Edit": write("." + "env", "X=1"),
+  "guard-secret-writes.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "echo X=1 > ." + "env" },
+  }),
+  "guard-secret-writes.mjs|NotebookEdit": (repo) => ({
+    tool_name: "NotebookEdit",
+    tool_input: { notebook_path: join(repo, "." + "env"), new_source: "X=1" },
+  }),
+  "guard-double-background.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "sleep 1 &", run_in_background: true },
+  }),
+  "guard-git-push-signed.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "git push origin main" },
   }),
 };
 
@@ -401,6 +516,14 @@ function makeRepo(lock: boolean): string {
   }
   git(repo, "add", ...tracked);
   git(repo, "commit", "-q", "-m", "init");
+  // Switch signing on after the unsigned init commit so the push guard finds
+  // main unsigned; git() still passes -c commit.gpgsign=false for fixtures.
+  // Set for locked and bare repos alike, so the bare case proves the
+  // stand-down rather than signing being off.
+  const cfg = spawnSync("git", ["config", "commit.gpgsign", "true"], {
+    cwd: repo,
+  });
+  if (cfg.status !== 0) throw new Error("git config commit.gpgsign failed");
   return repo;
 }
 
@@ -462,4 +585,18 @@ describe("the shipped hooks run from the plugin directory", () => {
       expect(run(hookPath, payload(bare), bare).status).toBe(0);
     },
   );
+
+  it("the push guard blocks as an unsigned push, having found the bundled helper", () => {
+    const payload = PAYLOADS["guard-git-push-signed.mjs|Bash"];
+    if (payload === undefined) throw new Error("no push payload");
+    const repo = makeRepo(true);
+    const result = run(
+      join(pluginDir, "hooks", "guard-git-push-signed.mjs"),
+      payload(repo),
+      repo,
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("refusing to push unsigned");
+    expect(result.stderr).not.toContain("signed-range.mjs is missing");
+  });
 });
