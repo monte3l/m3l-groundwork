@@ -626,6 +626,13 @@ const BENIGN: Record<string, (repo: string) => Record<string, unknown>> = {
     tool_name: "Bash",
     tool_input: { command: "echo hello" },
   }),
+  // A read the read-only agent's allowlist permits.
+  "guard-readonly-bash.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "git diff" },
+    agent_type: "code-reviewer",
+    agent_id: "x",
+  }),
   "guard-secret-writes.mjs|Write|Edit": write("docs/a.md", "# hello\n"),
   "guard-secret-writes.mjs|Bash": () => ({
     tool_name: "Bash",
