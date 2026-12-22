@@ -1,6 +1,6 @@
 {
   "name": "groundwork",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "displayName": "groundwork",
   "description": "The groundwork plugin: the /groundwork:customize skill, which tailors a project bootstrapped or adopted by @monte3l/groundwork, and groundwork's guard hooks, which run only in a project that carries a groundwork lock.",
   "author": {

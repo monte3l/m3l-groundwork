@@ -38,6 +38,7 @@ const lib = (await import(
   pathToFileURL(join(repoRoot, ".claude", "hooks", "post-edit-verify.mjs")).href
 )) as {
   defaultGitFor: (dir: string) => (args: string[]) => string;
+  verifyPhase: (argv: string[]) => "fast" | "slow" | "all";
   resolveVerifyRoot: (
     absFile: string,
     fallback: string,
@@ -444,6 +445,162 @@ describe("post-edit-verify (root hook) resolves depsDir via pkgDir ?? root for a
     const match = /no node_modules under `([^`]+)`/.exec(result.stderr);
     expect(match?.[1]).toBe(repo);
     expect(existsSync(logFile)).toBe(false);
+  });
+
+  it.each([
+    ["--phase=slow", 0, false],
+    ["--phase=fast", 2, true],
+  ] as [string, number, boolean][])(
+    "with no node_modules, %s exits %i (reports node_modules: %s) and runs no pnpm",
+    (phaseArg, status, reports) => {
+      const { repoRoot: repo, scriptPath } = buildRepo();
+      rmSync(join(repo, "node_modules"), { recursive: true, force: true });
+      installStubPnpm();
+
+      const result = spawnSync("node", [rootHookPath, phaseArg], {
+        input: JSON.stringify({
+          tool_name: "Write",
+          tool_input: { file_path: scriptPath },
+          cwd: repo,
+        }),
+        encoding: "utf8",
+        env: {
+          ...envWithoutRepoLocals(),
+          PATH: `${stubBinDir}:${process.env["PATH"] ?? ""}`,
+          CLAUDE_PROJECT_DIR: repo,
+          STUB_LOG: logFile,
+        },
+      });
+
+      expect(result.status, result.stderr).toBe(status);
+      expect(result.stderr.includes("node_modules")).toBe(reports);
+      expect(existsSync(logFile)).toBe(false);
+    },
+  );
+
+  it("--phase=slow on a plain .mjs file outside any package tsconfig runs nothing and prints nothing", () => {
+    const { repoRoot: repo } = buildRepo();
+    mkdirSync(join(repo, "bin"), { recursive: true });
+    const filePath = join(repo, "bin", "x.mjs");
+    writeFileSync(filePath, "export const x = 1;\n");
+    installStubPnpm();
+
+    const result = spawnSync("node", [rootHookPath, "--phase=slow"], {
+      input: JSON.stringify({
+        tool_name: "Write",
+        tool_input: { file_path: filePath },
+        cwd: repo,
+      }),
+      encoding: "utf8",
+      env: {
+        ...envWithoutRepoLocals(),
+        PATH: `${stubBinDir}:${process.env["PATH"] ?? ""}`,
+        CLAUDE_PROJECT_DIR: repo,
+        STUB_LOG: logFile,
+      },
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(
+      existsSync(logFile) ? readFileSync(logFile, "utf8").trim() : "",
+    ).toBe("");
+  });
+
+  it.each([
+    {
+      phase: "fast",
+      args: ["--phase=fast"],
+      present: ["exec prettier --write", "exec eslint "],
+      absent: ["tsc", "vitest"],
+    },
+    {
+      phase: "slow",
+      args: ["--phase=slow"],
+      present: ["exec tsc -b --force", "vitest related", "exec eslint "],
+      absent: ["prettier"],
+    },
+    {
+      phase: "none (all)",
+      args: [] as string[],
+      present: [
+        "exec prettier --write",
+        "exec tsc -b --force",
+        "vitest related",
+        "exec eslint ",
+      ],
+      absent: [] as string[],
+    },
+  ])(
+    "runs only the $phase steps of a packages/*/src edit for the matching --phase argument",
+    ({ phase, args, present, absent }) => {
+      const { repoRoot: repo } = buildRepo();
+      const pkg = join(repo, "packages", "x");
+      mkdirSync(join(pkg, "node_modules"), { recursive: true });
+      mkdirSync(join(pkg, "src"), { recursive: true });
+      mkdirSync(join(pkg, "tests"), { recursive: true });
+      writeFileSync(
+        join(pkg, "package.json"),
+        JSON.stringify({ name: "x", type: "module" }),
+      );
+      const filePath = join(pkg, "src", "a.ts");
+      writeFileSync(filePath, "export const a = 1;\n");
+      installStubPnpm();
+
+      const result = spawnSync("node", [rootHookPath, ...args], {
+        input: JSON.stringify({
+          tool_name: "Write",
+          tool_input: { file_path: filePath },
+          cwd: repo,
+        }),
+        encoding: "utf8",
+        env: {
+          ...envWithoutRepoLocals(),
+          PATH: `${stubBinDir}:${process.env["PATH"] ?? ""}`,
+          CLAUDE_PROJECT_DIR: repo,
+          STUB_LOG: logFile,
+        },
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      const calls = readFileSync(logFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("\t")[1] ?? "");
+      for (const fragment of present) {
+        expect(
+          calls.some((c) => c.includes(fragment)),
+          `${phase}: expected a call containing "${fragment}" in ${JSON.stringify(calls)}`,
+        ).toBe(true);
+      }
+      for (const fragment of absent) {
+        expect(
+          calls.some((c) => c.includes(fragment)),
+          `${phase}: unexpected call containing "${fragment}" in ${JSON.stringify(calls)}`,
+        ).toBe(false);
+      }
+      // eslint on the edited file is a fast step; eslint on tests/ is slow.
+      const eslintCalls = calls.filter((c) => c.startsWith("exec eslint "));
+      expect(eslintCalls.some((c) => c.endsWith("a.ts"))).toBe(
+        phase !== "slow",
+      );
+      expect(eslintCalls.some((c) => c.endsWith("tests"))).toBe(
+        phase !== "fast",
+      );
+    },
+  );
+});
+
+describe("verifyPhase", () => {
+  it.each([
+    [[], "all"],
+    [["--phase=fast"], "fast"],
+    [["--phase=slow"], "slow"],
+    [["--phase=bogus"], "all"],
+    [["--phase="], "all"],
+    [["x", "--phase=slow"], "slow"],
+  ] as [string[], string][])("%j -> %s", (argv, expected) => {
+    expect(lib.verifyPhase(argv)).toBe(expected);
   });
 });
 

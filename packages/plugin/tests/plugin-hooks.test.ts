@@ -607,3 +607,134 @@ describe("the shipped hooks run from the plugin directory", () => {
     expect(result.stderr).not.toContain("signed-range.mjs is missing");
   });
 });
+
+// An allowed call per registration, keyed like PAYLOADS. The fixture sits on
+// main, so a Write to src/ would be refused by the branch and hub guards.
+const BENIGN: Record<string, (repo: string) => Record<string, unknown>> = {
+  "guard-protected-paths.mjs|Write|Edit": write("README.md"),
+  "guard-js-extension.mjs|Write|Edit": write(
+    "src/a.ts",
+    'import { x } from "./b.js";\n',
+  ),
+  "guard-no-commonjs.mjs|Write|Edit": write(
+    "src/a.ts",
+    "export const a = 1;\n",
+  ),
+  "guard-branch-isolation.mjs|Write|Edit": write("docs/a.md"),
+  "guard-hub-src-writes.mjs|Write|Edit": write("docs/a.md"),
+  "guard-hub-src-writes.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "echo hello" },
+  }),
+  "guard-secret-writes.mjs|Write|Edit": write("docs/a.md", "# hello\n"),
+  "guard-secret-writes.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "echo hello" },
+  }),
+  "guard-secret-writes.mjs|NotebookEdit": (repo) => ({
+    tool_name: "NotebookEdit",
+    tool_input: { notebook_path: join(repo, "a.ipynb"), new_source: "x = 1" },
+  }),
+  "guard-double-background.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "sleep 1", run_in_background: true },
+  }),
+  "guard-git-push-signed.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "git status" },
+  }),
+};
+
+describe("plugin smoke: hooks.json entries run as Claude Code runs them", () => {
+  const rows = Object.entries(committedHooksJson.hooks).flatMap(
+    ([event, entries]) =>
+      entries.flatMap((entry) =>
+        entry.hooks.map((handler) => {
+          const name = (handler.args[0] ?? "").split("/").pop() ?? "";
+          const matcher = entry.matcher ?? "";
+          return [
+            `${event} ${matcher} ${name}`,
+            event,
+            matcher,
+            name,
+            handler,
+          ] as const;
+        }),
+      ),
+  );
+
+  /** Spawns the handler exactly as hooks.json declares it. */
+  function exec(
+    event: string,
+    handler: Handler,
+    payload: Record<string, unknown>,
+    cwd: string,
+  ) {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    delete env["CLAUDE_PROJECT_DIR"];
+    env["CLAUDE_PLUGIN_ROOT"] = pluginDir;
+    return spawnSync(
+      handler.command,
+      handler.args.map((arg) => arg.replace(PLUGIN_PREFIX, pluginDir)),
+      {
+        input: JSON.stringify({ hook_event_name: event, cwd, ...payload }),
+        cwd,
+        env,
+        encoding: "utf8",
+        timeout: (handler.timeout ?? 0) * 1000,
+      },
+    );
+  }
+
+  it("has a benign call for every registration and no other", () => {
+    expect(Object.keys(BENIGN).sort()).toEqual(Object.keys(PAYLOADS).sort());
+  });
+
+  test.each(rows)("%s", (_label, event, matcher, name, handler) => {
+    const key = `${name}|${matcher}`;
+    const violating = PAYLOADS[key];
+    const benign = BENIGN[key];
+    if (violating === undefined || benign === undefined) {
+      throw new Error(`no payload for ${key}`);
+    }
+    expect(handler.type).toBe("command");
+    expect(handler.timeout).toBeGreaterThan(0);
+
+    const locked = makeRepo(true);
+    const bad = violating(locked);
+    expect(String(bad["tool_name"])).toMatch(new RegExp(`^(?:${matcher})$`));
+    const blocked = exec(event, handler, bad, locked);
+    expect(blocked.status).toBe(2);
+    expect(blocked.stderr).not.toBe("");
+
+    expect(exec(event, handler, benign(locked), locked).status).toBe(0);
+
+    const bare = makeRepo(false);
+    const idle = exec(event, handler, violating(bare), bare);
+    expect(idle.status).toBe(0);
+    expect(idle.stdout).toBe("");
+    expect(idle.stderr).toBe("");
+
+    const own = makeRepo(true);
+    writeFileSync(
+      join(own, ".claude", "settings.json"),
+      JSON.stringify({
+        hooks: {
+          [event]: [
+            {
+              matcher,
+              hooks: [
+                {
+                  type: "command",
+                  command: "node",
+                  args: [`.claude/hooks/${name}`],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(exec(event, handler, violating(own), own).status).toBe(0);
+  });
+});

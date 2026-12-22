@@ -1994,13 +1994,19 @@ describe("templates/core settings.json registers every hook in exec form", () =>
     expect(registrations.length).toBeGreaterThan(0);
   });
 
-  it("uses command node with one ${CLAUDE_PROJECT_DIR}/.claude/hooks/ script in args", () => {
+  it("uses command node with a ${CLAUDE_PROJECT_DIR}/.claude/hooks/ script in args, plus --phase=fast|slow only for post-edit-verify", () => {
     for (const entry of registrations) {
       expect(entry.command).toBe("node");
-      expect(entry.args).toHaveLength(1);
-      expect(entry.args?.[0]).toMatch(
+      const args = entry.args ?? [];
+      expect(args[0]).toMatch(
         /^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/[^/]+\.mjs$/,
       );
+      if (args.length === 2) {
+        expect(args[0]).toMatch(/\/post-edit-verify\.mjs$/);
+        expect(["--phase=fast", "--phase=slow"]).toContain(args[1]);
+      } else {
+        expect(args).toHaveLength(1);
+      }
     }
   });
 });

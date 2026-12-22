@@ -69,7 +69,8 @@ personal: install it for your clone with `claude plugin install <name>@monte3l -
 - Never swallow an error silently.
 - A module has no top-level side effects.
 - A relative import carries its `.js` extension, and nothing uses CommonJS. Hooks refuse both
-  from the Write and Edit tools.
+  from the Write and Edit tools, on a best-effort basis: the two style guards fail open if they
+  crash, so a broken guard never blocks an edit, and lint catches what they miss.
 - Do not edit `dist/` or `coverage/` by hand, because the build overwrites them. A hook refuses it.
 
 ## Agent Operating Model
@@ -79,7 +80,11 @@ This repo runs on `templates/core`'s own harness, installed by adopting itself
 
 **Hub-and-spoke is mandatory and hook-enforced, deliberately, with no project-level opt-out.** The
 hub plans and dispatches to spokes, and never writes `packages/*/src/` or `packages/*/tests/` itself
-(`guard-hub-src-writes.mjs`). For work with a clear contract:
+(`guard-hub-src-writes.mjs`). The guard runs only where Claude Code loads this repo's
+`.claude/settings.json` hooks: a local session started in this folder, or a cloud session with only
+this repository. A project's cloud threads and a cloud session with several repositories skip them
+([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+so there hub-and-spoke is a rule with no guard. For work with a clear contract:
 
 1. `test-author` writes failing tests (RED).
 2. `code-implementer` makes them pass and refactors while green (GREEN).
@@ -87,9 +92,18 @@ hub plans and dispatches to spokes, and never writes `packages/*/src/` or `packa
    error-handling paths, `baseline-impact-reviewer` on `templates/core/` or `templates/packs/`.
    Must-fix findings loop back until clean.
 
-Before you dispatch or resume a spoke, read `.claude/rules/agent-dispatch.md` for how to size the
-work and recover a truncated one, because a dispatch opens no file that would load it. What each
-guard blocks and what gets around it is in `.claude/rules/hub-and-spoke.md`.
+When you dispatch or resume a spoke:
+
+- Split the work before you dispatch it. Give each spoke an explicit file list and a size budget,
+  group a fix round by file rather than by finding, and give a reviewer 2 to 5 files. Resolve the
+  facts a spoke would otherwise search for, because discovery, not writing, uses up its turns.
+- Give each writer spoke a journal path, and check its work on disk (`git status`, `git diff`, the
+  gates) before you trust its report, because a truncated or confident report can still be wrong.
+- Resume a truncated spoke with a follow-up message to the same agent, not a fresh dispatch, which
+  starts from nothing.
+
+The full dispatch record is in `.claude/rules/agent-dispatch.md`, and what each guard blocks and
+what gets around it is in `.claude/rules/hub-and-spoke.md`.
 
 ## Architecture notes
 

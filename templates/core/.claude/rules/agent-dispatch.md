@@ -6,16 +6,18 @@ paths:
 
 # Subagent dispatch rules (hub-and-spoke TDD loop, truncation prevention & recovery)
 
-> The terse checklist consulted when dispatching or resuming a spoke. No
-> natural path-glob covers "dispatching a subagent," so this rule is also
-> referenced from CLAUDE.md's Agent Operating Model section.
+> The full record behind dispatching and resuming a spoke. No path-glob
+> covers "dispatching a subagent," so CLAUDE.md's Agent Operating Model
+> section carries the short form that every session loads, and this file
+> loads when you edit the skills or agents it governs.
 
 ## The loop
 
 Hub-and-spoke: the hub plans and dispatches, and never writes `src/`/test
 code itself — enforced by `guard-hub-src-writes.mjs` and
-`disallowedTools: Agent` on every spoke. For a piece of work with a clear
-contract (a documented behavior, an interface to satisfy):
+`disallowedTools: Agent` on every spoke, where the project's hooks load (see
+"Guard limits" below). For a piece of work with a clear contract (a
+documented behavior, an interface to satisfy):
 
 1. `test-author` writes failing tests from the contract (RED) and confirms
    they fail for the right reason.
@@ -47,6 +49,14 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
 [sub-agents](https://code.claude.com/docs/en/sub-agents) and
 [agent teams](https://code.claude.com/docs/en/agent-teams).
 
+- **The guards run only where the project's hooks load.** That is a local
+  session started in the project folder, or a cloud session with only this
+  repository. A project's cloud threads and a cloud session with several
+  repositories skip `.claude/settings.json` hooks
+  ([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+  so there hub-and-spoke is a rule with no guard. A plugin's copy of a
+  guard runs wherever the plugin is enabled
+  ([hook locations](https://code.claude.com/docs/en/hooks#hook-locations)).
 - **The `Bash` screen is conservative.** A Monitor command reaches the hook as
   `Bash` (probed on Claude Code 2.1.318). `guard-hub-src-writes.mjs` blocks
   redirects, `tee`, `sed -i`, `cp`/`mv` into a guarded path, an interpreter

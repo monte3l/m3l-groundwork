@@ -95,6 +95,7 @@ describe("harness-extras pack end-to-end", () => {
       };
       expect(Object.keys(settings)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
       ]);
@@ -104,13 +105,13 @@ describe("harness-extras pack end-to-end", () => {
           e.hooks.map((h) => [h.command, ...(h.args ?? [])].join(" ")),
         ),
       );
-      // The baseline registers 18 hook commands (5 PreToolUse[Bash], now
+      // The baseline registers 24 hook commands (5 PreToolUse[Bash],
       // including guard-readonly-bash, + 6 PreToolUse[Write|Edit] + 1
-      // PreToolUse[NotebookEdit] + 6 PostToolUse, one per Write/Edit x
-      // .ts/.mts/.cts); this pack's wiring.settings adds 4 more
+      // PreToolUse[NotebookEdit] + 12 PostToolUse, a fast and a slow phase per
+      // Write/Edit x .ts/.mts/.cts); this pack's wiring.settings adds 4 more
       // (UserPromptSubmit, PreCompact, SessionStart and one PreToolUse[Bash])
-      // for 22 total.
-      expect(allCommands).toHaveLength(22);
+      // for 28 total.
+      expect(allCommands).toHaveLength(28);
       expect(
         allCommands.some((c) => c.includes("write-compact-handoff.mjs")),
       ).toBe(true);

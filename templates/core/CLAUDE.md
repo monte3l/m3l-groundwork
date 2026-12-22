@@ -74,20 +74,23 @@ contract:
    until clean. `.claude/hooks/guard-readonly-bash.mjs` keeps their `Bash`
    to read commands such as `git diff`, `pnpm test` and `pnpm lint`.
 
-Also shipped: `.claude/agents/Explore.md`, a fast read-only search agent for
-locating files and symbols.
+When you dispatch or resume a spoke:
 
-Skills, each in `.claude/skills/<name>/`:
+- Split the work before you dispatch it. Give each spoke an explicit file
+  list and a size budget, group a fix round by file rather than by finding,
+  and give a reviewer 2 to 5 files. Resolve the facts a spoke would otherwise
+  search for, because discovery, not writing, uses up its turns.
+- Give each writer spoke a journal path, and check its work on disk
+  (`git status`, `git diff`, the gates) before you trust its report, because a
+  truncated or confident report can still be wrong.
+- Resume a truncated spoke with a follow-up message to the same agent, not a
+  fresh dispatch, which starts from nothing.
 
-- `starting-work` — pre-work gate: picks the branch and whether a PR is needed.
-- `writing-commits` — drafts a Conventional Commit from the staged diff.
-- `creating-prs` — verifies gates, pushes, opens the PR and picks a merge path.
-- `triaging-ci` — diagnoses a failed CI run and proposes fixes.
-- `finishing-work` — post-merge cleanup: branches, refs, work log.
-- `typescript-guidance` / `harness-guidance` — live research and refresh
-  sweeps (see Freshness).
-
-**The guards raise the bar; they are not a proof.** The hook screens `Bash`
+**The guards raise the bar; they are not a proof.** They run only where
+Claude Code loads this project's `.claude/settings.json` hooks; a project's
+cloud threads and a cloud session with several repositories skip them
+([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+so there hub-and-spoke is a rule with no guard. The hook screens `Bash`
 only for visible writes into `src/`/`tests/`, and an indirect write (a script,
 `eval`, a formatter, `git rm`) gets past it. A managed deployment or an
 installed mod can disable the guards without a trace: on a machine you don't
@@ -114,19 +117,6 @@ reading secrets and editing lock files and `.git/`, but not `grep -r` or a
 script that opens the file itself. A session in auto, `acceptEdits` or
 `bypassPermissions` mode overrides a spoke's `permissionMode`, so the hooks,
 not `permissionMode`, bound a spoke.
-
-Guard limits, overrides, dispatch sizing and recovery:
-`.claude/rules/agent-dispatch.md` (auto-loads when editing
-`.claude/skills/**` or `.claude/agents/**`).
-
-## Coding, errors & tests
-
-Path-scoped rules auto-load on matching files:
-
-- `src/**` → `.claude/rules/src.md`
-- `**/tests/**`, `**/*.test.ts` → `.claude/rules/tests.md`
-- `src/**`, `**/tests/**` → `.claude/rules/refactoring.md` (behavior-preserving changes)
-- `.claude/skills/**`, `.claude/agents/**` → `.claude/rules/agent-dispatch.md`
 
 ## Security
 
@@ -157,7 +147,9 @@ extension on a relative import, a hand-edit to `dist/` or `coverage/`, a
 write to `src/`/`tests/` while on `main`, a real secret written to disk,
 an unsigned `git push` when `commit.gpgsign` is on, a `run_in_background`
 Bash call stacked with a shell-level detach construct, and a `Bash` command
-from a read-only review spoke that is not on its read allowlist.
+from a read-only review spoke that is not on its read allowlist. The CommonJS
+and `.js` extension guards are best effort: they fail open if they crash, so a
+broken style guard never blocks an edit, and lint catches what they miss.
 
 **No automated guard — need conscious care:** no `any` in the public API;
 never swallow an error silently; no top-level side effects; never

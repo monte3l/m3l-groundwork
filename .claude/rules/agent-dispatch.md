@@ -6,16 +6,19 @@ paths:
 
 # Subagent dispatch rules (hub-and-spoke TDD loop, truncation prevention & recovery)
 
-> The terse checklist consulted when dispatching or resuming a spoke. No
-> natural path-glob covers "dispatching a subagent," so this rule is also
-> referenced from CLAUDE.md's Agent Operating Model section.
+> The full record behind dispatching and resuming a spoke. No path-glob
+> covers "dispatching a subagent," so CLAUDE.md's Agent Operating Model
+> section carries the short form that every session loads, and this file
+> loads when you edit the skills or agents it governs.
 
 ## The loop
 
 Hub-and-spoke: the hub plans and dispatches, and never writes `src/`/test
 code itself — enforced by `guard-hub-src-writes.mjs` and
-`disallowedTools: Agent` on every spoke. For a piece of work with a clear
-contract (a documented behavior, an interface to satisfy):
+`disallowedTools: Agent` on every spoke. The guard holds only where this
+repo's hooks load (`.claude/rules/hub-and-spoke.md`); elsewhere it is a
+rule with no guard. For a piece of work with a clear contract (a documented
+behavior, an interface to satisfy):
 
 1. `test-author` writes failing tests from the contract (RED) and confirms
    they fail for the right reason.

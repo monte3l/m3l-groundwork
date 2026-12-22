@@ -145,8 +145,8 @@ revise a pack decision made before the interview ran.
 Read `kind-facet-map.ts`, alongside this file in the same skill
 directory — a small, pure, unit-tested module (its canonical, tested source
 lives in the m3l-groundwork repo at `packages/plugin/src/kind-facet-map.ts`;
-this is a verbatim copy the bootstrapper placed here so the skill is
-self-contained). Its `planFacets(answers)` function is the kind-to-facet
+this is a verbatim copy, placed here by the bootstrapper or the plugin
+build, so the skill is self-contained). Its `planFacets(answers)` function is the kind-to-facet
 table: the same five answers always produce the same facet-emphasis plan
 for both sweeps. You do not need to run it as code — it's short enough to
 apply by inspection.

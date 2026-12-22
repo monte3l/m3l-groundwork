@@ -32,7 +32,9 @@ packages/cli/          Phase A: the offline bootstrapper CLI
                           from outside the repo)
 
 packages/plugin/        Phase B: the /customize skill
-  skills/customize/       SKILL.md (Step 0 is the adopt-mode reconcile step)
+  skills/customize/       SKILL.md (Step 0 is the adopt-mode reconcile step),
+                          its step files, and copies of the four src/ map
+                          modules written by bin/sync-plugin-skill.mjs
   src/                    kind-facet-map.ts, domain-map.ts, pack-map.ts,
                           plugin-map.ts, index.ts
   tests/                  unit tests for all four

@@ -687,12 +687,12 @@ the choice to you.
 ## Coming in 2.0.0
 
 1.10.0 is the warning release that the [deprecation rule](#versioning-policy)
-promises, and 1.10.x is the last 1.x line. 2.0.0 follows at least two weeks
+promises, and 1.11.x is the last 1.x line. 2.0.0 follows at least two weeks
 after the release that first prints each warning. From 1.10.0, a fresh
 bootstrap, an adoption, `--add-pack`, `--check-update` and `--update` print
 a `Coming in 2.0.0:` block on stderr, with only the lines that apply to the
-project. The decision gate line is added in a 1.10.x patch. Nothing changes
-behaviour in 1.10.x.
+project. The decision gate line is added in 1.11.0, so its two weeks count
+from 1.11.0. Nothing changes behaviour in 1.10.x or 1.11.x.
 
 | Change in 2.0.0                                  | What changes                                                                                                                                                                                                                                                                                    | Who is warned                                                                          |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

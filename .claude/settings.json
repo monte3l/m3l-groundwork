@@ -1,5 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "sessionUrl": false
+  },
   "env": {
     "GROUNDWORK_STATUSLINE_THEME": "m3l-design"
   },
@@ -151,39 +154,81 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Write(*.ts)",
-            "timeout": 180
+            "timeout": 60
           },
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Edit(*.ts)",
-            "timeout": 180
+            "timeout": 60
           },
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Write(*.mts)",
-            "timeout": 180
+            "timeout": 60
           },
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Edit(*.mts)",
-            "timeout": 180
+            "timeout": 60
           },
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Write(*.cts)",
-            "timeout": 180
+            "timeout": 60
           },
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=fast",
             "if": "Edit(*.cts)",
-            "timeout": 180
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Write(*.ts)",
+            "asyncRewake": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Edit(*.ts)",
+            "asyncRewake": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Write(*.mts)",
+            "asyncRewake": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Edit(*.mts)",
+            "asyncRewake": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Write(*.cts)",
+            "asyncRewake": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-edit-verify.mjs\" --phase=slow",
+            "if": "Edit(*.cts)",
+            "asyncRewake": true,
+            "timeout": 600
           },
           {
             "type": "command",
