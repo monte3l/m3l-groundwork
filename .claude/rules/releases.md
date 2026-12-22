@@ -182,7 +182,10 @@ environment on 2026-12-02. For `publish` nothing changed: the job pauses before
 anything is attested, attached or staged, which is the second, independent
 approval this design accepts on top of npm's own staged-publish gate. What is new
 is that `Prepare` waits for an approver too, so every push to `main` waits before
-it opens or updates the release pull request. The draft release and its tag
+it opens or updates the release pull request. `release-queue.yml` cancels the older
+runs still waiting there, so only the newest needs an approval. It is the org
+template, a file of its own because a job in `release.yml` would wait in the same
+queue, and it never cancels a run past `Prepare`. The draft release and its tag
 already exist when `publish` pauses, but a draft is visible to writers only. Read
 the live state with `gh api repos/monte3l/m3l-groundwork/environments/release`.
 
