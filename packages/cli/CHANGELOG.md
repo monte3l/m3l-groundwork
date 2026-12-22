@@ -1,5 +1,24 @@
 # @monte3l/groundwork
 
+## [1.11.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.10.0...@monte3l/groundwork@1.11.0) (2026-12-22)
+
+
+### Features
+
+* **hooks:** gate the org starter guards on the groundwork lock ([#573](https://github.com/monte3l/m3l-groundwork/issues/573)) ([e3aeb81](https://github.com/monte3l/m3l-groundwork/commit/e3aeb81df295d171e2a02afdc6d02b33f035df0a))
+* **plugin:** ship the guard hooks in the groundwork plugin ([#571](https://github.com/monte3l/m3l-groundwork/issues/571)) ([ba27614](https://github.com/monte3l/m3l-groundwork/commit/ba276147a8994f2af4adee8e73b0b4004197fa30))
+* **plugin:** ship the secret, background and push guards ([#576](https://github.com/monte3l/m3l-groundwork/issues/576)) ([de62adc](https://github.com/monte3l/m3l-groundwork/commit/de62adc5bc755bce2a645843d852f7b57d6839dc))
+
+
+### Bug Fixes
+
+* **cli:** warn that 2.0.0 moves the decision gate to harness-extras ([#575](https://github.com/monte3l/m3l-groundwork/issues/575)) ([f742905](https://github.com/monte3l/m3l-groundwork/commit/f7429050ca3b9e77a27bbc1b5c83c2475ccd867a))
+* **deps:** Bump anthropics/claude-code-action ([#570](https://github.com/monte3l/m3l-groundwork/issues/570)) ([2850226](https://github.com/monte3l/m3l-groundwork/commit/285022638e350bff8839c2b81071d53c8a444502))
+* **docs:** name 1.11.x as the last 1.x line ([#577](https://github.com/monte3l/m3l-groundwork/issues/577)) ([a3d8465](https://github.com/monte3l/m3l-groundwork/commit/a3d846564eba7072958dc971d6151280733f8ba9))
+* **harness:** close the low findings of the harness re-audit ([#582](https://github.com/monte3l/m3l-groundwork/issues/582)) ([cdc6293](https://github.com/monte3l/m3l-groundwork/commit/cdc62938b43aee92ee0be601d2911e46e6587989))
+* **plugin:** follow the target repository in the guard hooks ([#574](https://github.com/monte3l/m3l-groundwork/issues/574)) ([8261e74](https://github.com/monte3l/m3l-groundwork/commit/8261e74d8cc237461b0b6e031edcf449fd438915))
+* **plugin:** ship the customize planning modules beside SKILL.md ([#578](https://github.com/monte3l/m3l-groundwork/issues/578)) ([2093eee](https://github.com/monte3l/m3l-groundwork/commit/2093eee23d654d88a89e027683031b57c5cb4402))
+
 ## [1.10.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.9.2...@monte3l/groundwork@1.10.0) (2026-12-19)
 
 
