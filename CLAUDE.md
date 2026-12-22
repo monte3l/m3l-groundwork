@@ -80,7 +80,11 @@ This repo runs on `templates/core`'s own harness, installed by adopting itself
 
 **Hub-and-spoke is mandatory and hook-enforced, deliberately, with no project-level opt-out.** The
 hub plans and dispatches to spokes, and never writes `packages/*/src/` or `packages/*/tests/` itself
-(`guard-hub-src-writes.mjs`). For work with a clear contract:
+(`guard-hub-src-writes.mjs`). The guard runs only where Claude Code loads this repo's
+`.claude/settings.json` hooks: a local session started in this folder, or a cloud session with only
+this repository. A project's cloud threads and a cloud session with several repositories skip them
+([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
+so there hub-and-spoke is a rule with no guard. For work with a clear contract:
 
 1. `test-author` writes failing tests (RED).
 2. `code-implementer` makes them pass and refactors while green (GREEN).
