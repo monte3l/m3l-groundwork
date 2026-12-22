@@ -100,24 +100,23 @@ function pluginId(name: string): string {
 }
 
 /**
- * `context7` is not optional for a project bootstrapped from this baseline:
- * `templates/core/.claude/agents/code-implementer.md` declares
- * `mcpServers: [context7]`, and an agent's MCP grant names a server that
- * some installed source must actually provide -- without the plugin enabled
- * the grant resolves to nothing and fails silently (the gap the
- * `agent-mcp-source` harness rubric rule flags). It works anonymously; an
- * API key only raises rate limits.
+ * `context7` is not optional for a project bootstrapped from this baseline.
+ * The `tools:` line of `templates/core/.claude/agents/code-implementer.md`
+ * lists the context7 tools, and without the plugin enabled those tools do
+ * not exist, so the agent loses the library-docs lookup it was written to
+ * use. It works anonymously; a CONTEXT7_API_KEY is optional and only raises
+ * the rate limit.
  */
 function recommendContext7(): PluginRecommendation {
   return {
     id: pluginId("context7"),
     recommended: true,
     because:
-      "the baseline's code-implementer agent declares mcpServers: " +
-      "[context7], so without this plugin enabled that grant silently " +
-      "resolves to nothing -- the agent loses the library-docs lookup it " +
-      "was written to rely on. It works anonymously; a CONTEXT7_API_KEY is " +
-      "optional and only raises the rate limit.",
+      "the baseline's code-implementer agent lists the context7 tools, and " +
+      "without this plugin enabled those tools do not exist, so the agent " +
+      "loses the library-docs lookup it was written to use. It works " +
+      "anonymously; a CONTEXT7_API_KEY is optional and only raises the " +
+      "rate limit.",
   };
 }
 
