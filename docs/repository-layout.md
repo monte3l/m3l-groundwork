@@ -52,6 +52,8 @@ packages/plugin/        Phase B: the /customize skill
                          documentation-only PR, see .claude/rules/ci.md),
                          labeler.yml (area labels from .github/labeler.yml),
                          release.yml (see "Releases"),
+                         release-queue.yml (cancels older Release runs still
+                         waiting for an approval at Prepare),
                          environments.yml (weekly
                          cleanup of stale GitHub Deployments/Environments --
                          see .claude/rules/environments.md),

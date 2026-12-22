@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright the m3l-groundwork contributors
+# SPDX-License-Identifier: MIT
+
+name: Release queue
+
+# Cancels the older `Release` runs that still wait for an approval at `Prepare`,
+# through the organization's shared workflow, so a run nobody approved does not
+# hold back the newest one. The newest run still needs its approval. A run past
+# `Prepare` is never cancelled, so one that waits at the publish still holds the
+# queue. See "A run waiting for an approval" in monte3l/.github
+# blueprint/README.md.
+#
+# This is a file of its own on purpose: a job inside `release.yml` would wait in
+# the same queue it has to clear.
+#
+# The shared workflow is pinned to a full commit SHA like any action. Nothing
+# here is specific to this repository, so keep this file as the template has it.
+#
+# Adopting: copy this file next to a `release.yml` that calls release-prepare.yml.
+# It needs no secret, no environment and no repository setting.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cancel:
+    name: Release queue
+    permissions:
+      actions: write # the shared job lists the Release runs and cancels one
+    uses: monte3l/.github/.github/workflows/cancel-waiting-releases.yml@b61a07abd098409e5095b1552f1611ce92caf8ad # cancel-waiting-releases
