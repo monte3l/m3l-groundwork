@@ -103,6 +103,7 @@ describe("claude-github pack end-to-end", () => {
       ) as Record<string, unknown>;
       expect(Object.keys(settings)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
       ]);

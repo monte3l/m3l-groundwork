@@ -69,7 +69,8 @@ personal: install it for your clone with `claude plugin install <name>@monte3l -
 - Never swallow an error silently.
 - A module has no top-level side effects.
 - A relative import carries its `.js` extension, and nothing uses CommonJS. Hooks refuse both
-  from the Write and Edit tools.
+  from the Write and Edit tools, on a best-effort basis: the two style guards fail open if they
+  crash, so a broken guard never blocks an edit, and lint catches what they miss.
 - Do not edit `dist/` or `coverage/` by hand, because the build overwrites them. A hook refuses it.
 
 ## Agent Operating Model
@@ -91,9 +92,18 @@ so there hub-and-spoke is a rule with no guard. For work with a clear contract:
    error-handling paths, `baseline-impact-reviewer` on `templates/core/` or `templates/packs/`.
    Must-fix findings loop back until clean.
 
-Before you dispatch or resume a spoke, read `.claude/rules/agent-dispatch.md` for how to size the
-work and recover a truncated one, because a dispatch opens no file that would load it. What each
-guard blocks and what gets around it is in `.claude/rules/hub-and-spoke.md`.
+When you dispatch or resume a spoke:
+
+- Split the work before you dispatch it. Give each spoke an explicit file list and a size budget,
+  group a fix round by file rather than by finding, and give a reviewer 2 to 5 files. Resolve the
+  facts a spoke would otherwise search for, because discovery, not writing, uses up its turns.
+- Give each writer spoke a journal path, and check its work on disk (`git status`, `git diff`, the
+  gates) before you trust its report, because a truncated or confident report can still be wrong.
+- Resume a truncated spoke with a follow-up message to the same agent, not a fresh dispatch, which
+  starts from nothing.
+
+The full dispatch record is in `.claude/rules/agent-dispatch.md`, and what each guard blocks and
+what gets around it is in `.claude/rules/hub-and-spoke.md`.
 
 ## Architecture notes
 

@@ -60,8 +60,9 @@ describe("installPack settings.json formatting", () => {
       };
 
       expect(parsed.permissions.deny).toEqual(DENY);
-      expect(Object.keys(parsed).slice(0, 3)).toEqual([
+      expect(Object.keys(parsed).slice(0, 4)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
       ]);
@@ -73,6 +74,7 @@ describe("installPack settings.json formatting", () => {
 
     expect(Object.keys(JSON.parse(readSettingsText()) as object)).toEqual([
       "$schema",
+      "attribution",
       "permissions",
       "hooks",
       "statusLine",

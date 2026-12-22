@@ -23,8 +23,9 @@ It is not feature, performance, or behavior work — those are separate commits.
   do a preparatory refactor first when it makes the change you came to do simpler —
   but **keep it bounded** (don't chase one cleanup into a rewrite) and in its own
   commit, separate from the feature/fix.
-- **A refactor MUST NOT** add features, change observable behavior, add a
-  dependency, or change a public interface unless that is the explicit purpose.
+- **A refactor adds no feature, behavior change, dependency or public
+  interface change** unless that is its stated purpose, because a reviewer
+  reads a `refactor:` commit as safe to skim, and a hidden change slips past.
 - **Semver hazard:** changing an exported signature or the `exports` map is a
   breaking change, not a free refactor — keep the public surface stable or plan
   the major bump. New capability surfaces through the existing barrel/entry

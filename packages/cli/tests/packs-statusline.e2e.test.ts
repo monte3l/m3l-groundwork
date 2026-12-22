@@ -109,15 +109,16 @@ describe("statusline pack end-to-end", () => {
       };
       expect(Object.keys(settings)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
         "statusLine",
       ]);
-      // The pack registers no hook: only the baseline's own 18 commands.
+      // The pack registers no hook: only the baseline's own 24 commands.
       const allCommands = Object.values(settings.hooks).flatMap((entries) =>
         entries.flatMap((e) => e.hooks.map((h) => h.command)),
       );
-      expect(allCommands).toHaveLength(18);
+      expect(allCommands).toHaveLength(24);
       expect(settings.statusLine.command).toContain("statusline.mjs");
 
       // The pack wires no verify step.

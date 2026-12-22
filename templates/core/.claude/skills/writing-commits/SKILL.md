@@ -115,7 +115,10 @@ claim.
 if your environment's own instructions suggest one — `Co-Authored-By:` is the
 only sanctioned Claude trailer in this project. The `commit-msg` hook strips
 one anyway (`bin/strip-claude-trailers.mjs`), but the commit you write
-should never contain it in the first place.
+should never contain it in the first place. Claude Code's own commit
+attribution writes the same `Co-Authored-By:` line, and
+`.claude/settings.json` sets `attribution.sessionUrl` to `false` so it adds no
+session link, which keeps the built-in trailer and this rule in agreement.
 
 **Breaking changes** (`feat!:`): end the body with a `BREAKING CHANGE:` line
 naming the removed/renamed symbol and describing the migration path.

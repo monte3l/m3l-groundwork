@@ -22,6 +22,8 @@ interface Handler {
   args?: string[];
   if?: string;
   onFailure?: string;
+  async?: boolean;
+  asyncRewake?: boolean;
 }
 interface Group {
   matcher?: string;
@@ -30,6 +32,7 @@ interface Group {
 interface Settings {
   hooks: Record<string, Group[]>;
   permissions?: Record<string, unknown>;
+  attribution?: Record<string, unknown>;
 }
 
 const settings = JSON.parse(
@@ -111,6 +114,51 @@ describe("settings.json hook failure modes", () => {
   );
 });
 
+describe("settings.json post-edit-verify registrations", () => {
+  const verify = handlersFor("PostToolUse", "post-edit-verify.mjs");
+
+  it("has no post-edit-verify handler without a --phase argument", () => {
+    expect(verify.length).toBeGreaterThan(0);
+    expect(
+      verify.filter((h) => !h.args?.some((a) => a.startsWith("--phase="))),
+    ).toEqual([]);
+  });
+
+  describe.each(
+    ["ts", "mts", "cts"].flatMap((ext) => [
+      `Write(*.${ext})`,
+      `Edit(*.${ext})`,
+    ]),
+  )("for %s", (condition) => {
+    const own = verify.filter((h) => h.if === condition);
+
+    it("registers exactly one synchronous fast handler", () => {
+      const fast = own.filter((h) => h.args?.includes("--phase=fast"));
+      expect(fast).toHaveLength(1);
+      expect(Object.hasOwn(fast[0] as Handler, "async")).toBe(false);
+      expect(Object.hasOwn(fast[0] as Handler, "asyncRewake")).toBe(false);
+    });
+
+    it("registers exactly one asyncRewake slow handler", () => {
+      const slow = own.filter((h) => h.args?.includes("--phase=slow"));
+      expect(slow).toHaveLength(1);
+      expect(slow[0]?.asyncRewake).toBe(true);
+    });
+
+    it("registers no handler without a --phase argument", () => {
+      expect(
+        own.filter((h) => !h.args?.some((a) => a.startsWith("--phase="))),
+      ).toEqual([]);
+    });
+  });
+});
+
+describe("settings.json attribution", () => {
+  it("turns the session URL off and sets nothing else", () => {
+    expect(settings.attribution).toEqual({ sessionUrl: false });
+  });
+});
+
 describe("settings.json permissions", () => {
   const deny = (settings.permissions?.["deny"] ?? []) as string[];
 
@@ -166,8 +214,8 @@ describe("code-implementer agent", () => {
     expect(toolsLine).toContain(tool);
   });
 
-  it("still declares mcpServers: [context7]", () => {
-    expect(md).toContain("mcpServers: [context7]");
+  it("declares no mcpServers frontmatter line", () => {
+    expect(md).not.toMatch(/^mcpServers:/m);
   });
 });
 

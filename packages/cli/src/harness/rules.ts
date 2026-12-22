@@ -734,7 +734,7 @@ function mcpJsonServerNames(mcpJson: unknown): Set<string> {
   return new Set(Object.keys(mcpJson["mcpServers"]));
 }
 
-/** An agent whose `mcpServers` names a server no `enabledPlugins` entry or `.mcp.json` actually supplies is a grant that silently does nothing -- exactly the gap the baseline's own code-implementer.md has (`mcpServers: [context7]`) until a project enables the context7 plugin. Rubric, not structural: this is expected mid-customize, only a nudge to finish wiring it. */
+/** An agent whose `mcpServers` names a server no `enabledPlugins` entry or `.mcp.json` actually supplies is a grant that silently does nothing, such as `mcpServers: [context7]` in a project that never enables the context7 plugin. Rubric, not structural: this is expected mid-customize, only a nudge to finish wiring it. */
 const agentMcpSource: HarnessRule = {
   id: "agent-mcp-source",
   level: "rubric",

@@ -79,6 +79,7 @@ describe("devcontainer pack end-to-end", () => {
       ) as { permissions: { deny: string[] } } & Record<string, unknown>;
       expect(Object.keys(settings)).toEqual([
         "$schema",
+        "attribution",
         "permissions",
         "hooks",
       ]);
