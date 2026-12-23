@@ -1,5 +1,12 @@
 # Docs kit
 
+> [!WARNING]
+> The docs kit is deprecated, because the monte3l docs sites it was built for
+> are retired. Removal is planned for the next major release of m3l-design.
+> Until then it still ships in every release and works as described here. Do not
+> start a new site on it. A repository that runs it, or imports a module from
+> `lib/`, has to stop before it takes that major release.
+
 The docs kit builds a project's documentation site from its own Markdown and
 gates that site against the repository. It ships inside the m3l-design release
 payload, so `sync-design.sh` copies it into every consumer and `SHA256SUMS`
