@@ -11,12 +11,12 @@ paths:
 > about changing the template.
 
 - **Brand-neutral.** `templates/**` ships into other people's projects, so
-  no m3l-design styling, no monte3l names (the one exception: `templates/core`
+  no m3l-design styling, no monte3l names (two exceptions: `templates/core`
   links the project's own repo URL, `monte3l/m3l-groundwork`, in `README.md`
-  and `CLAUDE.md`), and the `docs.md` rule does not
+  and `CLAUDE.md`, and names the `groundwork@monte3l` plugin and its
+  marketplace where a project needs them), and the `docs.md` rule does not
   apply here.
-- **The caps bind the baseline.** At most 5 agents, 8 skills (7 in
-  `templates/core/.claude/skills/`, plus `/customize`), 10 hooks, 3 CI
+- **The caps bind the baseline.** At most 5 agents, 8 skills, 10 hooks, 3 CI
   workflows and 12 root scripts, and 0 gates that only check documentation
   about the repo. Adding one means removing or merging one first.
   `packages/cli/src/caps.ts` is the one place the numbers live.
@@ -32,10 +32,10 @@ paths:
 - **`pnpm test:e2e` is mandatory before calling a change done.** It has
   caught real bugs a unit-test mock hid.
 - **Most hook and skill tests live in `packages/cli/tests/templates/`**
-  (run them with `pnpm vitest run packages/cli/tests/templates`), but a hook
-  that has a root twin is tested from `packages/cli/tests/` itself:
-  `guard-hub-src-writes` (its Bash scan has its own
-  `guard-hub-bash-writes.test.ts`), `post-edit-verify` and `verify-steps`.
+  (run them with `pnpm vitest run packages/cli/tests/templates`), but
+  `post-edit-verify` and `verify-steps`, which have a root twin, are tested
+  from `packages/cli/tests/` itself, as are the plugin's `guard-hub-src-writes`
+  and its Bash scan (`guard-hub-bash-writes.test.ts`).
   Run those too when you change a twinned file. `nudge-invariants` is
   root-only and has no `templates/core` twin; its test sits in the same folder.
 - **Dispatch `baseline-impact-reviewer`** alongside `code-reviewer` on any
@@ -47,9 +47,9 @@ paths:
 
 - **`templates/core`'s caps bind the baseline only, verified by counting
   (`packages/cli/src/caps.ts`'s `countBaselineCaps`/`CAP_LIMITS`), not
-  every installed pack on top of it:** ≤5 agents, ≤8 skills (7 in
-  `templates/core/.claude/skills/` - `/customize` via the installed plugin
-  = 8), ≤10 hooks, ≤3 CI workflows, ≤12 root `package.json` scripts (the five things `caps.ts` counts); by
+  every installed pack on top of it:** ≤5 agents, ≤8 skills, ≤10 hooks
+  (today 7 skills and one hook: `/customize` and the guards ship in the
+  groundwork plugin and are not counted), ≤3 CI workflows, ≤12 root `package.json` scripts (the five things `caps.ts` counts); by
   convention, 0 gates that exist only to check documentation about the repo itself.
   Adding a new agent/skill/hook/workflow/script to `templates/core` means
   removing or merging an existing one first -- `caps.ts` is the one place

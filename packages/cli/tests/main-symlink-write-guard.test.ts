@@ -11,10 +11,9 @@
  * offending path, nothing written -- when one is a symlink or a
  * non-directory where a directory is needed.
  *
- * `git.js` and `plugin.js` are mocked the same way `main-run.test.ts` mocks
- * them, so this exercises the real `emitTemplate`/`installPack` against a
- * real temp directory without spawning real git/pnpm or touching the
- * `/customize` skill install.
+ * `git.js` is mocked the same way `main-run.test.ts` mocks it, so this
+ * exercises the real `emitTemplate`/`installPack` against a real temp
+ * directory without spawning real git/pnpm.
  *
  * The existing "target exists and is not empty" gate (`isEmptyOrMissing`)
  * runs BEFORE this new guard and is unaffected by it: a target that already
@@ -36,48 +35,14 @@ import {
   lstatSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import {
-  CLAUDE_DEST_SEGMENTS,
-  CUSTOMIZE_SKILL_ENTRY_FILE,
-  CUSTOMIZE_SKILL_FILE_NAMES,
-} from "../src/customize-paths.js";
-import type * as PluginModule from "../src/plugin.js";
-import type { InstallPluginResult } from "../src/plugin.js";
+import { join } from "node:path";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
 
-/** Behaves like the real installer: really writes every payload file. */
-function installRealisticSkill(dir: string): InstallPluginResult {
-  for (const name of CUSTOMIZE_SKILL_FILE_NAMES) {
-    const abs = join(dir, ".claude", "skills", "customize", name);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, `payload ${name}\n`);
-  }
-  return {
-    filesWritten: CUSTOMIZE_SKILL_FILE_NAMES.map((name) =>
-      join(".claude", "skills", "customize", name),
-    ),
-  };
-}
-
-const installCustomizeSkillMock = vi.fn(
-  (targetDir: string, _sourceDir?: string): InstallPluginResult =>
-    installRealisticSkill(targetDir),
-);
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [],
-  location: "claude" as const,
-}));
-
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 const { main } = await import("../src/main.js");
@@ -116,30 +81,6 @@ function expectFreshModeRefusal(thrown: unknown, offendingPath: string): void {
     expect(chainMessage).not.toMatch(/\bre-run the CLI\b/);
   }
 }
-
-/**
- * Every entry under `dir`, relative paths, depth-first. Never descends into
- * a symlinked directory (a `Dirent`'s own `isDirectory()` answers `false`
- * for a symlink, since it is `lstat`-shaped, not `stat`-shaped) -- so a
- * symlink entry is recorded once, not followed into whatever it points at.
- * Used to assert a target tree is byte-for-byte unchanged (same entries, in
- * the same shape) before and after a refused run.
- */
-function snapshotTree(dir: string): string[] {
-  const results: string[] = [];
-  const walk = (current: string, rel: string): void => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const relPath = rel === "" ? entry.name : join(rel, entry.name);
-      results.push(relPath);
-      if (entry.isDirectory()) {
-        walk(join(current, entry.name), relPath);
-      }
-    }
-  };
-  walk(dir, "");
-  return results.sort();
-}
-
 describe("main() fresh mode: symlink/non-directory preflight (GAP 1)", () => {
   let targetDir: string;
   let outsideDir: string;
@@ -149,8 +90,6 @@ describe("main() fresh mode: symlink/non-directory preflight (GAP 1)", () => {
     outsideDir = mkdtempSync(join(tmpdir(), "main-symlink-guard-outside-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    installCustomizeSkillGuardedMock.mockClear();
   });
 
   afterEach(() => {
@@ -275,98 +214,47 @@ describe("main() fresh mode: symlink/non-directory preflight (GAP 1)", () => {
     });
   });
 
-  describe("real (unmocked) installCustomizeSkill -- main()-level write-ordering bugs its own symlink/directory guard cannot prevent on its own", () => {
-    // These describes need the REAL installCustomizeSkill, not the
-    // top-of-file no-op mock (which always reports "already up to date"
-    // and never touches disk) -- that mock exists so the OTHER tests in
-    // this file exercise real emitTemplate/installPack without a real
-    // /customize install; here the /customize install's own guard is
-    // exactly what's under test, reached through main()'s real ordering.
-    beforeEach(async () => {
-      const actual =
-        await vi.importActual<typeof PluginModule>("../src/plugin.js");
-      installCustomizeSkillMock.mockImplementation(
-        actual.installCustomizeSkill,
+  describe("fresh mode no longer writes .claude/skills/customize/, so a symlink or directory there is not its business", () => {
+    it("a symlinked .claude/skills/customize does not refuse the run and nothing is written through it", () => {
+      writeFileSync(join(outsideDir, "sentinel.txt"), "do not touch\n");
+      mkdirSync(join(targetDir, ".claude", "skills"), { recursive: true });
+      const symlinkPath = join(targetDir, ".claude", "skills", "customize");
+      symlinkSync(outsideDir, symlinkPath, "dir");
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+      try {
+        main([targetDir, "--force", "--skip-install", "--fresh"]);
+      } finally {
+        vi.restoreAllMocks();
+      }
+
+      expect(existsSync(join(targetDir, "package.json"))).toBe(true);
+      expect(lstatSync(symlinkPath).isSymbolicLink()).toBe(true);
+      expect(readdirSync(outsideDir)).toEqual(["sentinel.txt"]);
+    });
+
+    it("a real directory at .claude/skills/customize/SKILL.md does not refuse the run either", () => {
+      const conflictPath = join(
+        targetDir,
+        ".claude",
+        "skills",
+        "customize",
+        "SKILL.md",
       );
-    });
+      mkdirSync(conflictPath, { recursive: true });
+      writeFileSync(join(conflictPath, "inner.txt"), "do not touch\n");
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
 
-    afterEach(() => {
-      installCustomizeSkillMock.mockImplementation(installRealisticSkill);
-    });
+      try {
+        main([targetDir, "--force", "--skip-install", "--fresh"]);
+      } finally {
+        vi.restoreAllMocks();
+      }
 
-    describe("a symlinked .claude/skills/customize (the /customize skill's own destination -- not part of assertSafeEmitDestinations, since the baseline never ships a skill at that path)", () => {
-      it("refuses before writing the baseline at all: the target tree is byte-for-byte unchanged, the outside dir is untouched, and the error names the symlink", () => {
-        writeFileSync(join(outsideDir, "sentinel.txt"), "do not touch\n");
-        mkdirSync(join(targetDir, ...CLAUDE_DEST_SEGMENTS.slice(0, -1)), {
-          recursive: true,
-        });
-        const symlinkPath = join(targetDir, ...CLAUDE_DEST_SEGMENTS);
-        symlinkSync(outsideDir, symlinkPath, "dir");
-
-        const before = snapshotTree(targetDir);
-
-        let thrown: unknown;
-        try {
-          main([targetDir, "--force", "--skip-install"]);
-        } catch (error) {
-          thrown = error;
-        }
-
-        expect(thrown).toBeInstanceOf(Error);
-        expect(errorChainMessages(thrown).join("\n")).toContain(symlinkPath);
-        // Today's bug: runFresh's own assertSafeEmitDestinations only covers
-        // the baseline's and any pack's destinations, never the /customize
-        // skill's; installCustomizeSkill runs (and refuses) only AFTER
-        // emitTemplate has already written the baseline, so package.json
-        // exists and the tree has changed well before this refusal fires.
-        expect(existsSync(join(targetDir, "package.json"))).toBe(false);
-        expect(snapshotTree(targetDir)).toEqual(before);
-        expect(lstatSync(symlinkPath).isSymbolicLink()).toBe(true);
-        expect(readdirSync(outsideDir)).toEqual(["sentinel.txt"]);
-        expect(readFileSync(join(outsideDir, "sentinel.txt"), "utf8")).toBe(
-          "do not touch\n",
-        );
-        expect(gitInitMock).not.toHaveBeenCalled();
-      });
-    });
-
-    describe("a real directory occupying one of the /customize skill's own payload-file destinations (same main()-ordering bug, file-name granularity)", () => {
-      // NOTE: a plain symlink AT one of these payload file names (e.g.
-      // `.claude/skills/customize/SKILL.md`) is not refused by plugin.ts at
-      // all under fresh mode's "overwrite" policy -- it is deliberately
-      // replaced (removed, then rewritten with "wx"), never written through;
-      // see plugin-symlink.test.ts's "replaces a symlinked SKILL.md
-      // destination" coverage, which this suite must not contradict. A real
-      // DIRECTORY at that same payload name is the one shape plugin.ts's own
-      // `assertNoDirectoryAtPayloadNames` DOES refuse, so it is what exercises
-      // the same main()-level "writes the baseline, then refuses" ordering
-      // bug at file-name (rather than directory-component) granularity.
-      it("refuses before writing the baseline at all when SKILL.md is itself a directory, leaving the target's pre-existing entries untouched", () => {
-        const destDir = join(targetDir, ...CLAUDE_DEST_SEGMENTS);
-        mkdirSync(destDir, { recursive: true });
-        const conflictPath = join(destDir, CUSTOMIZE_SKILL_ENTRY_FILE);
-        mkdirSync(conflictPath);
-        writeFileSync(join(conflictPath, "inner.txt"), "do not touch\n");
-
-        const before = snapshotTree(targetDir);
-
-        let thrown: unknown;
-        try {
-          main([targetDir, "--force", "--skip-install"]);
-        } catch (error) {
-          thrown = error;
-        }
-
-        expect(thrown).toBeInstanceOf(Error);
-        expect(errorChainMessages(thrown).join("\n")).toContain(conflictPath);
-        expect(existsSync(join(targetDir, "package.json"))).toBe(false);
-        expect(snapshotTree(targetDir)).toEqual(before);
-        expect(lstatSync(conflictPath).isDirectory()).toBe(true);
-        expect(readFileSync(join(conflictPath, "inner.txt"), "utf8")).toBe(
-          "do not touch\n",
-        );
-        expect(gitInitMock).not.toHaveBeenCalled();
-      });
+      expect(existsSync(join(targetDir, "package.json"))).toBe(true);
+      expect(readFileSync(join(conflictPath, "inner.txt"), "utf8")).toBe(
+        "do not touch\n",
+      );
     });
   });
 

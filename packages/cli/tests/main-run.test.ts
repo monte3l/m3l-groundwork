@@ -24,7 +24,6 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CUSTOMIZE_SKILL_FILE_NAMES } from "../src/customize-paths.js";
 import { chmodIneffective } from "./chmod-ineffective.js";
 import { emitTemplate } from "../src/emit.js";
 import {
@@ -38,42 +37,13 @@ import type { Inventory } from "../src/inventory.js";
 import type * as InventoryModule from "../src/inventory.js";
 import type * as ReportModule from "../src/report.js";
 import type { StagedPack, StagedPackFile } from "../src/pack-stage.js";
-import type { InstallPluginResult } from "../src/plugin.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-/** Pre-seeds the skill payload on disk, as a prior run would have left it. */
-function seedSkillPayload(dir: string): void {
-  for (const name of CUSTOMIZE_SKILL_FILE_NAMES) {
-    const abs = join(dir, ".claude", "skills", "customize", name);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, `payload ${name}\n`);
-  }
-}
-
-/** Behaves like the real installer: really writes every payload file. */
-function installRealisticSkill(dir: string = ""): InstallPluginResult {
-  seedSkillPayload(dir);
-  return {
-    filesWritten: CUSTOMIZE_SKILL_FILE_NAMES.map((name) =>
-      join(".claude", "skills", "customize", name),
-    ),
-  };
-}
-
-const installCustomizeSkillMock = vi.fn(installRealisticSkill);
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 // Records the relative call order of renderReport (whose string result main()
@@ -114,8 +84,6 @@ describe("main", () => {
     targetDir = mkdtempSync(join(tmpdir(), "main-run-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    installCustomizeSkillGuardedMock.mockClear();
   });
 
   afterEach(() => {
@@ -123,14 +91,13 @@ describe("main", () => {
   });
 
   describe("fresh mode", () => {
-    it("emits the template, installs the skill, inits git, and installs deps by default", () => {
+    it("emits the template, inits git, and installs deps by default", () => {
       // main() targets an empty subdirectory it creates itself.
       const emptyTarget = join(targetDir, "sub");
 
       main([emptyTarget, "--name", "widgets"]);
 
       expect(existsSync(join(emptyTarget, "package.json"))).toBe(true);
-      expect(installCustomizeSkillMock).toHaveBeenCalledWith(emptyTarget);
       expect(gitInitMock).toHaveBeenCalledWith(emptyTarget);
       expect(runInstallMock).toHaveBeenCalledWith(emptyTarget);
     });
@@ -171,63 +138,111 @@ describe("main", () => {
       main([freshForced, "--skip-install", "--force", "--fresh"]);
 
       expect(gitInitMock).toHaveBeenCalled();
-      expect(installCustomizeSkillGuardedMock).not.toHaveBeenCalled();
     });
 
-    it("prints 'the /customize skill was already up to date' when installCustomizeSkill reports a no-op (filesWritten: [])", () => {
-      const emptyTarget = join(targetDir, "sub-noop");
-      // A real no-op happens only when the payload is already on disk.
-      seedSkillPayload(emptyTarget);
-      installCustomizeSkillMock.mockReturnValueOnce({ filesWritten: [] });
+    it("writes no /customize copy, no guard hook and no skill lock entry, and says what to do next", () => {
+      const target = join(targetDir, "no-skill");
       const logSpy = vi
         .spyOn(console, "log")
         .mockImplementation(() => undefined);
 
-      main([emptyTarget, "--skip-install", "--force", "--fresh"]);
-
-      expect(logSpy).toHaveBeenCalledWith(
-        "the /customize skill was already up to date",
-      );
-      logSpy.mockRestore();
-    });
-
-    it("prints 'installed the /customize skill (N files)' when installCustomizeSkill actually wrote files", () => {
-      const emptyTarget = join(targetDir, "sub-installed");
-      const skillFiles = [
-        join(".claude", "skills", "customize", "SKILL.md"),
-        join(".claude", "skills", "customize", "kind-facet-map.ts"),
-      ];
-      // The recording step reads every reported file back, so really write them.
-      installCustomizeSkillMock.mockImplementationOnce((dir: string = "") => {
-        for (const rel of skillFiles) {
-          mkdirSync(dirname(join(dir, rel)), { recursive: true });
-          writeFileSync(join(dir, rel), "skill\n");
-        }
-        return { filesWritten: skillFiles };
-      });
-      const logSpy = vi
-        .spyOn(console, "log")
-        .mockImplementation(() => undefined);
-
-      main([emptyTarget, "--skip-install"]);
-
-      expect(logSpy).toHaveBeenCalledWith(
-        "installed the /customize skill (2 files)",
-      );
-      logSpy.mockRestore();
-    });
-
-    it("records the skill payload already on disk when the installer reports a no-op", () => {
-      const target = join(targetDir, "rerun");
-      const skillDir = join(".claude", "skills", "customize");
-      const payload = CUSTOMIZE_SKILL_FILE_NAMES.map((name) =>
-        [".claude", "skills", "customize", name].join("/"),
-      );
-      mkdirSync(join(target, skillDir), { recursive: true });
-      for (const rel of payload) {
-        writeFileSync(join(target, rel), `payload ${rel}\n`);
+      try {
+        main([target, "--skip-install"]);
+      } finally {
+        // read below, after the restore
       }
-      installCustomizeSkillMock.mockReturnValueOnce({ filesWritten: [] });
+      const output = logSpy.mock.calls
+        .map((call) => String(call[0]))
+        .join("\n");
+      logSpy.mockRestore();
+
+      expect(existsSync(join(target, ".claude", "skills", "customize"))).toBe(
+        false,
+      );
+      const hooks = readdirSync(join(target, ".claude", "hooks")).sort();
+      expect(hooks).toEqual(["lib", "post-edit-verify.mjs"]);
+      expect(hooks.some((name) => name.startsWith("guard-"))).toBe(false);
+
+      const lock = JSON.parse(
+        readFileSync(
+          join(target, ".groundwork", "groundwork.lock.json"),
+          "utf8",
+        ),
+      ) as { files: { path: string; source: string }[] };
+      expect(lock.files.some((f) => f.source === "skill")).toBe(false);
+      expect(
+        lock.files.some((f) => f.path.includes(".claude/skills/customize")),
+      ).toBe(false);
+      expect(
+        lock.files.some((f) => f.path === ".claude/hooks/post-edit-verify.mjs"),
+      ).toBe(true);
+
+      const settings = JSON.parse(
+        readFileSync(join(target, ".claude", "settings.json"), "utf8"),
+      ) as {
+        enabledPlugins: Record<string, boolean>;
+        extraKnownMarketplaces: Record<string, { source: unknown }>;
+        hooks: Record<string, unknown>;
+      };
+      expect(settings.enabledPlugins["groundwork@monte3l"]).toBe(true);
+      expect(settings.extraKnownMarketplaces["monte3l"]?.source).toEqual({
+        source: "github",
+        repo: "monte3l/m3l-plugins",
+      });
+      expect(Object.hasOwn(settings.hooks, "PreToolUse")).toBe(false);
+
+      expect(output).not.toContain("installed the /customize skill");
+      expect(output).not.toContain("the /customize skill was already");
+      expect(output).toContain(`next, in ${target}:`);
+    });
+
+    it("ends stdout with the plugin install block, after the setup block", () => {
+      const target = join(targetDir, "closing-block");
+      const logSpy = vi
+        .spyOn(console, "log")
+        .mockImplementation(() => undefined);
+      main([target, "--skip-install"]);
+      const lines = logSpy.mock.calls.map((call) => String(call[0]));
+      logSpy.mockRestore();
+      const joined = lines.join("\n");
+
+      expect(
+        joined.endsWith(
+          [
+            `next, in ${target}:`,
+            "  claude plugin marketplace add monte3l/m3l-plugins",
+            "  claude plugin install groundwork@monte3l --scope project",
+            "then open it in Claude Code and run /groundwork:customize",
+            "no guard hook runs in this project until the plugin is installed",
+          ].join("\n"),
+        ),
+      ).toBe(true);
+      expect(joined.indexOf("next, in")).toBeGreaterThan(
+        joined.indexOf("is ready at"),
+      );
+    });
+
+    it("never prints a bare /customize instruction", () => {
+      const target = join(targetDir, "no-bare-customize");
+      const logSpy = vi
+        .spyOn(console, "log")
+        .mockImplementation(() => undefined);
+      main([target, "--skip-install"]);
+      const output = logSpy.mock.calls
+        .map((call) => String(call[0]))
+        .join("\n");
+      logSpy.mockRestore();
+
+      expect(output.replaceAll("/groundwork:customize", "")).not.toContain(
+        "/customize",
+      );
+    });
+
+    it("a --force --fresh re-run over an old 1.x project does not touch an existing .claude/skills/customize/", () => {
+      const target = join(targetDir, "rerun");
+      const skillDir = join(target, ".claude", "skills", "customize");
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(join(skillDir, "SKILL.md"), "an old copy\n");
       const logSpy = vi
         .spyOn(console, "log")
         .mockImplementation(() => undefined);
@@ -238,25 +253,16 @@ describe("main", () => {
         logSpy.mockRestore();
       }
 
+      expect(readFileSync(join(skillDir, "SKILL.md"), "utf8")).toBe(
+        "an old copy\n",
+      );
       const lock = JSON.parse(
         readFileSync(
           join(target, ".groundwork", "groundwork.lock.json"),
           "utf8",
         ),
       ) as { files: { path: string; source: string }[] };
-      const skillEntries = lock.files
-        .filter((f) => f.source === "skill")
-        .map((f) => f.path)
-        .sort();
-      expect(skillEntries).toEqual([...payload].sort());
-      for (const rel of payload) {
-        expect(
-          readFileSync(
-            join(target, ".groundwork", "base", `${rel}.base`),
-            "utf8",
-          ),
-        ).toBe(`payload ${rel}\n`);
-      }
+      expect(lock.files.some((f) => f.source === "skill")).toBe(false);
     });
 
     it.each([
@@ -433,100 +439,6 @@ describe("main", () => {
       });
     });
 
-    describe("when the /customize skill install fails", () => {
-      /**
-       * [item 4] The re-run instruction must be concrete enough to actually
-       * act on: name the exact flags to re-add (`--fresh --force`) and say
-       * to keep the original invocation's own flags (`--name`/`--pack`/
-       * `--skip-install`) rather than silently dropping them on the retry.
-       * Shared by both tests below; the `--skip-install` wording itself
-       * differs per test, see each.
-       */
-      function expectReRunGuidance(message: string): void {
-        expect(message).toContain(
-          "re-run with --fresh --force (plus your original --name/--pack/--skip-install)",
-        );
-        expect(message).toContain("a plain re-run adopts it");
-        // [S3] main.ts's own top-level message is the ONLY place that states
-        // the "--fresh --force" instruction for a fresh-mode install
-        // failure -- it never interpolates the plugin's own cause.message
-        // into its text, so this count must stay at exactly one regardless
-        // of what the (here, mocked) cause says.
-        const occurrences = (message.match(/--fresh --force/g) ?? []).length;
-        expect(occurrences).toBe(1);
-      }
-
-      it("without --skip-install: says pnpm install did not run, and how to re-run keeping the same flags, chaining the cause", () => {
-        const target = join(targetDir, "skill-install-fails");
-        const cause = new Error("simulated /customize skill install failure");
-        installCustomizeSkillMock.mockImplementationOnce(() => {
-          throw cause;
-        });
-        vi.spyOn(console, "log").mockImplementation(() => {});
-        let thrown: unknown;
-        try {
-          main([target]);
-        } catch (error) {
-          thrown = error;
-        } finally {
-          vi.restoreAllMocks();
-        }
-
-        expect(thrown).toBeInstanceOf(Error);
-        expect(thrown).not.toBeInstanceOf(CliUsageError);
-        expect((thrown as Error).cause).toBe(cause);
-        const message = (thrown as Error).message;
-        expect(message).toContain("was written to");
-        expect(message).toContain(target);
-        expect(message).toContain("git init");
-        expect(message).toContain("pnpm install did not run");
-        expectReRunGuidance(message);
-
-        // The template itself was written; neither git nor the dependency
-        // install ran.
-        expect(existsSync(join(target, "package.json"))).toBe(true);
-        expect(gitInitMock).not.toHaveBeenCalled();
-        expect(runInstallMock).not.toHaveBeenCalled();
-      });
-
-      it("with --skip-install: does not claim pnpm install did not run (it was never going to), but still says how to re-run", () => {
-        const target = join(targetDir, "skill-install-fails-skip-install");
-        const cause = new Error("simulated /customize skill install failure");
-        installCustomizeSkillMock.mockImplementationOnce(() => {
-          throw cause;
-        });
-        vi.spyOn(console, "log").mockImplementation(() => {});
-        let thrown: unknown;
-        try {
-          main([target, "--skip-install"]);
-        } catch (error) {
-          thrown = error;
-        } finally {
-          vi.restoreAllMocks();
-        }
-
-        expect(thrown).toBeInstanceOf(Error);
-        expect(thrown).not.toBeInstanceOf(CliUsageError);
-        expect((thrown as Error).cause).toBe(cause);
-        const message = (thrown as Error).message;
-        expect(message).toContain("was written to");
-        expect(message).toContain(target);
-        expect(message).toContain("git init");
-        // --skip-install means pnpm install was never going to run this
-        // invocation at all -- the failure did not "skip" it, and must not
-        // claim it did.
-        expect(message).not.toContain("pnpm install did not run");
-        expect(message.toLowerCase()).not.toMatch(
-          /pnpm install (?:was )?skipped/,
-        );
-        expectReRunGuidance(message);
-
-        expect(existsSync(join(target, "package.json"))).toBe(true);
-        expect(gitInitMock).not.toHaveBeenCalled();
-        expect(runInstallMock).not.toHaveBeenCalled();
-      });
-    });
-
     describe("when the dependency install fails", () => {
       function runFailing(
         target: string,
@@ -609,7 +521,7 @@ describe("main", () => {
 
       expect(
         existsSync(
-          join(packTarget, ".claude", "hooks", "guard-readonly-bash.mjs"),
+          join(packTarget, ".claude", "hooks", "inject-decision-gate.mjs"),
         ),
       ).toBe(true);
       // harness-extras alone wires no verify step (the file-budget gate and
@@ -641,7 +553,7 @@ describe("main", () => {
 
       expect(
         existsSync(
-          join(packTarget, ".claude", "hooks", "guard-readonly-bash.mjs"),
+          join(packTarget, ".claude", "hooks", "inject-decision-gate.mjs"),
         ),
       ).toBe(true);
       expect(
@@ -739,8 +651,37 @@ describe("main", () => {
       // and the guarded (not the unguarded) skill installer was used.
       expect(gitInitMock).not.toHaveBeenCalled();
       expect(runInstallMock).not.toHaveBeenCalled();
-      expect(installCustomizeSkillMock).not.toHaveBeenCalled();
-      expect(installCustomizeSkillGuardedMock).toHaveBeenCalledWith(projectDir);
+      // and no /customize copy: the groundwork plugin ships the skill.
+      expect(existsSync(join(projectDir, ".claude"))).toBe(false);
+      expect(existsSync(join(projectDir, ".groundwork", "customize"))).toBe(
+        false,
+      );
+    });
+
+    it("prints the plugin install next step as its final line, and never a bare /customize", () => {
+      const projectDir = join(targetDir, "existing-project-next-step");
+      mkdirSync(projectDir);
+      writeFileSync(
+        join(projectDir, "package.json"),
+        JSON.stringify({ name: "acme", type: "module" }),
+      );
+      const logSpy = vi
+        .spyOn(console, "log")
+        .mockImplementation(() => undefined);
+      let lines: string[];
+      try {
+        main([projectDir]);
+      } finally {
+        lines = logSpy.mock.calls.map((call) => String(call[0]));
+        logSpy.mockRestore();
+      }
+
+      expect(lines.filter((line) => line.startsWith("Next: "))).toEqual([
+        "Next: install the groundwork plugin (claude plugin marketplace add monte3l/m3l-plugins, then claude plugin install groundwork@monte3l), open this project in Claude Code and run /groundwork:customize.",
+      ]);
+      expect(
+        lines.join("\n").replaceAll("/groundwork:customize", ""),
+      ).not.toContain("/customize");
     });
 
     it("forces adopt mode via --adopt even on an empty directory", () => {
@@ -812,7 +753,7 @@ describe("main", () => {
             "files",
             ".claude",
             "hooks",
-            "guard-readonly-bash.mjs.staged",
+            "inject-decision-gate.mjs.staged",
           ),
         ),
       ).toBe(true);
@@ -826,7 +767,7 @@ describe("main", () => {
             "files",
             ".claude",
             "hooks",
-            "guard-readonly-bash.mjs",
+            "inject-decision-gate.mjs",
           ),
         ),
       ).toBe(false);
@@ -852,10 +793,10 @@ describe("main", () => {
       expect(stagedPack?.manifest.staged).toBe("pack.json.staged");
       const stagedHook = stagedPack?.files.find(
         (f: StagedPackFile) =>
-          f.path === ".claude/hooks/guard-readonly-bash.mjs",
+          f.path === ".claude/hooks/inject-decision-gate.mjs",
       );
       expect(stagedHook?.staged).toBe(
-        ".claude/hooks/guard-readonly-bash.mjs.staged",
+        ".claude/hooks/inject-decision-gate.mjs.staged",
       );
     });
 
@@ -1025,14 +966,12 @@ describe("main", () => {
       // Simulates the race the "wx" flag guards against: nothing is stale
       // at this path when runAdopt starts (it already deleted any stale
       // report up front), but something plants a symlink here DURING the
-      // run, before the report write itself. installCustomizeSkillGuarded
-      // is the last call before that write (see main.ts), so it's the one
-      // reachable seam a test can use to land a symlink exactly in that
-      // window without reaching into main()'s own internals.
-      installCustomizeSkillGuardedMock.mockImplementationOnce(() => {
+      // run, before the report write itself. renderReport is called right
+      // before that write, so its wrapper is the one reachable seam a test
+      // can use to land a symlink exactly in that window.
+      writeOrderMock.mockImplementationOnce(() => {
         mkdirSync(join(projectDir, ".groundwork"), { recursive: true });
         symlinkSync(outsidePath, reportPath);
-        return { filesWritten: [], location: "claude" as const };
       });
 
       try {
@@ -1181,7 +1120,7 @@ describe("main", () => {
       ).toBe(true);
     });
 
-    // Round-3 item 3: installCustomizeSkillGuarded throwing is one of the
+    // Round-3 item 3: a failure while rendering the report is one of the
     // failures past the point of no return (the three stale .groundwork/
     // files are already deleted by the time it runs) that now gets wrapped
     // -- see main-adopt-failure-wrapping.test.ts for the full contract
@@ -1189,7 +1128,7 @@ describe("main", () => {
     // adoption-report.md exists when it throws either way; what changed is
     // that the raw cause's message is chained via `cause`, not the thrown
     // error's own `message`.
-    it("runs installCustomizeSkillGuarded BEFORE writing inventory.json/adoption-report.md -- neither file exists when it throws, and the failure is wrapped with the original chained as cause", () => {
+    it("a failure while rendering the report leaves neither inventory.json nor adoption-report.md, and is wrapped with the original chained as cause", () => {
       const projectDir = join(targetDir, "existing-project-skill-order");
       mkdirSync(projectDir);
       writeFileSync(
@@ -1213,8 +1152,8 @@ describe("main", () => {
         join(groundworkDir, "adoption-decisions.json"),
         "stale decisions\n",
       );
-      const cause = new Error("simulated guarded skill install failure");
-      installCustomizeSkillGuardedMock.mockImplementationOnce(() => {
+      const cause = new Error("simulated report rendering failure");
+      writeOrderMock.mockImplementationOnce(() => {
         throw cause;
       });
 
@@ -2024,9 +1963,9 @@ describe("main", () => {
         expect(lines.some((l) => l.startsWith("Repair:"))).toBe(true);
       });
 
-      it("keeps harness-extras installed, with no Repair line, when the ledger records guard-readonly-bash.mjs as dropped", () => {
+      it("keeps harness-extras installed, with no Repair line, when the ledger records inject-decision-gate.mjs as dropped", () => {
         const dir = bootstrapProject(["harness-extras"]);
-        const guard = ".claude/hooks/guard-readonly-bash.mjs";
+        const guard = ".claude/hooks/inject-decision-gate.mjs";
         rmSync(join(dir, guard));
         writeLedger(dir, [
           {
@@ -2210,22 +2149,10 @@ describe("main -- fresh mode records a lock, a base snapshot and a ledger", () =
     root = mkdtempSync(join(tmpdir(), "main-run-lock-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    // The mocked installer writes one real skill file, as the real one would.
-    installCustomizeSkillMock.mockImplementation((dir: string = "") => {
-      const rel = join(".claude", "skills", "customize", "SKILL.md");
-      mkdirSync(join(dir, ".claude", "skills", "customize"), {
-        recursive: true,
-      });
-      writeFileSync(join(dir, rel), "# skill\n");
-      return { filesWritten: [rel] };
-    });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    installCustomizeSkillMock.mockReset();
-    installCustomizeSkillMock.mockImplementation(installRealisticSkill);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -2272,8 +2199,13 @@ describe("main -- fresh mode records a lock, a base snapshot and a ledger", () =
     expect(byPath.get("bin/check-file-budget.mjs")?.source).toBe(
       "pack:quality",
     );
-    expect(byPath.get(".claude/skills/customize/SKILL.md")?.source).toBe(
-      "skill",
+    expect(byPath.get(".claude/hooks/post-edit-verify.mjs")?.source).toBe(
+      "core",
+    );
+    expect(files.some((f) => f.source === "skill")).toBe(false);
+    expect(paths.some((p) => p.includes("guard-"))).toBe(false);
+    expect(paths.some((p) => p.startsWith(".claude/skills/customize/"))).toBe(
+      false,
     );
     // Merged by the pack, still the baseline's file.
     expect(byPath.get(".claude/settings.json")?.source).toBe("core");
@@ -2353,14 +2285,13 @@ describe("main -- fresh mode records a lock, a base snapshot and a ledger", () =
     expect(gitInitMock).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a lock write failure like the skill-install failure: names the cause, says to re-run --fresh --force, skips git", () => {
+  it("reports a lock write failure: names the cause, says to re-run --fresh --force, skips git", () => {
     const target = join(root, "p");
-    vi.spyOn(console, "log").mockImplementation(() => {});
     // After the pre-flight passed, a regular file at .groundwork makes the
-    // lock write fail.
-    installCustomizeSkillMock.mockImplementationOnce((dir: string = "") => {
-      writeFileSync(join(dir, ".groundwork"), "not a directory");
-      return { filesWritten: [] };
+    // lock write fail. The "wrote N files" line is printed right after the
+    // baseline is emitted and before the record, so it is the seam.
+    vi.spyOn(console, "log").mockImplementationOnce(() => {
+      writeFileSync(join(target, ".groundwork"), "not a directory");
     });
     let thrown: unknown;
     try {
@@ -2393,6 +2324,5 @@ describe("main -- fresh mode records a lock, a base snapshot and a ledger", () =
     expect(existsSync(join(target, "package.json"))).toBe(false);
     expect(readdirSync(elsewhere)).toEqual([]);
     expect(readdirSync(target)).toEqual([".groundwork"]);
-    expect(installCustomizeSkillMock).not.toHaveBeenCalled();
   });
 });

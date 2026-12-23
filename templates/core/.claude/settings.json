@@ -16,135 +16,18 @@
       "Edit(**/.git/**)"
     ]
   },
+  "extraKnownMarketplaces": {
+    "monte3l": {
+      "source": {
+        "source": "github",
+        "repo": "monte3l/m3l-plugins"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "groundwork@monte3l": true
+  },
   "hooks": {
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decision-gate.mjs"
-            ],
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-git-push-signed.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-double-background.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-secret-writes.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-hub-src-writes.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-js-extension.mjs"
-            ],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-no-commonjs.mjs"
-            ],
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-protected-paths.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-branch-isolation.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-hub-src-writes.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-secret-writes.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-secret-writes.mjs"
-            ],
-            "onFailure": "block",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "Write|Edit",

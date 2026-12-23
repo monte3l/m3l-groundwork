@@ -6,7 +6,6 @@ paths:
   - "packages/cli/src/pack-stage.ts"
   - "packages/cli/src/staging.ts"
   - "packages/cli/src/plugin.ts"
-  - "packages/cli/src/customize-paths.ts"
   - "packages/cli/src/inventory.ts"
   - "packages/cli/src/report.ts"
   - "packages/cli/src/add-pack.ts"
@@ -29,16 +28,10 @@ paths:
   one that admits a gap. Adopt mode writes two report files
   (`.groundwork/inventory.json`, `.groundwork/adoption-report.md`), the
   inert staged copies of the baseline additions and the packs
-  (`.groundwork/baseline/`, `.groundwork/packs/`), plus one
-  guarded, purely-additive copy of the `/customize` skill
-  (`installCustomizeSkillGuarded` in `plugin.ts`; `customize-paths.ts` owns
-  where it writes). It decides presence by `lstat`, never overwrites or
-  removes a project-owned entry under `.claude/skills/customize/` (anything
-  already there that is not an exact current copy sends the install to
-  `.groundwork/customize/`, as does a symlinked component under `.claude`),
-  lstat-guards every directory under `.groundwork/` it writes through,
-  writes `SKILL.md` last and rolls back the files it wrote if a later write
-  fails -- never a project file. The guard is an `lstat` check, so a
+  (`.groundwork/baseline/`, `.groundwork/packs/`), and nothing outside `.groundwork/`: never a project
+  file, and no copy of the `/customize` skill, which the groundwork plugin
+  ships. It lstat-guards every directory under `.groundwork/` it writes
+  through. The guard is an `lstat` check, so a
   component swapped for a symlink after the check is not covered, and
   `targetDir` itself and its ancestors are not checked; see the assurance
   case's residual risks.
@@ -53,7 +46,7 @@ paths:
   their planned paths are scope-checked before any is written.
   `inventory.json` is the commit marker: any old one is deleted before
   staging starts, and it is written atomically (temp file, then rename) after
-  the staging, the `/customize` skill copy and the report, so its presence
+  the staging and the report, so its presence
   means the run completed. A `.groundwork/` directory with no inventory
   therefore means an interrupted run, which `/customize` refuses to treat as
   a fresh bootstrap -- except one that holds nothing but `add-pack/` and
@@ -82,8 +75,7 @@ paths:
 - **`--add-pack` (`add-pack.ts`) writes only `.groundwork/add-pack/<name>/`**
   (`pack.json.staged`, `files/<path>.staged`, then `plan.json` last), one pack
   at a time through `staging.ts`'s atomic swap, after every refusal and
-  `assertAddPackWriteScope` check. It never runs mode detection, never writes
-  the `/customize` copy and never touches the rest of `.groundwork/`.
+  `assertAddPackWriteScope` check. It never runs mode detection and never touches the rest of `.groundwork/`.
   `add-pack.test.ts` and `add-pack.e2e.test.ts` are the tests of that
   guarantee.
 - **A Claude Code plugin repo is a first-class adopt target** (inventory

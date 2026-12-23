@@ -21,7 +21,6 @@ import {
 import type { Lock } from "../src/lock.js";
 import { templatesCoreDir } from "../src/main.js";
 import { installPack, loadPack } from "../src/packs.js";
-import { installCustomizeSkill } from "../src/plugin.js";
 import { recordFreshBootstrap } from "../src/record-bootstrap.js";
 import type { RecordedPack } from "../src/record-bootstrap.js";
 import type { TemplateHistory } from "../src/template-history.js";
@@ -40,7 +39,7 @@ export function sha256(data: string | Uint8Array): string {
   return createHash("sha256").update(data).digest("hex");
 }
 
-/** What fresh mode does: baseline, packs, skill, then the lock record. */
+/** What fresh mode does: baseline, packs, then the lock record (no guard, no skill). */
 export function bootstrapFresh(dir: string, packs: string[] = []): Lock {
   const coreResult = emitTemplate(templatesCoreDir(), dir, TOKENS);
   const recorded: RecordedPack[] = packs.map((name) => {
@@ -52,12 +51,10 @@ export function bootstrapFresh(dir: string, packs: string[] = []): Lock {
       wiringApplied: result.wiringApplied,
     };
   });
-  const skill = installCustomizeSkill(dir);
   recordFreshBootstrap({
     targetDir: dir,
     tokens: TOKENS,
     coreFiles: coreResult.filesWritten,
-    skillFiles: skill.filesWritten,
     packs: recorded,
   });
   return readLockOrThrow(dir);

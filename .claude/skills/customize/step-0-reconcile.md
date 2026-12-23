@@ -71,17 +71,13 @@ Contents:
    inventory (a newer schema may have renamed or repurposed fields, and a
    confident misreading is worse than none), and tell the user to update the
    plugin and re-run `/customize`. Say which update applies to the copy
-   that is running. For the plugin install, run `/plugin update`. For a
-   project-local copy in `.claude/skills/customize/`, `/plugin update` does
-   not touch it, and re-running the CLI alone does not either: the CLI
-   never overwrites a copy that differs (nor removes any other entry the
-   project owns there, nor writes through a symlinked `.claude`), it writes a
-   fresh one to `.groundwork/customize/`, which Claude Code does not load. So
-   have the user delete that directory and re-run `npx @monte3l/groundwork .`
-   in their own terminal, because Claude Code's sandbox can refuse both to a
-   shell command. They delete that directory first, which discards any local
-   edits the project made to its copy. A copy in `.groundwork/customize/` is refreshed
-   by re-running the CLI. What each version added:
+   that is running. For the plugin install, run `/plugin update`. A
+   project-local copy in `.claude/skills/customize/` comes from a 1.x release,
+   and neither `/plugin update` nor the CLI refreshes it. Have the user install
+   the plugin (`claude plugin marketplace add monte3l/m3l-plugins`, then
+   `claude plugin install groundwork@monte3l`) and run
+   `/groundwork:customize` instead. They can delete the old copy in their own
+   terminal, which discards any edits the project made to it. What each version added:
 
    | `schemaVersion` | Adds                                                                                                                                                                                                                                                                                                                      | If absent                                                                                                                        |
    | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

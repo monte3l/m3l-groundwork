@@ -11,15 +11,9 @@
  * modified.
  *
  * The primary scenario -- `.claude/skills/customize/SKILL.md` unreadable --
- * overlaps two independent mechanisms on the SAME file: `installCustomizeSkillGuarded`
- * (`plugin.ts`) already classifies an unreadable existing entry as FOREIGN
- * and falls back to `.groundwork/customize/` for the whole payload (proven
- * by `plugin-existing-unreadable.test.ts`/`main-adopt-unreadable-entry.test.ts`,
- * NOT re-proven here); `surveyHarness`'s own independent read of the same
- * file (every skill under `.claude/skills/` is surveyed, "customize" owned
- * by the project included) is the part this file exists to prove, since
- * today that read is unguarded and throws before either `.groundwork/`
- * output is ever written.
+ * is a project's own 1.x copy: adopt mode installs no /customize copy of its
+ * own, so `surveyHarness`'s read of the file (every skill under
+ * `.claude/skills/` is surveyed, "customize" included) is the only reader.
  *
  * The follow-on cases cover each other unreadable file kind the survey
  * reads: an agent `.md`, a rule `.md`, and `settings.json` -- the last one a
@@ -46,29 +40,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { main } from "../src/main.js";
-import {
-  CUSTOMIZE_SKILL_ENTRY_FILE,
-  CUSTOMIZE_SKILL_FILE_NAMES,
-  CUSTOMIZE_SKILL_STEP_FILE_NAMES,
-} from "../src/customize-paths.js";
 import { chmodIneffective } from "./chmod-ineffective.js";
-
-const here = dirname(fileURLToPath(import.meta.url));
-/** The real plugin payload this repo ships -- not a synthetic fixture. */
-const pluginSrcDir = join(here, "..", "..", "plugin");
-
-/** This CLI's current bytes for one payload file, read from the real source tree. */
-function realPayloadBytes(name: string): Buffer {
-  const from =
-    name === CUSTOMIZE_SKILL_ENTRY_FILE ||
-    (CUSTOMIZE_SKILL_STEP_FILE_NAMES as readonly string[]).includes(name)
-      ? join(pluginSrcDir, "skills", "customize", name)
-      : join(pluginSrcDir, "src", name);
-  return readFileSync(from);
-}
 
 /** One file's content hash, POSIX mode and mtime -- "unreadable" in place of a hash when the entry cannot be read. */
 function fingerprint(path: string): string {
@@ -130,12 +104,9 @@ describe("adopt mode (main()): .claude/skills/customize/SKILL.md unreadable -- s
 
     destDir = join(projectDir, ".claude", "skills", "customize");
     mkdirSync(destDir, { recursive: true });
-    for (const name of CUSTOMIZE_SKILL_FILE_NAMES) {
-      if (name === CUSTOMIZE_SKILL_ENTRY_FILE) continue;
-      writeFileSync(join(destDir, name), realPayloadBytes(name));
-    }
-    skillMdDest = join(destDir, CUSTOMIZE_SKILL_ENTRY_FILE);
-    writeFileSync(skillMdDest, realPayloadBytes(CUSTOMIZE_SKILL_ENTRY_FILE));
+    writeFileSync(join(destDir, "domain-map.ts"), "export const y = 2;\n");
+    skillMdDest = join(destDir, "SKILL.md");
+    writeFileSync(skillMdDest, "---\nname: customize\n---\n# customize\n");
     chmodSync(skillMdDest, 0o000);
 
     groundworkDir = join(projectDir, ".groundwork");
@@ -170,24 +141,12 @@ describe("adopt mode (main()): .claude/skills/customize/SKILL.md unreadable -- s
 
       expect(thrown).toBeUndefined();
 
-      // The console output itself (not just the two .groundwork/ artifacts)
-      // must surface the SAME fact: a maintainer watching the run scroll by,
-      // never opening the report, should still see which file was unreadable
-      // and why. `installGuarded`'s own fallback-reason line (`plugin.ts`,
-      // printed by `main.ts` right after "installed the /customize skill
-      // into ...") already names the path and errno -- this asserts that
-      // printed line actually reaches console.log for this exact scenario,
-      // not just that the lower-level plugin.ts unit tests cover the text.
-      expect(
-        printedLines.some(
-          (line) => line.includes(skillMdDest) && line.includes("EACCES"),
-        ),
-      ).toBe(true);
-
-      const groundworkCustomizeDir = join(groundworkDir, "customize");
-      expect(readdirSync(groundworkCustomizeDir).toSorted()).toEqual(
-        [...CUSTOMIZE_SKILL_FILE_NAMES].toSorted(),
-      );
+      // The CLI no longer installs or stages a /customize copy, so there is
+      // no .groundwork/customize/ and no fallback line in the console; the
+      // run's last line is the plugin next step.
+      expect(existsSync(join(groundworkDir, "customize"))).toBe(false);
+      expect(printedLines.some((line) => line.startsWith("Next: "))).toBe(true);
+      expect(printedLines.join("\n")).not.toContain("installed the /customize");
 
       const undetermined = readInventoryUndetermined(groundworkDir);
       expect(

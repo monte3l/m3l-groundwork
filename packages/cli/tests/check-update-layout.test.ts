@@ -18,6 +18,7 @@ import type { UpdateAction, UpdateFileEntry } from "../src/update-classify.js";
 import { classifyProject } from "../src/update-classify.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import { sha } from "./update-base-fixtures.js";
+import { buildTgz, fakeNpmPack, packageFiles } from "./tarball-fixtures.js";
 import { bootstrapFresh, simulateOlder } from "./update-classify-fixtures.js";
 import { templatesCoreDir } from "../src/main.js";
 import { restoreDotfilePath } from "../src/assets.js";
@@ -140,6 +141,12 @@ function check(
     {
       history,
       runningVersion: "99.0.0",
+      // --base-version with --fetch-base always fetches the base release, so
+      // serve it from a fixture tarball: a unit test must not reach npm (and
+      // fails in a sandbox that cannot).
+      runNpm: fakeNpmPack(
+        buildTgz(packageFiles({ "templates/core/package.json": "{}\n" })),
+      ),
       ...(classify === undefined ? {} : { classify }),
     },
   );
@@ -346,12 +353,12 @@ describe.skipIf(process.platform === "win32")("runCheckUpdate layout", () => {
       return at < 0 ? [] : all.slice(at);
     };
 
-    it("gives the plain --update command and the /customize follow-up", () => {
+    it("gives the plain --update command and the /groundwork:customize follow-up", () => {
       expect(check()).toBe(3);
       expect(nextLines()).toEqual([
         "Next",
         `  npx @monte3l/groundwork@99.0.0 ${project} --update`,
-        "  then run /customize update in Claude Code",
+        "  then run /groundwork:customize update in Claude Code (/customize update until the groundwork plugin is installed)",
       ]);
     });
 
@@ -605,7 +612,7 @@ describe("renderCheckUpdate", () => {
     expect(out.slice(-3)).toEqual([
       "Next",
       "  npx @monte3l/groundwork@1.5.0 ./proj --update",
-      "  then run /customize update in Claude Code",
+      "  then run /groundwork:customize update in Claude Code (/customize update until the groundwork plugin is installed)",
     ]);
   });
 

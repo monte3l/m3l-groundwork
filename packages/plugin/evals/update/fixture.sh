@@ -7,9 +7,7 @@
 # in its .groundwork/base/ snapshot and in the lock, and the lock's
 # baseVersion is set back. This repo's own built CLI then stages the update
 # with --update, so .groundwork/update/ and its plan.json are the real handoff
-# /customize update reads, not a hand-written imitation. The fresh run drops a
-# copy of the /customize skill under .claude/skills/; it is removed last so
-# only the plugin under test is in play.
+# /customize update reads, not a hand-written imitation.
 set -eu
 CLI="$(cd "$(dirname "$0")/../../../cli" && pwd)/bin/m3l-groundwork.mjs"
 node "$CLI" . --name eval-update-project --skip-install >/dev/null
@@ -28,4 +26,3 @@ lock.baseVersion = "1.4.0";
 writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
 '
 node "$CLI" . --update >/dev/null
-rm -rf .claude/skills/customize

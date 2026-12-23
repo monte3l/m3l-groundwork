@@ -143,8 +143,11 @@ CLI, downloaded from npm: one bare, and one with every pack that release had.
 The releases are the ones in `packages/cli/data/template-history.json`, up to
 the candidate's version. Each project then goes through the same commands and
 applies as a snapshot, and a G2, G4, G5 or G6 failure there is reported as G3,
-with the original property in the message. Because nobody edited these projects,
-G3 also fails a plan that sees an owner's change in one (a conflict, a review or
+with the original property in the message. Each project is staged twice:
+once as is, and once with `--plugin-installed`. The first must remove no guard
+and no `/customize` file, the second must leave none behind in a bare project
+that has a lock, and neither may leave a registered hook without its file.
+Because nobody edited these projects, G3 also fails a plan that sees an owner's change in one (a conflict, a review or
 a merge), except in the files releases before 1.6.0 kept no base for. It holds the whole lock and ledger to the disk after the apply, not only
 the files the update wrote, fails a record that vanished, and fails an "already
 up to date" when a template did change since that release. A G1 or G7 finding keeps its own property. A
@@ -152,7 +155,7 @@ recorded release that npm does not have is listed as skipped. The prereleases
 before 1.0.0 are not in the template history, so they are not covered, and
 neither is an adopted project of each release. `--releases <x.y.z,x.y.z>`
 limits the upgrades and `--releases none` skips them; `--repos none` runs only
-the upgrades. All of them take about three minutes.
+the upgrades.
 
 It exits 1 on any critical, blocking or high finding and writes
 `report.md` and `report.json` to its work directory (`--work`, default
@@ -422,7 +425,7 @@ release gets a fix release.
 
 A command's contract is what this document, `--help` and the rules under
 `.claude/rules/` say it writes. For adopt mode and the update commands that
-is `.groundwork/` and the guarded `.claude/skills/customize/` copy only;
+is `.groundwork/` only;
 `--check-update` and `--list-packs` write nothing.
 
 ### Canary before approving `release`

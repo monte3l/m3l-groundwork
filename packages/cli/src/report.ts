@@ -5,8 +5,8 @@
  * Renders `.groundwork/adoption-report.md` from an `Inventory` -- the human
  * artifact adopt mode stops at. Every section is index-level, matching what
  * the survey actually collected: this module never infers, it only lays out
- * what was found so the user (and later `/customize`'s Step 0, the
- * adopt-mode reconcile step in `/customize`) can decide what to do about it.
+ * what was found so the user (and later `/groundwork:customize`'s Step 0, the
+ * adopt-mode reconcile step in `/groundwork:customize`) can decide what to do about it.
  */
 import type { CapCounts } from "./caps.js";
 import { CAP_LIMITS, countBaselineCaps } from "./caps.js";
@@ -15,6 +15,11 @@ import type { Inventory, PackSurvey, StagedBaseline } from "./inventory.js";
 import { STAGED_PACKS_DIR, STAGED_PACK_MANIFEST } from "./pack-stage.js";
 import type { StagedPack } from "./pack-stage.js";
 import { STAGED_SUFFIX } from "./staging.js";
+import {
+  CUSTOMIZE_COMMAND,
+  MARKETPLACE_ADD_COMMAND,
+  pluginInstallCommand,
+} from "./groundwork-plugin.js";
 import type { PluginLayout } from "./survey/types.js";
 
 /**
@@ -220,7 +225,7 @@ function renderToolchainGradeSection(inventory: Inventory): string {
   lines.push(
     ...gradeHalvesLines(grade.structural, rubricChecked, grade.rubricScore),
     `- **Drift from the baseline toolchain:** ${conformance.identical} identical, ${conformance.divergent} divergent, ${conformance.absent} absent. ` +
-      "Informational only -- `/customize` rewrites the baseline on purpose, so divergence is not a defect.",
+      "Informational only -- `/groundwork:customize` rewrites the baseline on purpose, so divergence is not a defect.",
   );
 
   const structural = grade.findings.filter((f) => f.level === "structural");
@@ -269,7 +274,7 @@ function renderHarnessGradeSection(inventory: Inventory): string {
   lines.push(
     ...gradeHalvesLines(grade.structural, rubricChecked, grade.rubricScore),
     `- **Drift from the baseline harness:** ${conformance.identical} identical, ${conformance.divergent} divergent, ${conformance.absent} absent. ` +
-      "Informational only -- `/customize` rewrites the baseline on purpose, so divergence is not a defect.",
+      "Informational only -- `/groundwork:customize` rewrites the baseline on purpose, so divergence is not a defect.",
   );
   const scope = pluginScopeLines(harness.pluginLayout);
   if (scope.length > 0) lines.push("", ...scope);
@@ -375,7 +380,7 @@ function renderCapsSection(inventory: Inventory): string {
       CAP_LIMITS.scripts,
     ),
     "",
-    "This is an approximate count assuming no name overlap; `/customize`'s Step 0 resolves it for real.",
+    "This is an approximate count assuming no name overlap; `/groundwork:customize`'s Step 0 resolves it for real.",
   ];
   if (hasPacks) {
     lines.push(
@@ -433,13 +438,13 @@ function renderPacksSection(inventory: Inventory): string {
     .trimEnd();
 }
 
-/** The "; N staged for /customize at …" clause, or nothing when no file was actually staged. */
+/** The "; N staged for /groundwork:customize at …" clause, or nothing when no file was actually staged. */
 function stagedClause(stagedBaseline: StagedBaseline): string {
   const { dir, suffix, files } = stagedBaseline;
   if (files.length === 0) {
     return "";
   }
-  return `; ${files.length} staged for /customize at ${dir}/ (inert copies, each with a ${suffix} suffix)`;
+  return `; ${files.length} staged for /groundwork:customize at ${dir}/ (inert copies, each with a ${suffix} suffix)`;
 }
 
 function renderConflictsSection(inventory: Inventory): string {
@@ -503,7 +508,7 @@ function renderStagedFilesNote(
   return [
     `${subject.charAt(0).toUpperCase()}${subject.slice(1)} are inert copies, never ` +
       `installed: each carries a \`${STAGED_SUFFIX}\` suffix so no tool in this ` +
-      "project picks one up, and `/customize` installs one only after you " +
+      "project picks one up, and `/groundwork:customize` installs one only after you " +
       `confirm it. Decide whether to commit or ignore those \`${STAGED_SUFFIX}\` ` +
       "files before your next commit: they are verbatim template copies, so " +
       "a strict license-header check, or any gate that runs over every " +
@@ -513,49 +518,31 @@ function renderStagedFilesNote(
   ];
 }
 
-/** The `## Next step` lead sentence used when the caller supplies none. */
-const DEFAULT_NEXT_STEP =
-  "Open this project in Claude Code and run `/customize`.";
-
 /**
- * `nextStep` with a leading `Next: ` removed, trimmed, and its first
- * character upper-cased; {@link DEFAULT_NEXT_STEP} when omitted or when
- * nothing but whitespace is left.
+ * The `## Next step` lead sentence: install the groundwork plugin, which
+ * ships the skill (adopt mode installs no copy of it), then run it.
  */
-function nextStepLead(nextStep: string | undefined): string {
-  if (nextStep === undefined) {
-    return DEFAULT_NEXT_STEP;
-  }
-  const lead = (
-    nextStep.startsWith("Next: ") ? nextStep.slice("Next: ".length) : nextStep
-  ).trim();
-  if (lead === "") {
-    return DEFAULT_NEXT_STEP;
-  }
-  return `${lead.charAt(0).toUpperCase()}${lead.slice(1)}`;
-}
+const NEXT_STEP_LEAD =
+  `Install the groundwork plugin (\`${MARKETPLACE_ADD_COMMAND}\`, then ` +
+  `\`${pluginInstallCommand()}\`), open this project in Claude Code and run ` +
+  `\`${CUSTOMIZE_COMMAND}\`.`;
 
 /**
- * Renders the full adoption report as Markdown.
+ * Renders the full adoption report as Markdown. Its `## Next step` section
+ * says to install the groundwork plugin and run `/groundwork:customize`.
  *
  * @param inventory - The inventory this report describes.
- * @param nextStep - The sentence that leads the `## Next step` paragraph in
- * place of the generic "Open this project in Claude Code and run
- * `/customize`." -- a leading `Next: ` is removed, the rest trimmed and its
- * first character upper-cased; the rest of the paragraph is kept. When
- * omitted, or blank once the `Next: ` prefix is removed and the rest
- * trimmed, the output is the generic sentence, unchanged.
  *
  * @example
  * ```ts
  * import { renderReport } from "./report.js";
  *
  * // inventory: the value buildInventory (inventory.ts) returned for this run
- * const markdown = renderReport(inventory, "Next: run the plugin's own /customize.");
- * // "...## Next step\n\nRun the plugin's own /customize. It reads this report..."
+ * const markdown = renderReport(inventory);
+ * // "...## Next step\n\nInstall the groundwork plugin (...). It reads this report..."
  * ```
  */
-export function renderReport(inventory: Inventory, nextStep?: string): string {
+export function renderReport(inventory: Inventory): string {
   const sections = [
     "# Adoption report",
     "",
@@ -584,17 +571,17 @@ export function renderReport(inventory: Inventory, nextStep?: string): string {
     "",
     "## Next step",
     "",
-    `${nextStepLead(nextStep)} It reads this ` +
+    `${NEXT_STEP_LEAD} It reads this ` +
       "report and `.groundwork/inventory.json`, does a deeper read of " +
       "anything above marked as needing one, and asks you to confirm before " +
       "changing anything. Did this report miss something about your " +
-      "project? Say so when `/customize` asks -- that confirmation round " +
+      "project? Say so when `/groundwork:customize` asks -- that confirmation round " +
       "is the point where it's caught.",
     "",
     ...renderStagedFilesNote(inventory.stagedBaseline, inventory.stagedPacks),
     "`.groundwork/` itself was not added to this project's `.gitignore`. " +
       "We recommend tracking this report and `customization-report.md` " +
-      "(once `/customize` has written it) as a record of the adoption, " +
+      "(once `/groundwork:customize` has written it) as a record of the adoption, " +
       "plus the installed-packs ledger (`installed-packs.json`), the lock " +
       "(`groundwork.lock.json`), the answers file (`answers.json`) and the " +
       "base snapshot (`base/`), so every clone shares them, and ignoring " +
@@ -611,11 +598,11 @@ export function renderReport(inventory: Inventory, nextStep?: string): string {
     "!.groundwork/base/",
     "```",
     "",
-    "`/customize` asks about this at the end of its run. With this rule a " +
+    "`/groundwork:customize` asks about this at the end of its run. With this rule a " +
       "clone of the project holds the two reports and the tracked " +
       "ledger, lock, answers and base snapshot, but no " +
       "`.groundwork/inventory.json`, so on such a clone re-run the CLI " +
-      "(`npx @monte3l/groundwork .`) and then run `/customize`.",
+      "(`npx @monte3l/groundwork .`) and then run `/groundwork:customize`.",
     "",
   ];
   return sections.join("\n");

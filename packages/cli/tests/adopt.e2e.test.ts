@@ -4,8 +4,7 @@
 /**
  * The adopt-mode acceptance test: builds a realistic pre-existing project,
  * runs the real built CLI against it, and asserts the one guarantee that
- * matters most -- nothing outside `.groundwork/` and
- * `.claude/skills/customize/` changes. No mocks.
+ * matters most -- nothing outside `.groundwork/` changes. No mocks.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -98,7 +97,7 @@ function buildFixtureProject(dir: string): void {
 }
 
 describe("adopt mode end-to-end", () => {
-  it("surveys a pre-existing project and writes only .groundwork/ and .claude/skills/customize/", () => {
+  it("surveys a pre-existing project and writes only under .groundwork/", () => {
     const projectDir = mkdtempSync(join(tmpdir(), "m3l-groundwork-adopt-e2e-"));
     try {
       buildFixtureProject(projectDir);
@@ -119,15 +118,20 @@ describe("adopt mode end-to-end", () => {
         expect(after.get(relPath)).toBe(hash);
       }
 
-      // Every new file lives under .groundwork/ or .claude/skills/customize/.
-      const customizePrefix = join(".claude", "skills", "customize");
+      // Every new file lives under .groundwork/. The CLI copies no
+      // /customize skill and no guard hook: the groundwork plugin ships them.
       for (const relPath of after.keys()) {
         if (before.has(relPath)) continue;
         const isGroundwork =
           relPath.startsWith(".groundwork" + "/") || relPath === ".groundwork";
-        const isCustomizeSkill = relPath.startsWith(customizePrefix);
-        expect(isGroundwork || isCustomizeSkill).toBe(true);
+        expect(isGroundwork, `${relPath} is outside .groundwork/`).toBe(true);
       }
+      expect(
+        existsSync(join(projectDir, ".claude", "skills", "customize")),
+      ).toBe(false);
+      expect(existsSync(join(projectDir, ".groundwork", "customize"))).toBe(
+        false,
+      );
 
       const inventoryPath = join(projectDir, ".groundwork", "inventory.json");
       expect(existsSync(inventoryPath)).toBe(true);

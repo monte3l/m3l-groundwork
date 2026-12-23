@@ -8,9 +8,10 @@ links for anything not covered here.
 **In plain terms:** this repository builds two things that work together.
 Phase A is a small, offline command-line tool that writes (or reports on)
 a project's TypeScript setup and Claude Code configuration. Phase B is a
-Claude Code skill, `/customize`, that a person runs afterward inside their
-own project to tailor what Phase A wrote and check it against current
-upstream advice. The two stay separate on purpose: one has to be
+Claude Code plugin: its `/groundwork:customize` skill, which a person runs
+afterward inside their own project to tailor what Phase A wrote and check it
+against current upstream advice, and the guard hooks. In this document
+`/customize` is short for that skill. The two stay separate on purpose: one has to be
 predictable every time it runs, the other has to be free to go look things
 up. The sections below walk through each phase's internals in more detail.
 
@@ -39,12 +40,11 @@ up. The sections below walk through each phase's internals in more detail.
    with the harness        + adoption-report.md
    already installed        + inert .staged copies of baseline
                               additions + staged packs
-                            + guarded /customize copy
 
                  ┌─────────────────────────────────────────────────┐
                  │  Phase B -- packages/plugin  (adaptive, in Claude)│
                  └─────────────────────────────────────────────────┘
-   /customize skill, run inside the bootstrapped or adopted project:
+   /groundwork:customize, run inside the bootstrapped or adopted project:
      - fresh: interviews the owner, tailors the baseline deterministically
      - adopted: Step 0 reconciles the survey against the real repo first
      - either way: a live guidance sweep over current TypeScript and
@@ -98,7 +98,7 @@ date.
   `plan.json` survey last. It never installs and never writes anything else;
   `/customize add-pack` installs from the staged copy.
 - **`lock.ts` and `record-bootstrap.ts`** record a fresh bootstrap. After the
-  baseline, the packs and the `/customize` skill are written, and before
+  baseline and the packs are written, and before
   `git init`, `record-bootstrap.ts` copies every file it wrote to
   `.groundwork/base/<path>.base`, writes the pack ledger (`via: "fresh"`) and
   writes `groundwork.lock.json` last, so the lock's presence means the record
@@ -141,8 +141,9 @@ date.
   `migrations.ts`** turn "an update exists" into "what it would do to this
   project's files". `theirs-tree.ts` builds the project the running CLI would
   bootstrap, in a temporary directory, with the same code fresh mode runs
-  (`emitTemplate`, `installPack`, `installCustomizeSkill`) and the tokens the lock
-  recorded. That tree is the single source of "theirs" for every file,
+  (`emitTemplate`, `installPack`) and the tokens the lock recorded. It then adds
+  the guard hooks and the `/customize` copy that a 1.x project keeps, taken from
+  the plugin (`plugin-copies.ts` decides which). That tree is the single source of "theirs" for every file,
   including the three JSON files pack wiring is merged into. `classifyFile` is the
   decision table: for each path it compares the base (B), the project's file
   (O) and theirs (T) and returns `skip`, `rename`, `current`, `keep` (T equals B,
@@ -223,7 +224,7 @@ sweep -- checked by a test that walks the real template tree on every run.
 staged, verifies every staged file against its hash, shows the plan, refuses
 when a path it would touch has uncommitted changes, and applies on a dedicated
 `groundwork/update-<from>-to-<to>` branch after the user confirms. It refreshes
-its own skill copy last and runs the project gate. Then it runs the CLI's
+or removes a project's own 1.x skill copy last and runs the project gate. Then it runs the CLI's
 `--record-update`, which works out from the disk what was applied, kept,
 skipped, resolved or deleted, rewrites the lock, the base snapshot and the
 ledger entry of every pack the update touched, and deletes
@@ -322,9 +323,18 @@ plan). `assertUpdateWriteScope` limits the CLI to that directory.
 refuses a version skew between the plan and the skill, and refuses when any
 path it would touch has uncommitted changes. It then confirms in bulk and per
 conflict, switches to its own branch, writes, updates packs through
-`pack-install.md`, refreshes the project's `/customize` copy last, rewrites the
-lock and base and deletes the staging. A file with conflict markers is never
-written.
+`pack-install.md`, refreshes or removes a project's own `/customize` copy last,
+rewrites the lock and base and deletes the staging. A file with conflict markers
+is never written.
+
+**Copies the plugin replaced.** A project set up by a 1.x release has its own
+guard hooks and `/customize` skill. The templates no longer hold them, so a plain
+comparison would delete them all. `plugin-copies.ts` decides per file instead:
+without `--plugin-installed` every copy stays and is refreshed from the plugin
+payload the CLI ships. With it, a copy goes only when the lock records it as the
+baseline's, its bytes are unedited and no other project script uses it, and its
+`settings.json` entry goes with it. A script that cannot be read keeps every copy.
+A hook that would stay registered is never deleted.
 
 ## Single source of truth for gates
 

@@ -230,6 +230,32 @@ takes at most four options, so split the list in its fixed order: entries
 boolean with its `because` shown as the evidence -- same
 "visible reasoning" principle as every other inference in this skill.
 
+**The groundwork guards (adopt mode only).** The plugin this skill ships in
+also carries guard hooks, and they do nothing in an adopted project until its
+`.claude/settings.json` enables `groundwork@monte3l`. Skip this question when an
+approved addition or conflict resolution already put that entry there, or when
+the project sets it to `false`. Otherwise ask one question, "Turn on the
+groundwork guards in this project?", whose default answer is **no**, and say what
+they do: they block a hand edit to generated output, a secret written to disk,
+an unsigned push while signing is on, a CommonJS construct or an import without
+its extension, a source or test write on `main`, a source or test write by the
+main session instead of a subagent, and a write command from a read-only
+reviewer. All of them come on together. Only on an explicit yes, merge both keys
+into `.claude/settings.json`, add-only:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "monte3l": {
+      "source": { "source": "github", "repo": "monte3l/m3l-plugins" }
+    }
+  },
+  "enabledPlugins": { "groundwork@monte3l": true }
+}
+```
+
+Record the answer under `plugins` like any other plugin.
+
 **Integrations (both modes), right after that offer.** Call
 `recommendIntegrations(context)` from the same `plugin-map.ts` with the same
 context. It returns a plugin only when the project's `dependencies` name that
@@ -257,8 +283,8 @@ whole-key-at-a-time semantics): never remove or flip an entry the project
 already sets explicitly (an existing `false` is a decision the user made,
 not an oversight to correct), and never touch `.claude/settings.local.json`
 or the user's own `~/.claude/settings.json` scope. `claude-plugins-official`
-is a built-in marketplace, so no `extraKnownMarketplaces` entry is needed
-for any entry.
+is a built-in marketplace, so none of these entries needs an
+`extraKnownMarketplaces` entry. Only `groundwork@monte3l` does.
 
 **Committing this entry does not install the plugin for anyone.** A
 project-scope `enabledPlugins: true` with no local install produces no

@@ -20,10 +20,9 @@ path = ["templates/**"]
 SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"
 SPDX-License-Identifier = "MIT"
 
-# packages/plugin/hooks/** holds byte-for-byte copies of templates/core's
-# guard hooks, written by bin/sync-plugin-hooks.mjs, plus the hooks.json it
-# builds from the baseline's settings. A drift test compares them with the
-# originals, so they carry no inline header either.
+# packages/plugin/hooks/** holds the groundwork plugin's guard hooks. The CLI's
+# --update writes these bytes into a project that still keeps its own copies,
+# so, like templates/**, they carry no inline header.
 [[annotations]]
 path = ["packages/plugin/hooks/**"]
 SPDX-FileCopyrightText = "Copyright the m3l-groundwork contributors"

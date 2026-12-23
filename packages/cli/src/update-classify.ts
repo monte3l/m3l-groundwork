@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fetchedBaseFile } from "./fetch-base.js";
 import type { FetchedBase } from "./fetch-base.js";
+import { registersHook, stripHookRegistrations } from "./hook-registrations.js";
 import { BASE_DIR, BASE_SUFFIX } from "./lock.js";
 import type { Lock, LockFile } from "./lock.js";
 import { isRecord, jsonEqual } from "./merge-json.js";
@@ -132,6 +133,63 @@ export interface ClassifyFileInput {
    * one included). When true, rule 1 asks instead of moving onto that file.
    */
   readonly renameTargetPresent?: boolean;
+  /**
+   * Guard hook paths absent from theirs. For `.claude/settings.json`, the JSON
+   * merge ignores their registrations (see {@link mergeUpdateJson}).
+   */
+  readonly removedHooks?: ReadonlySet<string> | undefined;
+}
+
+/** The settings file whose JSON merge ignores the removed guards' registrations. */
+const SETTINGS_PATH = ".claude/settings.json";
+
+/**
+ * The base and ours texts a JSON merge of `path` runs on: for
+ * `.claude/settings.json` with `removedHooks`, the base without their
+ * registrations and ours without the ones the base also has (an owner's
+ * customised registration stays); otherwise both unchanged.
+ */
+function mergeInputs(
+  path: string,
+  baseText: string,
+  oursText: string,
+  removedHooks: ReadonlySet<string> | undefined,
+): { readonly baseText: string; readonly oursText: string } {
+  if (path !== SETTINGS_PATH || removedHooks === undefined) {
+    return { baseText, oursText };
+  }
+  return {
+    baseText: stripHookRegistrations(baseText, removedHooks),
+    oursText: stripHookRegistrations(oursText, removedHooks, baseText),
+  };
+}
+
+/**
+ * The three-way JSON merge an update runs on `path`: `mergeJsonText` over
+ * the three texts, except that for `.claude/settings.json` with
+ * `removedHooks` (guard paths absent from theirs) it runs on the base
+ * without their registrations and ours without the ones the base also has,
+ * so the upstream removal of a guard does not conflict with an owner's other
+ * hook changes. `classifyProject` and the update's staging share it, so the
+ * verdict and the staged bytes cannot drift.
+ *
+ * @example
+ * ```ts
+ * import { mergeUpdateJson } from "./update-classify.js";
+ *
+ * const merged = mergeUpdateJson(".claude/settings.json", base, ours, theirs, new Set([".claude/hooks/guard-js-extension.mjs"]));
+ * if (!("unmergeable" in merged)) console.log(merged.text);
+ * ```
+ */
+export function mergeUpdateJson(
+  path: string,
+  baseText: string,
+  oursText: string,
+  theirsText: string,
+  removedHooks?: ReadonlySet<string>,
+): ReturnType<typeof mergeJsonText> {
+  const inputs = mergeInputs(path, baseText, oursText, removedHooks);
+  return mergeJsonText(inputs.baseText, inputs.oursText, theirsText);
 }
 
 /**
@@ -240,19 +298,20 @@ type Verdict = Pick<UpdateFileEntry, "action" | "default" | "reason"> & {
 
 /** Both sides changed a JSON file the base's content is known for. */
 function classifyJson(
+  input: ClassifyFileInput,
   base: Uint8Array,
   ours: Uint8Array,
   theirs: Uint8Array,
 ): Verdict {
   const decoder = new TextDecoder();
-  const [baseText, oursText, theirsText] = [base, ours, theirs].map((bytes) =>
-    decoder.decode(bytes),
+  const { baseText, oursText } = mergeInputs(
+    input.path,
+    decoder.decode(base),
+    decoder.decode(ours),
+    input.removedHooks,
   );
-  const merged = mergeJsonText(
-    baseText ?? "",
-    oursText ?? "",
-    theirsText ?? "",
-  );
+  const theirsText = decoder.decode(theirs);
+  const merged = mergeJsonText(baseText, oursText, theirsText);
   if ("unmergeable" in merged) {
     return {
       action: "review",
@@ -322,6 +381,14 @@ function decide(input: ClassifyFileInput): Verdict {
   }
   // 2: the owner declined, kept or removed it.
   if (status === "declined" || status === "kept" || status === "removed") {
+    // Nothing is left to decline, keep or remove: the record can go.
+    if (ours === undefined && theirs === undefined) {
+      return {
+        action: "current",
+        default: "skip",
+        reason: `${status} earlier, and now gone from both the project and upstream`,
+      };
+    }
     const unchanged =
       matchesBase(base, theirs) || (base.kind === "none" && !theirs);
     return unchanged
@@ -403,7 +470,7 @@ function decide(input: ClassifyFileInput): Verdict {
     };
   }
   // 7: both changed, base content known.
-  if (input.jsonMerge) return classifyJson(base.bytes, ours, theirs);
+  if (input.jsonMerge) return classifyJson(input, base.bytes, ours, theirs);
   return {
     action: "merge",
     default: "apply",
@@ -432,8 +499,8 @@ function baseHash(base: UpdateBaseContent): string | null {
  * path is `skip`; (1) a migration rename is `rename` (`apply` when ours is
  * the base, else `ask`; `current` when ours is absent; `review` when the
  * project already has a file at the new path); (2) a
- * `declined`/`kept`/`removed` file is `skip` when theirs is the base, else
- * `review`; (3) ours equal to theirs is `current`; (4)
+ * `declined`/`kept`/`removed` file is `current` when ours and theirs are
+ * both absent, `skip` when theirs is the base, else `review`; (3) ours equal to theirs is `current`; (4)
  * theirs equal to the base is `keep`; (9) with no base: theirs only is
  * `add`, both differing is `review`, ours only is `keep`; (10) removed
  * upstream is `delete` when ours is the base, else `review`; (6) deleted
@@ -536,6 +603,8 @@ export interface ClassifyProjectInput {
   readonly ledgerPackDropped?:
     Readonly<Record<string, readonly string[]>> | undefined;
   readonly fetchedBase?: FetchedBase | undefined;
+  /** Guard hook paths absent from theirs, whose registrations the `.claude/settings.json` merge ignores. */
+  readonly removedHooks?: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -567,7 +636,7 @@ const CHANGES: ReadonlySet<UpdateAction> = new Set<UpdateAction>([
 /** The JSON files pack wiring merges into: the owner's in an adopted project. */
 const WIRING_TARGETS: ReadonlySet<string> = new Set([
   "package.json",
-  ".claude/settings.json",
+  SETTINGS_PATH,
   "bin/lib/verify-steps.packs.json",
 ]);
 
@@ -964,15 +1033,60 @@ function asReview(entry: UpdateFileEntry, reason: string): UpdateFileEntry {
 }
 
 /**
+ * The history hashes to resolve `path`'s base against. Usually `history`
+ * itself; but for a path the theirs tree ships as core, that the lock has no
+ * record of, the base release's history hashes do not list, and the project
+ * has (`ours`), the hash a pack of the base release recorded for it: a file
+ * that moved from a pack to the baseline. Of several packs, the one whose
+ * hash the project's bytes have, else the first by name.
+ */
+function baseHistoryOf(
+  input: Pick<
+    ClassifyProjectInput,
+    "history" | "baseVersion" | "theirsSources"
+  >,
+  path: string,
+  lockFile: LockFile | undefined,
+  history: HistoryHashes,
+  ours: () => Uint8Array | undefined,
+): ReadonlyMap<string, { readonly sha256: string }> {
+  if (
+    input.theirsSources.get(path) !== "core" ||
+    lockFile !== undefined ||
+    history.has(path)
+  ) {
+    return history;
+  }
+  const { versions } = input.history;
+  const release = Object.hasOwn(versions, input.baseVersion)
+    ? versions[input.baseVersion]
+    : undefined;
+  const recorded = Object.keys(release?.packs ?? {})
+    .sort()
+    .flatMap((name) => {
+      const files = release?.packs[name]?.files ?? {};
+      const hash = Object.hasOwn(files, path) ? files[path] : undefined;
+      return hash === undefined ? [] : [hash];
+    });
+  if (recorded.length === 0) return history;
+  const bytes = ours();
+  if (bytes === undefined) return history;
+  const own = hashOf(bytes);
+  const sha256 = recorded.find((hash) => hash === own) ?? recorded[0];
+  return sha256 === undefined ? history : new Map([[path, { sha256 }]]);
+}
+
+/**
  * The base content {@link classifyProject} compares `path` against, with the
  * same precedence (a lock-verified `.groundwork/base/` snapshot, else the
  * history's blob with the tokens applied -- for a lock base, only one that
  * hashes to the lock's hash -- else a matching `fetchedBase` file; with no
  * lock record, a file of a ledger pack installed with the running version
- * resolves to the theirs tree's bytes first), or
- * `undefined` when only a hash or
- * nothing is known. Reads the snapshot and, for such a pack file only, that
- * one theirs-tree file; writes nothing.
+ * resolves to the theirs tree's bytes first; a core file that moved from a
+ * pack resolves against that pack's history hash), or `undefined` when only
+ * a hash or nothing is known. Reads the snapshot, the project file for such
+ * a moved file and, for a running pack's file only, that one theirs-tree
+ * file; writes nothing.
  *
  * @example
  * ```ts
@@ -995,7 +1109,19 @@ export function resolveBaseBytes(
     isRunningPack(input, source) && input.theirsSources.get(path) === source
       ? readFileSync(join(input.theirsDir, path))
       : undefined;
-  const base = resolveBase(input, path, source, lockFile, history, [], running);
+  const baseHistory = baseHistoryOf(input, path, lockFile, history, () => {
+    const ours = readGuarded(input.targetDir, path);
+    return ours.kind === "bytes" ? ours.bytes : undefined;
+  });
+  const base = resolveBase(
+    input,
+    path,
+    source,
+    lockFile,
+    baseHistory,
+    [],
+    running,
+  );
   return base.kind === "content" ? base.bytes : undefined;
 }
 
@@ -1032,6 +1158,141 @@ export function hasHashOnlyBase(input: BaseInput): boolean {
   });
 }
 
+const HOOKS_DIR = ".claude/hooks/";
+
+/** `bytes` as UTF-8 text, a byte-order mark kept, or `undefined` when invalid. */
+function decodeStrict(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    // Not UTF-8: the caller treats the settings as unknown.
+    return undefined;
+  }
+}
+
+/** Whether `text` parses as a JSON object. */
+function isJsonObjectText(text: string): boolean {
+  try {
+    return isRecord(JSON.parse(text));
+  } catch {
+    // Not JSON: not an object.
+    return false;
+  }
+}
+
+/**
+ * The text `.claude/settings.json` holds once the plan's defaults are
+ * applied: theirs for an applied `take` or `add`, the clean JSON merge for an
+ * applied `merge`, `null` for an applied `delete` or no file at all, else
+ * ours. `undefined` when it cannot be told: ours unreadable, not UTF-8,
+ * starting with a byte-order mark or not a JSON object, or a merge that is
+ * not clean.
+ */
+function settingsAfterDefaults(
+  input: ClassifyProjectInput,
+  entry: UpdateFileEntry | undefined,
+  base: UpdateBaseContent | undefined,
+  theirsFiles: ReadonlySet<string>,
+): string | null | undefined {
+  const applied = entry?.default === "apply" ? entry.action : undefined;
+  if (applied === "delete") return null;
+  const theirs = (): Uint8Array | undefined =>
+    readTheirs(input.theirsDir, theirsFiles, SETTINGS_PATH);
+  if (applied === "take" || applied === "add") {
+    const bytes = theirs();
+    return bytes === undefined ? undefined : decodeStrict(bytes);
+  }
+  const ours = readGuarded(input.targetDir, SETTINGS_PATH);
+  if (applied === "merge") {
+    const theirsBytes = theirs();
+    if (
+      base?.kind !== "content" ||
+      ours.kind !== "bytes" ||
+      theirsBytes === undefined
+    ) {
+      return undefined;
+    }
+    // Decoded as staging does: fatal, the byte-order mark kept, so a side
+    // staging cannot merge is not merged here either.
+    const [baseText, oursText, theirsText] = [
+      base.bytes,
+      ours.bytes,
+      theirsBytes,
+    ].map(decodeStrict);
+    if (
+      baseText === undefined ||
+      oursText === undefined ||
+      theirsText === undefined
+    ) {
+      return undefined;
+    }
+    const merged = mergeUpdateJson(
+      SETTINGS_PATH,
+      baseText,
+      oursText,
+      theirsText,
+      input.removedHooks,
+    );
+    return "unmergeable" in merged || merged.conflicts.length > 0
+      ? undefined
+      : merged.text;
+  }
+  if (ours.kind === "absent") return null;
+  if (ours.kind === "unreadable") return undefined;
+  const text = decodeStrict(ours.bytes);
+  return text === undefined ||
+    text.startsWith("\uFEFF") ||
+    !isJsonObjectText(text)
+    ? undefined
+    : text;
+}
+
+/**
+ * `entries` with every applied `delete` of a hook under `.claude/hooks/`
+ * that `settingsText()` still registers turned into a `keep`, with a note.
+ * `settingsText` runs at most once, and only when there is such an entry;
+ * `undefined` from it (unknown settings) keeps the hook, `null` (no
+ * settings) deletes it.
+ */
+function keepRegisteredHooks(
+  entries: readonly UpdateFileEntry[],
+  notes: ReportNote[],
+  settingsText: () => string | null | undefined,
+): UpdateFileEntry[] {
+  let text: string | null | undefined;
+  let read = false;
+  return entries.map((entry): UpdateFileEntry => {
+    if (
+      !entry.path.startsWith(HOOKS_DIR) ||
+      entry.action !== "delete" ||
+      entry.default !== "apply"
+    ) {
+      return entry;
+    }
+    if (!read) {
+      text = settingsText();
+      read = true;
+    }
+    if (
+      text === null ||
+      (text !== undefined && !registersHook(text, entry.path))
+    ) {
+      return entry;
+    }
+    notes.push(
+      `${entry.path} stays, because ${SETTINGS_PATH} could not drop its registration`,
+    );
+    return {
+      ...entry,
+      action: "keep",
+      default: "skip",
+      reason: `removed upstream, but ${SETTINGS_PATH} still registers it`,
+    };
+  });
+}
+
 /**
  * Classifies every file of the project with {@link classifyFile}: the union
  * of the lock's paths, the theirs tree's files and the base release's
@@ -1060,9 +1321,21 @@ export function hasHashOnlyBase(input: BaseInput): boolean {
  * installed with `runningVersion` (its `ledgerPackVersions` entry, else
  * `baseVersion`) that the lock records no base for takes the theirs tree's
  * bytes as its base, whether or not the history records that release: a
- * release's shipped history never records the release itself. A pack path
+ * release's shipped history never records the release itself. A core file
+ * of the theirs tree that the lock has no record of and the base release's
+ * history hashes do not list, but the project has, takes the hash a pack of
+ * the base release recorded for it as its history base (a file that moved
+ * from a pack to the baseline): the pack whose hash the project's bytes
+ * have, else the first by name. A pack path
  * its pack's `ledgerPackDropped` list names, and the project lacks, is
- * `skip`; one the project has is classified as usual. Writes nothing.
+ * `skip`; one the project has is classified as usual. Last, an applied
+ * `delete` of a hook under `.claude/hooks/` that `.claude/settings.json`
+ * still registers once the defaults are applied (theirs for an applied
+ * `take` or `add`, the clean merge for an applied `merge`, nothing for an
+ * applied `delete`, else ours) becomes `keep`/`skip` with a note, so the
+ * update never leaves settings running a missing file; settings that cannot
+ * be read as a JSON object count as registering it. The summary counts the
+ * final actions. Writes nothing.
  *
  * @example
  * ```ts
@@ -1120,30 +1393,40 @@ export function classifyProject(
   ].sort();
 
   const missing = new Set(input.missingPacks ?? []);
+  let settingsBase: UpdateBaseContent | undefined;
   const classified = paths.map((path): UpdateFileEntry => {
     const lockFile = lockFiles.get(path);
     const source = sourceOf(path, lockFile, history, input.theirsSources);
     const ours = readGuarded(targetDir, path);
     const theirs = readTheirs(theirsDir, theirsFiles, path);
-    const renamedTo = renames.get(path);
+    // A rename upstream does not carry out (its target is not in the theirs
+    // tree) is ignored: the old path is classified as an ordinary file.
+    const target = renames.get(path);
+    const renamedTo =
+      target !== undefined && theirsFiles.has(target) ? target : undefined;
+    const base = resolveBase(
+      input,
+      path,
+      source,
+      lockFile,
+      baseHistoryOf(input, path, lockFile, history, () =>
+        ours.kind === "bytes" ? ours.bytes : undefined,
+      ),
+      notes,
+      isRunningPack(input, source) ? theirs : undefined,
+    );
+    if (path === SETTINGS_PATH) settingsBase = base;
     const entry = classifyFile({
       path,
       source,
       skipped: skip.has(path),
-      base: resolveBase(
-        input,
-        path,
-        source,
-        lockFile,
-        history,
-        notes,
-        isRunningPack(input, source) ? theirs : undefined,
-      ),
+      base,
       ours: ours.kind === "bytes" ? ours.bytes : undefined,
       theirs,
       jsonMerge: path.endsWith(".json"),
       status: lockFile?.status,
       renamedTo,
+      removedHooks: input.removedHooks,
       ...(renamedTo === undefined
         ? {}
         : {
@@ -1210,7 +1493,7 @@ export function classifyProject(
   // entry whose final verdict is still "rename" (after every transform above)
   // swaps its theirsSha256 for the hash of theirs at the new path. Any other
   // verdict (skip, review) keeps theirs at the old path.
-  const entries = classified
+  const moved = classified
     .filter((entry) => !targets.has(entry.path))
     .map((entry): UpdateFileEntry => {
       if (entry.action !== "rename" || entry.renamedTo === undefined) {
@@ -1222,6 +1505,14 @@ export function classifyProject(
         theirsSha256: renamed === undefined ? null : hashOf(renamed),
       };
     });
+  const entries = keepRegisteredHooks(moved, notes, () =>
+    settingsAfterDefaults(
+      input,
+      moved.find((entry) => entry.path === SETTINGS_PATH),
+      settingsBase,
+      theirsFiles,
+    ),
+  );
   const summary = emptySummary();
   for (const { action } of entries) summary[action] += 1;
   return { entries, summary, notes };

@@ -115,7 +115,7 @@ describe("parseArgs: --record-update", () => {
 describe("USAGE", () => {
   it("documents the three flags in the Updates group, after --update", () => {
     expect(USAGE).toContain(
-      "  --record-update         Record an update /customize update applied: writes the lock, ledger and base under .groundwork/",
+      "  --record-update         Record an update /groundwork:customize update applied: writes the lock, ledger and base under .groundwork/",
     );
     expect(USAGE).toContain(
       "  --kept, --skipped <path>  With --record-update: a file the owner kept unchanged, or skipped after it changed (repeatable)",

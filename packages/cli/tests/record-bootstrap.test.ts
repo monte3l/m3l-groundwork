@@ -72,7 +72,6 @@ describe("recordFreshBootstrap", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["shared.txt", "only-core.txt"],
-      skillFiles: [],
       packs: [
         {
           manifest,
@@ -98,6 +97,22 @@ describe("recordFreshBootstrap", () => {
     expect(ledger.packs[0]?.wiring.applied).toEqual(["w"]);
   });
 
+  it("records no lock entry with source skill, because the CLI no longer installs /customize", () => {
+    put("a.txt", "A");
+    put(".claude/skills/customize/SKILL.md", "owner's own skill");
+
+    recordFreshBootstrap({
+      targetDir: root,
+      tokens: {},
+      coreFiles: ["a.txt"],
+      packs: [],
+    });
+
+    const lock = readLockFile();
+    expect(lock.files.map((f) => f.path)).toEqual(["a.txt"]);
+    expect(lock.files.some((f) => f.source === "skill")).toBe(false);
+  });
+
   it("writes no ledger without packs, and replaces a stale base snapshot", () => {
     put("a.txt", "A");
     put(".groundwork/base/stale.txt.base", "old");
@@ -106,7 +121,6 @@ describe("recordFreshBootstrap", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [],
     });
 
@@ -127,7 +141,6 @@ describe("recordFreshBootstrap", () => {
         targetDir: root,
         tokens: {},
         coreFiles: ["missing.txt"],
-        skillFiles: [],
         packs: [],
       }),
     ).toThrow(/ENOENT/);
@@ -141,7 +154,6 @@ describe("recordFreshBootstrap re-record", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [],
     });
     const lockPath = join(root, ".groundwork", "groundwork.lock.json");
@@ -152,7 +164,6 @@ describe("recordFreshBootstrap re-record", () => {
         targetDir: root,
         tokens: {},
         coreFiles: ["a.txt", "missing.txt"],
-        skillFiles: [],
         packs: [],
       }),
     ).toThrow(/ENOENT/);
@@ -197,7 +208,6 @@ describe("recordFreshBootstrap ledger on a re-run", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [],
     });
 
@@ -215,7 +225,6 @@ describe("recordFreshBootstrap ledger on a re-run", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [{ manifest, filesWritten: ["p.txt"], wiringApplied: [] }],
     });
 
@@ -237,7 +246,6 @@ describe("recordFreshBootstrap ledger on a re-run", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [{ manifest, filesWritten: ["p.txt"], wiringApplied: [] }],
     });
 
@@ -269,7 +277,6 @@ describe("recordFreshBootstrap ledger entries of unexpected shape", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [{ manifest, filesWritten: ["p.txt"], wiringApplied: [] }],
     });
 
@@ -379,7 +386,6 @@ describe("the temporary lock path", () => {
         targetDir: root,
         tokens: {},
         coreFiles: ["a.txt"],
-        skillFiles: [],
         packs: [],
       }),
     ).toThrow(/injected rename failure/);
@@ -406,7 +412,6 @@ describe("ledger merge pinning", () => {
       targetDir: root,
       tokens: {},
       coreFiles: ["a.txt"],
-      skillFiles: [],
       packs: [{ manifest, filesWritten: ["p.txt"], wiringApplied: [] }],
     });
   }

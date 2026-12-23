@@ -19,19 +19,10 @@ import type * as BaselineStageModule from "../src/baseline-stage.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [] as string[],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 const { stageBaselineAdditionsMock } = vi.hoisted(() => ({
@@ -69,12 +60,6 @@ describe("removedStaleFilesError -- names only the files that existed before the
   beforeEach(() => {
     targetDir = mkdtempSync(join(tmpdir(), "adopt-removed-wording-"));
     stageBaselineAdditionsMock.mockReset();
-    installCustomizeSkillGuardedMock.mockReset();
-    installCustomizeSkillGuardedMock.mockImplementation(() => ({
-      filesWritten: [],
-      location: "claude" as const,
-    }));
-    installCustomizeSkillMock.mockClear();
     gitInitMock.mockClear();
     runInstallMock.mockClear();
   });

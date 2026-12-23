@@ -46,7 +46,7 @@ import {
 import { stagePacks } from "../src/pack-stage.js";
 import { USAGE } from "../src/usage.js";
 import { installPack, loadPack, packsRootDir } from "../src/packs.js";
-import { installCustomizeSkill } from "../src/plugin.js";
+import { readCustomizeSkillPayload } from "../src/plugin.js";
 import { writeAdoptedClone } from "./adopted-clone-fixtures.js";
 
 const TOKENS = { PROJECT_NAME: "acme", YEAR: "2026" };
@@ -1062,8 +1062,22 @@ describe("restaging and the stale-work-dir sweep", () => {
   });
 });
 
+const INSTALL_FIRST =
+  "(install the groundwork plugin first: claude plugin marketplace add monte3l/m3l-plugins, then claude plugin install groundwork@monte3l --scope project)";
+
+/** Writes a 1.x project copy of the /customize skill, as an older CLI installed it. */
+function writeOldSkillCopy(dir: string): void {
+  for (const file of readCustomizeSkillPayload()) {
+    write(
+      dir,
+      join(".claude", "skills", "customize", file.name),
+      file.bytes.toString("utf8"),
+    );
+  }
+}
+
 describe("output", () => {
-  it("prints one line per pack, the caps summary, and the update-the-plugin next line when /customize is absent", () => {
+  it("prints one line per pack, the caps summary, and the install-the-plugin next line when no current /customize copy exists", () => {
     const dir = bootstrap();
     const lines = runOk([
       dir,
@@ -1079,24 +1093,26 @@ describe("output", () => {
       "add-pack statusline: staged .groundwork/add-pack/statusline/ (not installed; 6 file(s), 0 conflict(s))",
     );
     expect(lines.at(-1)).toBe(
-      "next: update the groundwork plugin (or replace .claude/skills/customize/ with the current copy; in Claude Code use the Write tool, not a shell copy, which its sandbox can refuse), then run /customize add-pack quality statusline",
+      `next: run /groundwork:customize add-pack quality statusline ${INSTALL_FIRST}`,
     );
   });
 
-  it("prints the plain next line when the project's /customize copy is current", () => {
+  it("prints the plain next line when the project's 1.x /customize copy is current", () => {
     const dir = bootstrap();
-    installCustomizeSkill(dir);
+    writeOldSkillCopy(dir);
     const lines = runOk([dir, "--add-pack", "quality"]);
     expect(lines.at(-1)).toBe("next: run /customize add-pack quality");
   });
 
-  it("prints the update line when the project's /customize copy is stale, and never rewrites it", () => {
+  it("prints the install-the-plugin line when the project's /customize copy is stale, and never rewrites it", () => {
     const dir = bootstrap();
-    installCustomizeSkill(dir);
+    writeOldSkillCopy(dir);
     write(dir, ".claude/skills/customize/SKILL.md", "# an older copy\n");
     const before = subtree(snapshot(dir), ".claude/skills/customize");
     const lines = runOk([dir, "--add-pack", "quality"]);
-    expect(lines.at(-1)).toMatch(/^next: update the groundwork plugin /);
+    expect(lines.at(-1)).toBe(
+      `next: run /groundwork:customize add-pack quality ${INSTALL_FIRST}`,
+    );
     expect(subtree(snapshot(dir), ".claude/skills/customize")).toEqual(before);
   });
 

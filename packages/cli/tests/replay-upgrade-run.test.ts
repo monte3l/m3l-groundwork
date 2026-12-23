@@ -35,7 +35,8 @@ type Mode =
   | "lostrecord"
   | "missedadd"
   | "lostpack"
-  | "conflict";
+  | "conflict"
+  | "pluginflag";
 
 interface Finding {
   property: string;
@@ -71,11 +72,12 @@ const ownOtherReleases = Object.keys(
  */
 const CLI_BODY = String.raw`
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const argv = process.argv.slice(2);
+if (process.env.M3L_FAKE_LOG) appendFileSync(process.env.M3L_FAKE_LOG, ROLE + " " + argv.join(" ") + "\n");
 const has = (f) => argv.includes(f);
 const dir = resolve(argv.find((a) => !a.startsWith("--")) ?? ".");
 const gw = join(dir, ".groundwork");
@@ -108,10 +110,14 @@ const projectFiles = () => (hasPack() ? ["a.txt", "b.txt", "p.txt"] : ["a.txt", 
 if (has("--help")) {
   console.log("usage: m3l-groundwork <dir>");
   if (ROLE === "candidate") console.log("  --record-update  record an applied update");
+  if (ROLE === "candidate" && MODE === "pluginflag")
+    console.log("  --plugin-installed  with --update, also remove the plugin's copies");
   process.exit(0);
 }
 
 if (ROLE === "release") {
+  // A project's settings, which the plugin-copy check reads; no hooks.
+  put(join(dir, ".claude", "settings.json"), '{"hooks":{}}\n');
   put(join(dir, "a.txt"), "v1\n");
   put(join(dir, "b.txt"), "b\n");
   const hashes = { "a.txt": sha("v1\n"), "b.txt": sha("b\n") };
@@ -454,6 +460,44 @@ describe("bin/replay.mjs upgrade replay (G3)", () => {
       );
       expect(hit).toMatchObject({ severity: "blocking" });
       expect(hit?.message).toContain("nobody edited");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "never passes --plugin-installed when the candidate's help does not name it",
+    () => {
+      const s = setup("ok");
+      const log = join(s.root, "calls.log");
+      const result = replay({ ...s, env: { ...s.env, M3L_FAKE_LOG: log } });
+      expect(result.status).toBe(0);
+      const calls = readFileSync(log, "utf8");
+      expect(calls).toContain("candidate");
+      expect(calls).toMatch(/--update/);
+      expect(calls).not.toContain("--plugin-installed");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "also stages with --plugin-installed when the candidate's help names it, and still passes",
+    () => {
+      const s = setup("pluginflag");
+      const log = join(s.root, "calls.log");
+      const result = replay({ ...s, env: { ...s.env, M3L_FAKE_LOG: log } });
+      expect(result.status).toBe(0);
+      const calls = readFileSync(log, "utf8").split("\n");
+      expect(
+        calls.some(
+          (line) =>
+            line.startsWith("candidate") &&
+            line.includes("--update") &&
+            line.includes("--plugin-installed"),
+        ),
+      ).toBe(true);
+      expect(
+        readReport(s).findings.filter((f) => FAILING.has(f.severity)),
+      ).toEqual([]);
     },
     TIMEOUT,
   );

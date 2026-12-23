@@ -26,6 +26,11 @@ import { planConflicts } from "./conflicts.js";
 import type { FileConflict } from "./conflicts.js";
 import { isLexicallyContained, isPathContained } from "./emit.js";
 import { assertNotSymlink } from "./fs-guard.js";
+import {
+  CUSTOMIZE_COMMAND,
+  MARKETPLACE_ADD_COMMAND,
+  pluginInstallCommand,
+} from "./groundwork-plugin.js";
 import { resolveCliVersion } from "./inventory.js";
 import {
   PACK_STATUS_LABELS,
@@ -482,7 +487,7 @@ export function runAddPack(options: CliOptions): void {
   console.log(
     skill === "current"
       ? `next: run /customize add-pack ${list}`
-      : `next: update the groundwork plugin (or replace .claude/skills/customize/ with the current copy; in Claude Code use the Write tool, not a shell copy, which its sandbox can refuse), then run /customize add-pack ${list}`,
+      : `next: run ${CUSTOMIZE_COMMAND} add-pack ${list} (install the groundwork plugin first: ${MARKETPLACE_ADD_COMMAND}, then ${pluginInstallCommand("project")})`,
   );
 }
 

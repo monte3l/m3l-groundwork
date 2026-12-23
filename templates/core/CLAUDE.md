@@ -7,7 +7,25 @@ This file provides guidance to Claude Code when working in this repository.
 **__PROJECT_NAME__** — a TypeScript project bootstrapped by
 [m3l-groundwork](https://github.com/monte3l/m3l-groundwork). This baseline
 is deliberately generic: it holds for any TypeScript project regardless of
-domain. Run `/customize` to tailor it to what you're actually building.
+domain. Run `/groundwork:customize` to tailor it to what you're actually building.
+
+## The groundwork plugin
+
+The guard hooks this file names and the `/groundwork:customize` skill come from
+the `groundwork` Claude Code plugin, not from files in this repository.
+`.claude/settings.json` names the plugin, but that does not install it: every
+contributor runs this once, in this folder:
+
+```bash
+claude plugin marketplace add monte3l/m3l-plugins
+claude plugin install groundwork@monte3l --scope project
+```
+
+Until then no guard runs, and every rule below that a guard enforces is only a
+rule. A cloud session does not add a marketplace that a repository's settings
+declare ([plugins for your organization](https://code.claude.com/docs/en/plugins/org)),
+so expect no guards there either. Only `post-edit-verify.mjs`, which formats,
+lints and tests an edited file, lives in this project's `.claude/hooks/`.
 
 ## Tech Stack
 
@@ -60,7 +78,7 @@ enforces this, so review for it.
 ## Agent Operating Model
 
 **Hub-and-spoke**: the hub plans and dispatches to spokes, and never writes
-`src/`/test code itself — enforced by `.claude/hooks/guard-hub-src-writes.mjs`
+`src/`/test code itself — enforced by the plugin's `guard-hub-src-writes.mjs`
 and `disallowedTools: Agent` on every spoke. For a piece of work with a clear
 contract:
 
@@ -71,7 +89,8 @@ contract:
 3. Read-only review spokes (`code-reviewer` always; `silent-failure-hunter`
    when the diff has error-handling paths) run in parallel over the diff.
    Must-fix findings route back to `code-implementer`, and the loop repeats
-   until clean.
+   until clean. The plugin's `guard-readonly-bash.mjs` keeps their `Bash`
+   to read commands such as `git diff`, `pnpm test` and `pnpm lint`.
 
 When you dispatch or resume a spoke:
 
@@ -86,10 +105,8 @@ When you dispatch or resume a spoke:
   fresh dispatch, which starts from nothing.
 
 **The guards raise the bar; they are not a proof.** They run only where
-Claude Code loads this project's `.claude/settings.json` hooks; a project's
-cloud threads and a cloud session with several repositories skip them
-([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
-so there hub-and-spoke is a rule with no guard. The hook screens `Bash`
+the `groundwork` plugin is installed and enabled; anywhere else, a cloud
+session included, hub-and-spoke is a rule with no guard. The hook screens `Bash`
 only for visible writes into `src/`/`tests/`, and an indirect write (a script,
 `eval`, a formatter, `git rm`) gets past it. A managed deployment or an
 installed mod can disable the guards without a trace: on a machine you don't
@@ -97,21 +114,18 @@ control, check `/status` ("Setting sources") and `/plugin`. A call counts as a
 writer spoke only with both `agent_type` and `agent_id`, and not when the
 `agent_id` has an agent-teams teammate's shape (`a<agent_type>-...`), so a fork
 subagent and every teammate are treated as the hub. To override deliberately,
-run the command yourself with the `!` prefix at the Claude Code prompt, or edit
-the hook's registration in `.claude/settings.json`.
+run the command yourself with the `!` prefix at the Claude Code prompt, or turn
+the plugin off with `claude plugin disable groundwork@monte3l`.
 
-Six guards (`guard-secret-writes`, `guard-hub-src-writes`,
+Seven guards (`guard-secret-writes`, `guard-hub-src-writes`,
 `guard-branch-isolation`, `guard-protected-paths`, `guard-git-push-signed`,
-`guard-double-background`) carry `"onFailure": "block"` (Claude Code 2.1.295 or
-later), so a hook that fails blocks the call, and a missing `node` blocks every
-`Bash` call until fixed. `guard-git-push-signed` needs `bin/lib/signed-range.mjs`
-beside it: refresh the two files together. The other guards import their
-helpers from `.claude/hooks/lib/`, so copy that folder with them. A copy of a
-guard that runs from a Claude Code plugin does nothing in a repository with no
-`.groundwork/groundwork.lock.json`, or where `.claude/settings.json` registers
-the project's own copy of the same hook. A plugin's copy checks a write
-against the repository of the file it targets, so a session started in another
-folder still guards this one. `permissions.deny` blocks
+`guard-double-background`, `guard-readonly-bash`) carry
+`"onFailure": "block"` (Claude Code 2.1.295 or later), so a hook that fails blocks the call, and a missing `node` blocks every
+`Bash` call until fixed. A guard does nothing in a repository that has neither
+`.groundwork/groundwork.lock.json` nor `groundwork@monte3l` enabled in its
+`.claude/settings.json`, and nothing where the project has and registers its
+own copy of the same hook. It checks a write against the repository of the file
+it targets, so a session started in another folder still guards this one. `permissions.deny` blocks
 reading secrets and editing lock files and `.git/`, but not `grep -r` or a
 script that opens the file itself. A session in auto, `acceptEdits` or
 `bypassPermissions` mode overrides a spoke's `permissionMode`, so the hooks,
@@ -120,7 +134,7 @@ not `permissionMode`, bound a spoke.
 ## Security
 
 Never log secrets, tokens, or caller data. Validate external input at the
-public API boundary. `.claude/hooks/guard-secret-writes.mjs` blocks writing
+public API boundary. The plugin's `guard-secret-writes.mjs` blocks writing
 a real secret to disk at edit time; keep it that way rather than relying on
 CI to catch it after the fact.
 
@@ -140,14 +154,15 @@ fix the config it points at.
 
 ## Forbidden Patterns
 
-**Enforced at write time by hooks:** `any` implied by CommonJS constructs
+**Enforced at write time by the plugin's hooks:** `any` implied by CommonJS constructs
 (`require`, `module.exports`, `__dirname`, `__filename`), a missing `.js`
 extension on a relative import, a hand-edit to `dist/` or `coverage/`, a
 write to `src/`/`tests/` while on `main`, a real secret written to disk,
-an unsigned `git push` when `commit.gpgsign` is on, and a `run_in_background`
-Bash call stacked with a shell-level detach construct. The CommonJS and `.js`
-extension guards are best effort: they fail open if they crash, so a broken
-style guard never blocks an edit, and lint catches what they miss.
+an unsigned `git push` when `commit.gpgsign` is on, a `run_in_background`
+Bash call stacked with a shell-level detach construct, and a `Bash` command
+from a read-only review spoke that is not on its read allowlist. The CommonJS
+and `.js` extension guards are best effort: they fail open if they crash, so a
+broken style guard never blocks an edit, and lint catches what they miss.
 
 **No automated guard — need conscious care:** no `any` in the public API;
 never swallow an error silently; no top-level side effects; never
@@ -156,7 +171,7 @@ never swallow an error silently; no top-level side effects; never
 ## Freshness
 
 This baseline is frozen at the moment `m3l-groundwork` last emitted it. Run
-`/customize`'s guidance pass — or `.claude/skills/typescript-guidance/` /
+`/groundwork:customize`'s guidance pass — or `.claude/skills/typescript-guidance/` /
 `.claude/skills/harness-guidance/` directly in refresh mode — periodically
 to sweep the toolchain and harness against current upstream guidance; its
 `gaps` mode recommends tooling the project doesn't have yet. See

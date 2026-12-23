@@ -66,7 +66,6 @@ interface FreshRecordInput {
   readonly targetDir: string;
   readonly tokens: TokenTable;
   readonly coreFiles: readonly string[];
-  readonly skillFiles: readonly string[];
   readonly packs: readonly RecordedPack[];
 }
 
@@ -257,8 +256,8 @@ export function assertSafeRecordDestination(targetDir: string): void {
 }
 
 /**
- * Records a fresh bootstrap. Each written path is attributed to `core`,
- * `skill` or `pack:<name>` (a pack's own file wins over a baseline file at
+ * Records a fresh bootstrap. Each written path is attributed to `core` or
+ * `pack:<name>` (a pack's own file wins over a baseline file at
  * the same path; a file a pack only merged into stays `core`), its current
  * bytes are hashed and copied to `.groundwork/base/<path>.base`, then the
  * ledger (only when `packs` is non-empty) and finally the lock are written.
@@ -280,17 +279,15 @@ export function assertSafeRecordDestination(targetDir: string): void {
  *   targetDir: "/work/app",
  *   tokens: { PROJECT_NAME: "app" },
  *   coreFiles: ["package.json"],
- *   skillFiles: [".claude/skills/customize/SKILL.md"],
  *   packs: [],
  * });
  * console.log(`recorded ${String(count)} files`);
  * ```
  */
 export function recordFreshBootstrap(input: FreshRecordInput): number {
-  const { targetDir, tokens, coreFiles, skillFiles, packs } = input;
+  const { targetDir, tokens, coreFiles, packs } = input;
   const sources = new Map<string, string>();
   for (const path of coreFiles) sources.set(toPosixPath(path), "core");
-  for (const path of skillFiles) sources.set(toPosixPath(path), "skill");
   for (const { manifest, filesWritten } of packs) {
     for (const path of filesWritten) {
       sources.set(toPosixPath(path), `pack:${manifest.name}`);

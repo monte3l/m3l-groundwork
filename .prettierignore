@@ -38,21 +38,14 @@ design/tokens.css
 # REUSE.toml covers it for the same reason.
 .claude/hooks/guard-shared-checkout.mjs
 # The other verbatim org starters (guards and the helper the push guard loads),
-# for the same reason, and the copies templates/core emits (the same files
-# without the SPDX header).
+# for the same reason, and the copies the harness-extras pack and the
+# groundwork plugin ship (the same files without the SPDX header).
 .claude/hooks/guard-double-background.mjs
 .claude/hooks/guard-git-push-signed.mjs
 .claude/hooks/guard-secret-writes.mjs
 .claude/hooks/guard-shell-portability.mjs
 bin/lib/signed-range.mjs
-templates/core/.claude/hooks/guard-double-background.mjs
-templates/core/.claude/hooks/guard-git-push-signed.mjs
-templates/core/.claude/hooks/guard-secret-writes.mjs
-templates/core/bin/lib/signed-range.mjs
 templates/packs/harness-extras/files/.claude/hooks/guard-shell-portability.mjs
-# The groundwork plugin's copies of those starters, which
-# bin/sync-plugin-hooks.mjs writes byte for byte from templates/core: the drift
-# test would fail if Prettier reformatted them.
 packages/plugin/hooks/guard-double-background.mjs
 packages/plugin/hooks/guard-git-push-signed.mjs
 packages/plugin/hooks/guard-secret-writes.mjs

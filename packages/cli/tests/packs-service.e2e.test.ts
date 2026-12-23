@@ -68,6 +68,8 @@ describe("service pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
       expect(settings.permissions.deny.length).toBeGreaterThan(0);

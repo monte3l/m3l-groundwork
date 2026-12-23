@@ -15,18 +15,23 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CheckUpdateDeps } from "./check-update.js";
-import {
-  CLAUDE_DEST_SEGMENTS,
-  CUSTOMIZE_SKILL_FILE_NAMES,
-} from "./customize-paths.js";
+import { CLAUDE_DEST_SEGMENTS } from "./customize-paths.js";
 import { assertDirectoryComponent, FsGuardRefusal } from "./fs-guard.js";
 import { gitMergeFile, gitVersion } from "./git.js";
+import {
+  CUSTOMIZE_COMMAND,
+  MARKETPLACE_ADD_COMMAND,
+  PLUGIN_ID,
+  pluginInstallCommand,
+} from "./groundwork-plugin.js";
 import { resolveCliVersion } from "./inventory.js";
 import { buildLock, LOCK_FILE, serializeLock } from "./lock.js";
 import type { Lock, LockFile } from "./lock.js";
 import { hasWellFormedHookArgs, isRecord } from "./merge-json.js";
-import { mergeJsonText } from "./merge-json3.js";
 import { applicableMigrations, loadMigrations } from "./migrations.js";
+import { registersHook, stripHookRegistrations } from "./hook-registrations.js";
+import { GUARD_HELPERS, planPluginCopies } from "./plugin-copies.js";
+import type { PluginCopies } from "./plugin-copies.js";
 import {
   isPackOutdated,
   projectNameOf,
@@ -39,7 +44,7 @@ import { diffPackWiring } from "./pack-wiring-diff.js";
 import type { PackWiringDiff } from "./pack-wiring-diff.js";
 import { loadPack, serializePackManifest } from "./packs.js";
 import type { PackManifest, PackWiring } from "./packs.js";
-import { inspectCustomizeSkill } from "./plugin.js";
+import { inspectCustomizeSkill, readCustomizeSkillPayload } from "./plugin.js";
 import { noteText } from "./report-notes.js";
 import type { ReportNote } from "./report-notes.js";
 import {
@@ -61,6 +66,7 @@ import { resolveUpdateBase } from "./update-base.js";
 import {
   classifyProject,
   isLedgerDropped,
+  mergeUpdateJson,
   readGuarded,
   resolveBaseBytes,
 } from "./update-classify.js";
@@ -88,7 +94,9 @@ import { assertUpdateWriteScope } from "./write-scope.js";
 
 /**
  * `--update`'s options: the project directory, the `--base-version`
- * override when given, and `--fetch-base`.
+ * override when given, `--fetch-base`, and `--plugin-installed` (the owner
+ * installed the groundwork plugin, so the unedited guard hook and
+ * `/customize` copies it replaces can go).
  *
  * @example
  * ```ts
@@ -99,7 +107,12 @@ export interface UpdateOptions {
   readonly targetDir: string;
   readonly baseVersion?: string | undefined;
   readonly fetchBase?: boolean | undefined;
+  readonly pluginInstalled?: boolean | undefined;
 }
+
+const SETTINGS_PATH = ".claude/settings.json";
+const KEEP_HOOKS_NOTE =
+  "the guard hooks stay: this update cannot drop their entries from .claude/settings.json by itself -- remove the PreToolUse entries that name .claude/hooks/guard-*.mjs by hand, then re-run with --update --plugin-installed";
 
 /** The project-relative staging directory, and its name under `.groundwork/`. */
 const STAGED_UPDATE_DIR = ".groundwork/update";
@@ -300,7 +313,13 @@ function stageEntry(
     return asReview("both sides changed it, and it is not UTF-8 text", base);
   }
   if (entry.path.endsWith(".json")) {
-    const merged = mergeJsonText(baseText, oursText, theirsText);
+    const merged = mergeUpdateJson(
+      entry.path,
+      baseText,
+      oursText,
+      theirsText,
+      ctx.input.removedHooks,
+    );
     if ("unmergeable" in merged) {
       return asReview(
         `both sides changed it, and it cannot be merged as JSON: ${merged.unmergeable}`,
@@ -391,8 +410,15 @@ function stageEntry(
  * `unreadable-file` note names it, from classify or staging) keeps its
  * previous record exactly, whatever its status, since its absence is not
  * established. A `declined`, `kept` or `removed` record of an absent file
- * the update leaves alone stays as is. `updatedAt` stays the previous lock's (or the epoch) so the proposal is
- * deterministic; `/customize update` stamps the real time.
+ * the update leaves alone stays as is. A record written from theirs (an
+ * advanced or `current` entry) carries the theirs tree's source (`sources`),
+ * falling back to the previous record's and then the entry's, so a file that
+ * moved between core and a pack upstream is recorded under its new owner. A
+ * previous `installed` record of a present file left alone keeps its base
+ * but takes the theirs tree's source when that tree holds the path; any
+ * other record left alone keeps its source. `updatedAt` stays the previous
+ * lock's (or the epoch) so the proposal is deterministic;
+ * `/customize update` stamps the real time.
  */
 function nextLock(
   previous: Lock | undefined,
@@ -425,21 +451,29 @@ function nextLock(
   };
   for (const { entry, theirsPath, theirs } of staged) {
     const sourceOf = (path: string): string =>
-      files.get(path)?.source ?? settings.sources.get(path) ?? entry.source;
+      settings.sources.get(path) ?? files.get(path)?.source ?? entry.source;
     /**
-     * Left alone: the previous record stays; with none, the OLD base is
-     * recorded, unless the project does not hold the file or it is the
-     * project's own (see {@link nextLock}). An absent file whose previous record is `installed` is re-recorded as `declined`;
-     * any other previous record stays exactly as it is. An unreadable file
-     * is not known to be absent: its previous record (or its lack of one)
-     * stays exactly as it is.
+     * Left alone: the previous record stays, with its base; with none, the
+     * OLD base is recorded, unless the project does not hold the file or it
+     * is the project's own (see {@link nextLock}). An absent file whose
+     * previous record is `installed` is re-recorded as `declined`. A present
+     * file's `installed` record takes the theirs tree's source when that
+     * tree holds the path; any other previous record stays exactly as it is.
+     * An unreadable file is not known to be absent: its previous record (or
+     * its lack of one) stays exactly as it is.
      */
     const keepOld = (): void => {
       if (settings.unreadable.has(entry.path)) return;
       const kept = files.get(entry.path);
       if (kept !== undefined) {
-        if (entry.oursSha256 === null && kept.status === "installed") {
+        if (kept.status !== "installed") return;
+        if (entry.oursSha256 === null) {
           files.set(entry.path, { ...kept, status: "declined" });
+          return;
+        }
+        const owner = settings.sources.get(entry.path);
+        if (owner !== undefined && owner !== kept.source) {
+          files.set(entry.path, { ...kept, source: owner });
         }
         return;
       }
@@ -469,6 +503,7 @@ function nextLock(
         files.delete(entry.path);
         break;
       case "rename": {
+        // The target path's owner in the theirs tree wins over the old path's.
         const source = settings.sources.get(theirsPath) ?? sourceOf(entry.path);
         files.delete(entry.path);
         install(theirsPath, source, theirs);
@@ -657,15 +692,106 @@ function planPacks(
   return { packs, items };
 }
 
-/** The CLI's `/customize` payload, from the theirs tree. */
-function customizeItems(theirsDir: string): StageItem[] {
-  return CUSTOMIZE_SKILL_FILE_NAMES.flatMap((name) => {
-    const path = [...CLAUDE_DEST_SEGMENTS, name].join("/");
-    const bytes = readIfPresent(join(theirsDir, path));
-    return bytes === undefined
-      ? []
-      : [{ path, staged: `customize/${stagedNameFor(name)}`, bytes }];
-  });
+/** The `/customize` payload, read from the groundwork plugin. */
+function customizeItems(): StageItem[] {
+  return readCustomizeSkillPayload().map(({ name, bytes }) => ({
+    path: [...CLAUDE_DEST_SEGMENTS, name].join("/"),
+    staged: `customize/${stagedNameFor(name)}`,
+    bytes,
+  }));
+}
+
+/** The plugin copies and the theirs tree built to keep them. */
+interface LaidOut {
+  readonly copies: PluginCopies;
+  readonly theirs: TheirsTree;
+}
+
+/** Whether `text` parses as a JSON object. */
+function isJsonObject(text: string): boolean {
+  try {
+    return isRecord(JSON.parse(text));
+  } catch {
+    // Not JSON: the caller keeps the guards, since it cannot tell.
+    return false;
+  }
+}
+
+/** The removed paths that are guards, not helpers. */
+function removedGuards(copies: PluginCopies): string[] {
+  const helpers = new Set(GUARD_HELPERS.map(({ path }) => path));
+  return copies.removedHooks.filter((path) => !helpers.has(path));
+}
+
+/**
+ * Whether the classified update would delete a guard that stays registered
+ * in the project's `.claude/settings.json`: some removed guard is registered
+ * there, and the settings entry does not drop it (it is not a `take` or
+ * `merge` applied by default, nor `current`), or ours without the base's
+ * registrations of the removed copies still names one.
+ */
+function leavesGuardRegistered(
+  input: ClassifyProjectInput,
+  copies: PluginCopies,
+  entries: readonly UpdateFileEntry[],
+): boolean {
+  const guards = removedGuards(copies);
+  if (guards.length === 0) return false;
+  const read = readGuarded(input.targetDir, SETTINGS_PATH);
+  if (read.kind === "absent") return false;
+  if (read.kind === "unreadable") return true;
+  // Not sure the guards are unregistered means they stay: text the staging's
+  // decoder rejects, a byte-order mark or anything but a JSON object.
+  const ours = decodeAll([read.bytes])?.[0];
+  if (ours === undefined || ours.startsWith("\uFEFF") || !isJsonObject(ours)) {
+    return true;
+  }
+  if (!guards.some((path) => registersHook(ours, path))) return false;
+  const entry = entries.find(({ path }) => path === SETTINGS_PATH);
+  const drops =
+    entry !== undefined &&
+    (entry.action === "current" ||
+      ((entry.action === "take" || entry.action === "merge") &&
+        entry.default === "apply"));
+  if (!drops) return true;
+  const base = resolveBaseBytes(input, SETTINGS_PATH);
+  if (base === undefined) return entry.action === "merge";
+  const stripped = stripHookRegistrations(
+    ours,
+    new Set(copies.removedHooks),
+    new TextDecoder().decode(base),
+  );
+  return guards.some((path) => registersHook(stripped, path));
+}
+
+/** The `groundwork plugin:` line printed with `--plugin-installed`. */
+function pluginLine(copies: PluginCopies): string {
+  const skill = " and the /customize copy";
+  const parts: string[] = [];
+  if (copies.removedHooks.length > 0 || copies.removesSkill) {
+    parts.push(
+      `removes ${String(copies.removedHooks.length)} hook file(s)${copies.removesSkill ? skill : ""}`,
+    );
+  }
+  if (copies.keptHooks.length > 0 || copies.keptSkill !== undefined) {
+    parts.push(
+      `keeps ${String(copies.keptHooks.length)} guard hook(s)${copies.keptSkill === undefined ? "" : skill}`,
+    );
+  }
+  return `groundwork plugin: ${parts.length === 0 ? "nothing to remove" : parts.join("; ")}`;
+}
+
+/** `plan.json`'s `plugin` record. */
+function pluginRecord(copies: PluginCopies): Record<string, unknown> {
+  return {
+    id: PLUGIN_ID,
+    confirmed: copies.confirmed,
+    removes: { hooks: copies.removedHooks, skill: copies.removesSkill },
+    keeps: {
+      hooks: copies.keptHooks.map(({ path, reason }) => ({ path, reason })),
+      skill: copies.keptSkill ?? null,
+    },
+  };
 }
 
 /**
@@ -692,11 +818,21 @@ function stagingFailure(cause: unknown): Error {
   );
 }
 
-/** The `next:` line: `/customize update`, after refreshing a stale or absent `/customize` copy (with the Write tool: Claude Code's Bash sandbox can make `.claude/skills` read-only, M3L-349). */
-function nextStep(skill: ReturnType<typeof inspectCustomizeSkill>): string {
-  return skill === "current"
-    ? "next: run /customize update"
-    : `next: update the groundwork plugin (or replace .claude/skills/customize/ with the copy staged in ${STAGED_UPDATE_DIR}/customize/, dropping the .staged suffix; in Claude Code use the Write tool, not a shell copy, which its sandbox can refuse), then run /customize update`;
+/**
+ * The `next:` line: with `--plugin-installed`, the plugin's command; else
+ * the project's own `/customize update` when its copy is current and stays,
+ * and otherwise the plugin's command after installing it.
+ */
+function nextStep(
+  skill: ReturnType<typeof inspectCustomizeSkill>,
+  copies: PluginCopies,
+): string {
+  const plugin = `next: run ${CUSTOMIZE_COMMAND} update`;
+  if (copies.confirmed) return plugin;
+  if (skill === "current" && !copies.removesSkill) {
+    return "next: run /customize update";
+  }
+  return `${plugin} (install the groundwork plugin first: ${MARKETPLACE_ADD_COMMAND}, then ${pluginInstallCommand("project")})`;
 }
 
 /** Everything staged, and the lines printed once it is. */
@@ -730,6 +866,21 @@ interface StagedUpdate {
  * npm (the one network step) when `--base-version` was given or some base
  * is known only by its hash, and a hash-only base its files match becomes a
  * content base; `plan.base.fetched` records whether a fetch ran.
+ *
+ * The project's own copies of the groundwork plugin's guard hooks, their
+ * helpers and `/customize` are decided by `planPluginCopies`. Without
+ * `options.pluginInstalled` every copy the project has stays, and the theirs
+ * tree carries it from the plugin payload, so it is refreshed. With it, a
+ * copy goes only when the lock records it as installed and unedited (`core`,
+ * or `skill` for the skill's files), the lock does not skip it and
+ * `.claude/settings.local.json` does not name it. An edited copy and a guard a
+ * pack owns stay. When a removed guard would stay registered in
+ * `.claude/settings.json`, because the settings entry is not a default-applied
+ * `take` or `merge` or `current`, or because the owner customised its entry,
+ * the first theirs tree is removed. A second one is then built that keeps
+ * every guard, the project is classified again, and a note says why. The plan's
+ * `plugin` records the plugin id, whether it was confirmed, the hook paths and
+ * skill it removes, and each kept guard and the skill with the reason it stays.
  *
  * @throws `CliUsageError` (exit 2), with nothing written, when the target is
  * missing or not a directory, `.groundwork` or `.groundwork/update` is a
@@ -778,24 +929,55 @@ export function runUpdate(
   }
   const ledger = readInstalledPacksLedger(targetDir);
   const tokens = base.lock?.tokens ?? buildTokens(projectNameOf(targetDir));
-  let theirs: TheirsTree;
-  try {
-    theirs = (deps.buildTheirs ?? buildTheirsTree)({
-      tokens,
-      packNames: ledger.names,
-      coreDir,
-    });
-  } catch (cause) {
-    throw new Error(
-      `${WHAT}: this CLI's templates could not be laid out (${messageOf(cause)})`,
-      { cause },
-    );
-  }
+  const layOut = (keepHooks: boolean): LaidOut => {
+    try {
+      const copies = planPluginCopies({
+        targetDir,
+        lock: base.lock,
+        ledger: ledger.entries,
+        confirmed: options.pluginInstalled === true,
+        keepHooks,
+      });
+      const tree = (deps.buildTheirs ?? buildTheirsTree)({
+        tokens,
+        packNames: ledger.names,
+        coreDir,
+        copies,
+      });
+      return { copies, theirs: tree };
+    } catch (cause) {
+      throw new Error(
+        `${WHAT}: this CLI's templates could not be laid out (${messageOf(cause)})`,
+        { cause },
+      );
+    }
+  };
+  let laid = layOut(false);
   const notes: ReportNote[] = [...base.notes, ...ledger.undetermined];
+  // Kept out of `notes`, which reach plan.json: a temp path would make the
+  // plan depend on the run.
+  const leftovers: string[] = [];
+  const removeTree = (tree: TheirsTree): void => {
+    try {
+      tree.cleanup();
+    } catch (error) {
+      // Best effort: a leftover temp directory never replaces the staging
+      // outcome; it is reported so it can be removed.
+      leftovers.push(
+        `could not remove the temporary directory ${tree.dir} (${messageOf(error)}) -- remove it by hand`,
+      );
+    }
+  };
   let staged: StagedUpdate;
   let failed = false;
   try {
     staged = stageUpdate(targetDir, {
+      laid,
+      keepHooks: () => {
+        removeTree(laid.theirs);
+        laid = layOut(true);
+        return laid;
+      },
       history,
       runningVersion,
       base,
@@ -803,7 +985,6 @@ export function runUpdate(
       ledger: ledger.entries,
       ledgerNames: ledger.names,
       tokens,
-      theirs,
       notes,
       classify: deps.classify ?? classifyProject,
       fetch: {
@@ -816,19 +997,16 @@ export function runUpdate(
     failed = true;
     throw error;
   } finally {
-    try {
-      theirs.cleanup();
-    } catch (error) {
-      // Best effort: a leftover temp directory never replaces the staging
-      // outcome; it is reported so it can be removed -- on stderr when
-      // staging failed, since no note is printed then.
-      const leftover = `could not remove the temporary directory ${theirs.dir} (${messageOf(error)}) -- remove it by hand`;
-      if (failed) console.warn(`warning: ${escapeInline(leftover)}`);
-      else notes.push(leftover);
+    removeTree(laid.theirs);
+    // On stderr when staging failed, since no note is printed then.
+    if (failed) {
+      for (const leftover of leftovers) {
+        console.warn(`warning: ${escapeInline(leftover)}`);
+      }
     }
   }
   for (const line of staged.lines) console.log(line);
-  const block = notesBlock(notes, {
+  const block = notesBlock([...notes, ...leftovers], {
     fetchBase: options.fetchBase === true,
     baseVersion: base.version,
   });
@@ -847,13 +1025,16 @@ function stageUpdate(
     readonly ledger: readonly LedgerEntry[];
     readonly ledgerNames: readonly string[];
     readonly tokens: Lock["tokens"];
-    readonly theirs: TheirsTree;
+    readonly laid: LaidOut;
+    /** Removes the theirs tree and lays out one that keeps every guard. */
+    readonly keepHooks: () => LaidOut;
     readonly notes: ReportNote[];
     readonly classify: typeof classifyProject;
     readonly fetch: Parameters<typeof fetchedBaseFor>[1];
   },
 ): StagedUpdate {
-  const { history, runningVersion, base, theirs, notes } = run;
+  const { history, runningVersion, base, notes } = run;
+  let { theirs, copies } = run.laid;
   for (const name of theirs.missingPacks) {
     notes.push(
       `pack "${name}" no longer ships with this CLI -- its files are left alone`,
@@ -873,24 +1054,38 @@ function stageUpdate(
     },
     run.fetch,
   );
-  const input: ClassifyProjectInput = {
+  const inputFor = (laid: LaidOut): ClassifyProjectInput => ({
     targetDir,
     lock: base.lock,
     history,
     baseVersion: base.version,
     ledgerPacks: run.ledgerNames,
     tokens: run.tokens,
-    theirsDir: theirs.dir,
-    theirsSources: theirs.sources,
+    theirsDir: laid.theirs.dir,
+    theirsSources: laid.theirs.sources,
     migrations: run.migrations,
     runningVersion,
     origin,
-    missingPacks: theirs.missingPacks,
+    missingPacks: laid.theirs.missingPacks,
     ledgerPackVersions: packVersions,
     ledgerPackDropped: ledgerPackDropped(run.ledger),
     fetchedBase,
-  };
-  const result = run.classify(input);
+    removedHooks: new Set(laid.copies.removedHooks),
+  });
+  let input = inputFor(run.laid);
+  let result = run.classify(input);
+  // Never delete a hook that stays registered: a missing hook file with
+  // onFailure "block" would block every matching tool call.
+  // The note is printed whole beside the plugin line (the Notes block would
+  // wrap it) and recorded in the plan's `undetermined`.
+  const pluginNotes: string[] = [];
+  if (leavesGuardRegistered(input, copies, result.entries)) {
+    const kept = run.keepHooks();
+    ({ theirs, copies } = kept);
+    input = inputFor(kept);
+    result = run.classify(input);
+    pluginNotes.push(KEEP_HOOKS_NOTE);
+  }
   notes.push(...result.notes);
   const planned = planPacks(run.ledger, {
     missing: new Set(theirs.missingPacks),
@@ -909,6 +1104,7 @@ function stageUpdate(
     return {
       lines: [
         `already up to date (base ${base.version} (${base.source}), CLI ${runningVersion})`,
+        ...(copies.confirmed ? [pluginLine(copies), ...pluginNotes] : []),
       ],
     };
   }
@@ -960,7 +1156,7 @@ function stageUpdate(
       },
     }),
   );
-  const customize = customizeItems(theirs.dir);
+  const customize = customizeItems();
   const items = [
     ...stagedEntries.flatMap(({ items: entryItems }) => entryItems),
     ...planned.items,
@@ -1012,9 +1208,10 @@ function stageUpdate(
       runningVersion,
     ).map(({ id }) => id),
     skill: { status: skill, files: customize.map(({ staged }) => staged) },
+    plugin: pluginRecord(copies),
     summary,
     // The plan's contract with /customize: each note as its plain sentence.
-    undetermined: [...new Set(notes.map(noteText))],
+    undetermined: [...new Set([...notes.map(noteText), ...pluginNotes])],
   };
 
   const target: StagingTarget = {
@@ -1049,7 +1246,8 @@ function stageUpdate(
   return {
     lines: [
       `staged update ${base.version} -> ${runningVersion}: ${parts.join(", ")}`,
-      nextStep(skill),
+      ...(copies.confirmed ? [pluginLine(copies), ...pluginNotes] : []),
+      nextStep(skill, copies),
     ],
   };
 }

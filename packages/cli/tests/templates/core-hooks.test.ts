@@ -76,6 +76,21 @@ const hooksDir = join(
   ".claude",
   "hooks",
 );
+/** The guards moved out of the baseline into the groundwork plugin. */
+const pluginHooksDir = join(here, "..", "..", "..", "plugin", "hooks");
+const packHooksDir = join(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "templates",
+  "packs",
+  "harness-extras",
+  "files",
+  ".claude",
+  "hooks",
+);
 
 /**
  * The parent environment minus the variables git itself calls
@@ -111,14 +126,14 @@ function run(
   return { status: result.status, stderr: result.stderr };
 }
 
-describe("baseline guards run through a symlinked hooks directory", () => {
+describe("plugin guards run through a symlinked hooks directory", () => {
   let scratch: string;
   let linkedHooks: string;
 
   beforeAll(() => {
     scratch = mkdtempSync(join(tmpdir(), "core-hooks-symlink-"));
     linkedHooks = join(scratch, "linked-hooks");
-    symlinkSync(hooksDir, linkedHooks, "dir");
+    symlinkSync(pluginHooksDir, linkedHooks, "dir");
   });
 
   afterAll(() => {
@@ -729,7 +744,7 @@ describe("no shipped script compares process.argv[1] to import.meta.url directly
 // UserPromptSubmit hooks run before a skill or slash command expands, so the
 // hook sees the prompt as typed (`/creating-prs fix the lint`), not the skill body.
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["harness-extras pack copy", packHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("inject-decision-gate looksLikeChangeWork (%s)", (_label, dir) => {
   let looksLikeChangeWork: (prompt: string) => boolean;
@@ -806,7 +821,7 @@ describe.each([
 });
 
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["harness-extras pack copy", packHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("inject-decision-gate buildContext (%s)", (_label, dir) => {
   let buildContext: (branch: string) => string;
@@ -860,7 +875,7 @@ describe.each([
 });
 
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["plugin copy", pluginHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("guard-no-commonjs block message (%s)", (_label, dir) => {
   it("names import.meta.dirname and import.meta.filename as replacements", () => {

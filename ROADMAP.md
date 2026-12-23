@@ -30,11 +30,11 @@ Adding a pack to an existing project has shipped
 ([#377](https://github.com/monte3l/m3l-groundwork/issues/377)):
 `m3l-groundwork <dir> --add-pack <name>` stages the pack under
 `.groundwork/add-pack/<name>/` and installs nothing, and
-`/customize add-pack <name>` confirms and installs it, then records it in
+`/groundwork:customize add-pack <name>` confirms and installs it, then records it in
 `.groundwork/installed-packs.json`. It extends adopt mode's survey-only
 contract rather than loosening it. Updating an existing project has shipped
 too: `--check-update` reports what changed, `--update` stages a three-way plan
-under `.groundwork/update/`, and `/customize update` applies it (see the
+under `.groundwork/update/`, and `/groundwork:customize update` applies it (see the
 README's ["Updating a project"](README.md#updating-a-project) and
 ADR 0002).
 
@@ -45,12 +45,13 @@ one-time milestone -- see `docs/research/*.md` and the `typescript-guidance`
 
 ## Next 12 months
 
-- **2.0.0, the plugin release.** It has three breaks:
+- **2.0.0, the plugin release.** It has four breaks:
   - `/customize` becomes `/groundwork:customize`, shipped in the groundwork Claude Code plugin.
-  - The baseline's guard hooks are no longer copied into projects, because the plugin runs them. An upgrade removes only the hook copies recorded in `.groundwork/groundwork.lock.json`.
+  - The baseline's guard hooks are no longer copied into projects, because the plugin runs them. An upgrade removes only unedited copies recorded in `.groundwork/groundwork.lock.json`, and only once the owner confirms the plugin with `--plugin-installed`. (tracker: M3L-387)
+  - The guards gain `guard-readonly-bash`, which keeps the read-only review agents' `Bash` to read commands, and the `inject-decision-gate` prompt hook moves to the `harness-extras` pack. `--update` stages the removal of the baseline's unchanged copy of the decision gate. (tracker: M3L-384)
   - The Node 22 floor stays until Node 22's end of life on 30 April 2027.
 
-  1.10.0 and 1.11.0, the last 1.x minors, warn about each break during install and upgrade, and 2.0.0 ships at least two weeks after the release that first prints each warning. See the README's ["Coming in 2.0.0"](README.md#coming-in-200). (tracker: M3L-374)
+  1.10.0 and 1.11.0, the last 1.x minors, warn about each break during install and upgrade, and 2.0.0 ships at least two weeks after the release that first prints each warning. See the README's ["Upgrading to 2.0.0"](README.md#upgrading-to-200). (tracker: M3L-374)
 
 - **`pnpm/setup` for the rest of CI.** The main lanes, the daily audit and
   mutation testing have moved. The publish jobs, the replay, the soak, the
@@ -119,11 +120,11 @@ limits (tracker: M3L-48).
   central `monte3l/m3l-plugins` Claude Code marketplace; see the README's ["Releasing"](README.md#releasing)
   section for why.
 - **Let adopt mode write project files directly.** Its contract --
-  survey-only, `.groundwork/` plus a guarded copy of `/customize` -- is
+  survey-only, writing nothing but `.groundwork/` -- is
   load-bearing and asserted by `adopt.e2e.test.ts`; every future adopt-mode
   feature extends that contract rather than weakening it: `--add-pack`, for
   example, stages only under `.groundwork/add-pack/` and leaves the install
-  to `/customize add-pack`.
+  to `/groundwork:customize add-pack`.
 - **Chase a generic npm-package-quality heuristic that doesn't fit a CLI**
   (a fake `types`/`exports["."]` entry, for example). `@monte3l/groundwork`
   is a CLI, not a library, and removing those fields was a considered breaking
