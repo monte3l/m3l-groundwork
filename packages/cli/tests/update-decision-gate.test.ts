@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -18,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runUpdate } from "../src/update.js";
 import { parseLock } from "../src/lock.js";
+import { applyStaged, replayApply } from "./update-model-fixtures.js";
 import {
   bootstrapFresh,
   readLockOrThrow,
@@ -26,6 +28,7 @@ import {
   simulateOlder,
 } from "./update-classify-fixtures.js";
 import {
+  ADDED,
   changeLockFiles,
   currentCoreHashes,
   forgetFile,
@@ -142,6 +145,284 @@ const stagedSettings = (): Settings => {
 
 const run = (): number =>
   runUpdate({ targetDir: project, baseVersion: "1.0.0" }, updateDeps());
+
+describe("runUpdate: a deleted hook is never left registered (Group X1)", () => {
+  const HOOK_FILE = /\.claude\/hooks\/[\w./-]+\.mjs/gu;
+  const NOTE = `${GATE} stays, because ${SETTINGS} could not drop its registration`;
+  const REASON = `removed upstream, but ${SETTINGS} still registers it`;
+  const json = (value: unknown): string =>
+    `${JSON.stringify(value, null, 2)}\n`;
+  const customised = { hooks: [{ ...gateEntry.hooks[0], timeout: 5 }] };
+
+  /** The project's settings with `entry` as its UserPromptSubmit hook. */
+  const withPrompt = (entry: object | undefined): object => {
+    const current = JSON.parse(readText(project, SETTINGS)) as Settings;
+    const { UserPromptSubmit: _dropped, ...others } = current.hooks;
+    return {
+      ...current,
+      hooks:
+        entry === undefined ? others : { ...others, UserPromptSubmit: [entry] },
+    };
+  };
+
+  /** Applies the staged plan with the defaults, as `/customize update` does. */
+  function applyDefaults(): void {
+    const { ops, problems } = replayApply.planApply(
+      readPlan(project),
+      "defaults",
+    );
+    expect(problems).toEqual([]);
+    const applied = applyStaged(project, {
+      ops,
+      now: "2026-01-01T00:00:00.000Z",
+    });
+    expect(applied.problems).toEqual([]);
+  }
+
+  /** Hook files the project's settings.json names that are not on disk. */
+  function registeredButMissing(): string[] {
+    const text = readText(project, SETTINGS);
+    return [...new Set(text.match(HOOK_FILE) ?? [])].filter(
+      (path) => !existsSync(join(project, path)),
+    );
+  }
+
+  /**
+   * The gate is planned `keep`/skip with its note. With `apply`, the defaults
+   * are then applied; without it (a project with no lock, which the apply
+   * model refuses) the plan's own defaults are checked instead: no applied
+   * action touches the gate or the settings.
+   */
+  function expectKept(apply = true): void {
+    const plan = readPlan(project);
+    expect(planEntry(plan, GATE)).toMatchObject({
+      action: "keep",
+      default: "skip",
+      reason: REASON,
+    });
+    expect(plan.undetermined).toContain(NOTE);
+    expect(plan.summary["delete"] ?? 0).toBe(
+      plan.files.filter((file) => file.action === "delete").length,
+    );
+    expect(plan.summary["keep"] ?? 0).toBe(
+      plan.files.filter((file) => file.action === "keep").length,
+    );
+    if (apply) applyDefaults();
+    else {
+      const applied = plan.files.filter(
+        (file) =>
+          file.default === "apply" &&
+          (file.path === GATE || file.path === SETTINGS),
+      );
+      expect(applied).toEqual([]);
+    }
+    expect(existsSync(join(project, GATE))).toBe(true);
+    expect(registeredButMissing()).toEqual([]);
+  }
+
+  it("keeps the gate in a lockless project whose settings.json conflicts", () => {
+    bootstrapFresh(project);
+    writeFileSync(join(project, GATE), gateText);
+    rmSync(join(project, ".groundwork", "groundwork.lock.json"));
+    const current = JSON.parse(readText(project, SETTINGS)) as Settings;
+    writeFileSync(
+      join(project, SETTINGS),
+      json({
+        ...current,
+        attribution: { commit: "mine", pr: "mine" },
+        hooks: { ...current.hooks, UserPromptSubmit: [gateEntry] },
+      }),
+    );
+    const core = currentCoreHashes();
+    delete core[ADDED];
+    core[GATE] = sha256(gateText);
+    core[SETTINGS] = sha256("{}\n");
+    runUpdate(
+      { targetDir: project, baseVersion: "1.0.0" },
+      { ...updateDeps(), history: historyWith(core) },
+    );
+    expect(planEntry(readPlan(project), SETTINGS).default).not.toBe("apply");
+    const before = readText(project, SETTINGS);
+    expectKept(false);
+    expect(readText(project, SETTINGS)).toBe(before);
+  });
+
+  it("keeps the gate when the owner customised its UserPromptSubmit entry", () => {
+    bootstrapFresh(project);
+    seedLegacyFile(project, GATE, gateText);
+    simulateOlder(
+      project,
+      SETTINGS,
+      json(withPrompt(gateEntry)),
+      json(withPrompt(customised)),
+    );
+    run();
+    // Read before expectKept(): applying consumes the staging folder.
+    const next = parseLock(readStaged(project, "lock-next.json"));
+    expect(next.files.find((file) => file.path === GATE)).toMatchObject({
+      source: "core",
+      baseSha256: sha256(gateText),
+    });
+    expectKept();
+  });
+
+  it.each([
+    ["is not JSON", "{ not json\n"],
+    ["is a JSON array", "[]\n"],
+    [
+      "starts with a byte-order mark",
+      () => String.fromCharCode(0xfeff) + json(withPrompt(customised)),
+    ],
+  ] as const)(
+    "keeps the gate when the owner's settings.json %s",
+    (_name, ours) => {
+      bootstrapFresh(project);
+      seedLegacyFile(project, GATE, gateText);
+      simulateOlder(
+        project,
+        SETTINGS,
+        json(withPrompt(gateEntry)),
+        typeof ours === "string" ? ours : ours(),
+      );
+      run();
+      expect(planEntry(readPlan(project), SETTINGS).action).not.toBe("take");
+      expect(planEntry(readPlan(project), GATE)).toMatchObject({
+        action: "keep",
+        default: "skip",
+      });
+      expect(readPlan(project).undetermined).toContain(NOTE);
+    },
+  );
+
+  it("keeps the gate when settings.json cannot be read as a file", () => {
+    bootstrapFresh(project);
+    seedLegacyFile(project, GATE, gateText);
+    simulateOlder(project, SETTINGS, json(withPrompt(gateEntry)));
+    rmSync(join(project, SETTINGS));
+    mkdirSync(join(project, SETTINGS));
+    run();
+    expect(planEntry(readPlan(project), GATE).action).toBe("keep");
+    expect(existsSync(join(project, GATE))).toBe(true);
+  });
+
+  it("still deletes an unedited gate whose registration the update drops", () => {
+    legacyCoreProject();
+    run();
+    expect(planEntry(readPlan(project), GATE)).toMatchObject({
+      action: "delete",
+      default: "apply",
+    });
+    expect(readPlan(project).undetermined).not.toContain(NOTE);
+    applyDefaults();
+    expect(existsSync(join(project, GATE))).toBe(false);
+    // The guard this fixture forgot is an ask-by-default add, so it may be
+    // registered and absent: only the gate is this test's concern.
+    expect(registeredButMissing()).not.toContain(GATE);
+  });
+
+  it("deletes the gate on a later update, once the owner removed the registration", () => {
+    bootstrapFresh(project);
+    seedLegacyFile(project, GATE, gateText);
+    simulateOlder(
+      project,
+      SETTINGS,
+      json(withPrompt(gateEntry)),
+      json(withPrompt(customised)),
+    );
+    run();
+    expect(planEntry(readPlan(project), GATE).action).toBe("keep");
+    // The first update's defaults are applied, which records the lock.
+    applyDefaults();
+    expect(existsSync(join(project, GATE))).toBe(true);
+    expect(
+      readLockOrThrow(project).files.find((file) => file.path === GATE),
+    ).toMatchObject({ source: "core" });
+    // The owner drops the registration; a newer release makes an update available.
+    writeFileSync(join(project, SETTINGS), json(withPrompt(undefined)));
+    const lock = readLockOrThrow(project);
+    simulateOlder(project, TAKE, "older: true\n", undefined, lock.baseVersion);
+    const core = currentCoreHashes();
+    delete core[ADDED];
+    runUpdate(
+      { targetDir: project },
+      {
+        history: historyWith(core, lock.baseVersion),
+        runningVersion: "99.9.0",
+      },
+    );
+    expect(planEntry(readPlan(project), GATE)).toMatchObject({
+      action: "delete",
+      default: "apply",
+    });
+    // The model applies only a plan staged at its own release (99.0.0), so
+    // the second plan is checked, not applied: nothing registers the gate.
+    expect(readPlan(project).undetermined).not.toContain(NOTE);
+    expect(readText(project, SETTINGS)).not.toContain("inject-decision-gate");
+  });
+
+  describe("settings.json merged in the plan but refused when staged", () => {
+    const OWNER = { "owner-note": "mine" };
+    /** ours: the base plus an unrelated owner key, with `bytes` as the file. */
+    function mergedSettingsProject(
+      write?: (text: string) => string | Buffer,
+    ): void {
+      bootstrapFresh(project);
+      seedLegacyFile(project, GATE, gateText);
+      const base = withPrompt(gateEntry);
+      const ours = json({ ...base, ...OWNER });
+      simulateOlder(project, SETTINGS, json(base));
+      if (write === undefined) writeFileSync(join(project, SETTINGS), ours);
+      else writeFileSync(join(project, SETTINGS), write(ours));
+    }
+
+    it.each([
+      [
+        "a byte-order mark",
+        (text: string) => String.fromCharCode(0xfeff) + text,
+      ],
+      [
+        "invalid UTF-8",
+        (text: string) =>
+          Buffer.concat([
+            Buffer.from(text.replace("mine", "mi")),
+            Buffer.from([0xff]),
+            Buffer.from("ne"),
+          ])
+            // The 0xff byte sits inside the owner's string value.
+            .subarray(0),
+      ],
+    ] as const)("keeps the gate when ours has %s", (_name, write) => {
+      mergedSettingsProject(write);
+      run();
+      expect(planEntry(readPlan(project), GATE)).toMatchObject({
+        action: "keep",
+        default: "skip",
+      });
+      applyDefaults();
+      expect(existsSync(join(project, GATE))).toBe(true);
+      expect(registeredButMissing()).toEqual([]);
+    });
+
+    it("deletes the gate when the same merge is clean, and the merged settings drop it", () => {
+      mergedSettingsProject();
+      run();
+      expect(planEntry(readPlan(project), SETTINGS)).toMatchObject({
+        action: "merge",
+        default: "apply",
+      });
+      expect(planEntry(readPlan(project), GATE)).toMatchObject({
+        action: "delete",
+        default: "apply",
+      });
+      applyDefaults();
+      expect(existsSync(join(project, GATE))).toBe(false);
+      const merged = readText(project, SETTINGS);
+      expect(merged).not.toContain("inject-decision-gate.mjs");
+      expect(merged).toContain("owner-note");
+      expect(registeredButMissing()).toEqual([]);
+    });
+  });
+});
 
 describe("runUpdate: the decision gate leaves the baseline", () => {
   it("plans an unedited 1.x core copy as a delete, leaving the project file alone", () => {
