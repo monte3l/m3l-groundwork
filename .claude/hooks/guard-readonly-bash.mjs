@@ -29,10 +29,11 @@
  *
  * Design: an ALLOWLIST that fails closed. Anything this hook does not
  * recognize, cannot read or cannot finish classifying is BLOCKED. That matters
- * more than usual here: the hook is registered without `onFailure`, so a throw
- * or a timeout would let the command through. The entry point therefore turns
- * any classifier exception into a block, and the classifier caps its own
- * work: a command over MAX_COMMAND_LENGTH characters, or one nesting
+ * more than usual here. The hook is registered with `"onFailure": "block"`,
+ * so a crash or a timeout blocks too, but the entry point still turns any
+ * classifier exception into a block with a reason, and the classifier caps its
+ * own work, so a pathological command gets a clear verdict rather than a
+ * timeout: a command over MAX_COMMAND_LENGTH characters, or one nesting
  * substitutions, tool wrappers, `-c` shells or `find -exec` commands deeper
  * than MAX_DEPTH, blocks unread. A false positive costs a reviewer one
  * diagnostic command, handed back to the hub; a false negative lets a
@@ -1281,9 +1282,10 @@ function closingBacktick(text, open) {
 
 // How deep substitutions, tool wrappers, nested `-c` shells and `find -exec`
 // commands may nest before the command is blocked as unreadable, and the
-// longest command classified at all. The hook has no `onFailure`, so a stack
-// overflow or a run past the hook timeout would ALLOW the command: both caps
-// turn that into a block, and together they bound the work per command.
+// longest command classified at all. A stack overflow or a run past the hook
+// timeout would block only through `onFailure`, with no reason given (and allow
+// on a Claude Code too old to honour it): both caps turn that into a block with
+// a reason, and together they bound the work per command.
 const MAX_DEPTH = 32;
 const MAX_COMMAND_LENGTH = 65_536;
 const TOO_DEEP = Object.freeze({
@@ -2354,8 +2356,8 @@ if (isEntryPoint()) {
   try {
     verdict = classifyBashCommand(typeof command === "string" ? command : "");
   } catch {
-    // No `onFailure` is set for this hook, so a crash here would ALLOW the
-    // command: a classifier failure blocks instead.
+    // A classifier failure blocks with a reason, rather than relying on
+    // `onFailure`, which an older Claude Code ignores.
     verdict = {
       blocked: true,
       reason: "could not be classified (the guard failed on it)",
