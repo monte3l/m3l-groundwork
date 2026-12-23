@@ -965,15 +965,60 @@ function asReview(entry: UpdateFileEntry, reason: string): UpdateFileEntry {
 }
 
 /**
+ * The history hashes to resolve `path`'s base against. Usually `history`
+ * itself; but for a path the theirs tree ships as core, that the lock has no
+ * record of, the base release's history hashes do not list, and the project
+ * has (`ours`), the hash a pack of the base release recorded for it: a file
+ * that moved from a pack to the baseline. Of several packs, the one whose
+ * hash the project's bytes have, else the first by name.
+ */
+function baseHistoryOf(
+  input: Pick<
+    ClassifyProjectInput,
+    "history" | "baseVersion" | "theirsSources"
+  >,
+  path: string,
+  lockFile: LockFile | undefined,
+  history: HistoryHashes,
+  ours: () => Uint8Array | undefined,
+): ReadonlyMap<string, { readonly sha256: string }> {
+  if (
+    input.theirsSources.get(path) !== "core" ||
+    lockFile !== undefined ||
+    history.has(path)
+  ) {
+    return history;
+  }
+  const { versions } = input.history;
+  const release = Object.hasOwn(versions, input.baseVersion)
+    ? versions[input.baseVersion]
+    : undefined;
+  const recorded = Object.keys(release?.packs ?? {})
+    .sort()
+    .flatMap((name) => {
+      const files = release?.packs[name]?.files ?? {};
+      const hash = Object.hasOwn(files, path) ? files[path] : undefined;
+      return hash === undefined ? [] : [hash];
+    });
+  if (recorded.length === 0) return history;
+  const bytes = ours();
+  if (bytes === undefined) return history;
+  const own = hashOf(bytes);
+  const sha256 = recorded.find((hash) => hash === own) ?? recorded[0];
+  return sha256 === undefined ? history : new Map([[path, { sha256 }]]);
+}
+
+/**
  * The base content {@link classifyProject} compares `path` against, with the
  * same precedence (a lock-verified `.groundwork/base/` snapshot, else the
  * history's blob with the tokens applied -- for a lock base, only one that
  * hashes to the lock's hash -- else a matching `fetchedBase` file; with no
  * lock record, a file of a ledger pack installed with the running version
- * resolves to the theirs tree's bytes first), or
- * `undefined` when only a hash or
- * nothing is known. Reads the snapshot and, for such a pack file only, that
- * one theirs-tree file; writes nothing.
+ * resolves to the theirs tree's bytes first; a core file that moved from a
+ * pack resolves against that pack's history hash), or `undefined` when only
+ * a hash or nothing is known. Reads the snapshot, the project file for such
+ * a moved file and, for a running pack's file only, that one theirs-tree
+ * file; writes nothing.
  *
  * @example
  * ```ts
@@ -996,7 +1041,19 @@ export function resolveBaseBytes(
     isRunningPack(input, source) && input.theirsSources.get(path) === source
       ? readFileSync(join(input.theirsDir, path))
       : undefined;
-  const base = resolveBase(input, path, source, lockFile, history, [], running);
+  const baseHistory = baseHistoryOf(input, path, lockFile, history, () => {
+    const ours = readGuarded(input.targetDir, path);
+    return ours.kind === "bytes" ? ours.bytes : undefined;
+  });
+  const base = resolveBase(
+    input,
+    path,
+    source,
+    lockFile,
+    baseHistory,
+    [],
+    running,
+  );
   return base.kind === "content" ? base.bytes : undefined;
 }
 
@@ -1191,7 +1248,12 @@ function keepRegisteredHooks(
  * installed with `runningVersion` (its `ledgerPackVersions` entry, else
  * `baseVersion`) that the lock records no base for takes the theirs tree's
  * bytes as its base, whether or not the history records that release: a
- * release's shipped history never records the release itself. A pack path
+ * release's shipped history never records the release itself. A core file
+ * of the theirs tree that the lock has no record of and the base release's
+ * history hashes do not list, but the project has, takes the hash a pack of
+ * the base release recorded for it as its history base (a file that moved
+ * from a pack to the baseline): the pack whose hash the project's bytes
+ * have, else the first by name. A pack path
  * its pack's `ledgerPackDropped` list names, and the project lacks, is
  * `skip`; one the project has is classified as usual. Last, an applied
  * `delete` of a hook under `.claude/hooks/` that `.claude/settings.json`
@@ -1270,7 +1332,9 @@ export function classifyProject(
       path,
       source,
       lockFile,
-      history,
+      baseHistoryOf(input, path, lockFile, history, () =>
+        ours.kind === "bytes" ? ours.bytes : undefined,
+      ),
       notes,
       isRunningPack(input, source) ? theirs : undefined,
     );
