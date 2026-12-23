@@ -33,4 +33,4 @@ jobs:
     name: Release queue
     permissions:
       actions: write # the shared job lists the Release runs and cancels one
-    uses: monte3l/.github/.github/workflows/cancel-waiting-releases.yml@b61a07abd098409e5095b1552f1611ce92caf8ad # cancel-waiting-releases
+    uses: monte3l/.github/.github/workflows/cancel-waiting-releases.yml@1d22073e14c2fdfc284bb21b142d7ea78916d22c # cancel-waiting-releases
