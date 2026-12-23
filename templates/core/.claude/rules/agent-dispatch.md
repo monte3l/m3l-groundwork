@@ -100,8 +100,9 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   `guard-secret-writes`, `guard-git-push-signed` and `guard-double-background`
   exit 2 themselves on a payload that is not a JSON object; the two style
   guards (`guard-js-extension`, `guard-no-commonjs`) stay fail-open and handle
-  bad input by exiting 0. Because `guard-hub-src-writes`,
-  `guard-git-push-signed`, `guard-double-background` and `guard-secret-writes`
+  bad input by exiting 0, and so does `guard-readonly-bash` on a payload it
+  cannot parse. Because `guard-hub-src-writes`, `guard-git-push-signed`,
+  `guard-double-background`, `guard-secret-writes` and `guard-readonly-bash`
   are also on `Bash`, a missing `node` blocks every `Bash` call until fixed
   (run the command with the `!` prefix to get past it). The push guard keeps one exception: when it
   cannot work out the outgoing range it lets the push go, because the remote's

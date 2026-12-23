@@ -21,8 +21,8 @@ because it changes the day-to-day workflow.
   on any branch, for any caller. Do not soften it, and do not make the pack
   recommended. Its `pack.json` registration carries `"onFailure": "block"`
   like the baseline's invariant guards, so a crash blocks the write.
-  `harness-extras`' `guard-readonly-bash.mjs` carries it too (tracker:
-  M3L-375), so a crash blocks the read-only spoke's command.
+  The baseline's `guard-readonly-bash.mjs` carries it too (tracker:
+  M3L-375, M3L-384), so a crash blocks the read-only spoke's command.
 - **`ensure-worktree-deps.mjs` runs `pnpm install --frozen-lockfile`.** That
   runs lifecycle scripts, limited only by the project's own pnpm policy. It
   must skip when `node_modules` is a symlink, since installing there would

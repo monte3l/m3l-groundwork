@@ -109,6 +109,7 @@ baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
 | `guard-secret-writes.mjs`     | `Bash`, `Write`, `Edit` and `NotebookEdit` | A dotenv file, or a real secret or token, written to disk                                 |
 | `guard-double-background.mjs` | `Bash`                                     | `run_in_background` stacked with `nohup`, `disown` or a trailing `&`                      |
 | `guard-git-push-signed.mjs`   | `Bash`                                     | A `git push` of an unsigned or unverified commit, only where git's `commit.gpgsign` is on |
+| `guard-readonly-bash.mjs`     | `Bash`                                     | A command from a read-only review agent that is not on its read allowlist                 |
 
 Each hook does nothing in a repository with no
 `.groundwork/groundwork.lock.json`, so a user-wide install never polices a

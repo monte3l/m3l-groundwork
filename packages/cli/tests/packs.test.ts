@@ -117,12 +117,19 @@ describe("real packs' hook onFailure wiring", () => {
     expect(entry?.onFailure).toBe("block");
   });
 
-  it("harness-extras registers guard-readonly-bash.mjs with onFailure block", () => {
+  it("harness-extras registers guard-shell-portability.mjs with onFailure block", () => {
     const entry = realPreToolUseHooks("harness-extras").find((hook) =>
-      hookRuns(hook, "guard-readonly-bash.mjs"),
+      hookRuns(hook, "guard-shell-portability.mjs"),
     );
     expect(entry).toBeDefined();
     expect(entry?.onFailure).toBe("block");
+  });
+
+  it("harness-extras no longer registers guard-readonly-bash.mjs (the baseline carries it)", () => {
+    const entry = realPreToolUseHooks("harness-extras").find((hook) =>
+      hookRuns(hook, "guard-readonly-bash.mjs"),
+    );
+    expect(entry).toBeUndefined();
   });
 });
 
@@ -1499,10 +1506,7 @@ describe("the real harness-extras pack", () => {
       workflows: 0,
       scripts: 0,
     });
-    expect(pack.manifest.requires?.paths).toEqual([
-      ".claude/hooks/lib/agent-roster.mjs",
-      ".claude/hooks/lib/hook-context.mjs",
-    ]);
+    expect(pack.manifest.requires).toBeUndefined();
 
     expect(pack.manifest.wiring.settingsTopLevel).toBeUndefined();
     // The file-budget gate and its bin/lib/report.mjs requirement moved to
@@ -1525,7 +1529,7 @@ describe("the real harness-extras pack", () => {
     ).toBe(false);
   });
 
-  it("installs alone: settings.json gains $schema and hooks (all three events) but no statusLine/subagentStatusLine key, with no agent and no gate wired", () => {
+  it("installs alone: settings.json gains $schema and hooks (all four events) but no statusLine/subagentStatusLine key, with no agent and no gate wired", () => {
     const targetDir = mkdtempSync(
       join(tmpdir(), "packs-harness-extras-alone-"),
     );
@@ -1550,6 +1554,7 @@ describe("the real harness-extras pack", () => {
         "PreCompact",
         "PreToolUse",
         "SessionStart",
+        "UserPromptSubmit",
       ]);
       expect(existsSync(join(targetDir, ".claude", "agents"))).toBe(false);
       expect(

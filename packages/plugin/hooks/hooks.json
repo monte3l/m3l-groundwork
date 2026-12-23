@@ -31,6 +31,13 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-hub-src-writes.mjs"],
             "onFailure": "block",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard-readonly-bash.mjs"],
+            "onFailure": "block",
+            "timeout": 30
           }
         ]
       },

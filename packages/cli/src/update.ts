@@ -391,8 +391,15 @@ function stageEntry(
  * `unreadable-file` note names it, from classify or staging) keeps its
  * previous record exactly, whatever its status, since its absence is not
  * established. A `declined`, `kept` or `removed` record of an absent file
- * the update leaves alone stays as is. `updatedAt` stays the previous lock's (or the epoch) so the proposal is
- * deterministic; `/customize update` stamps the real time.
+ * the update leaves alone stays as is. A record written from theirs (an
+ * advanced or `current` entry) carries the theirs tree's source (`sources`),
+ * falling back to the previous record's and then the entry's, so a file that
+ * moved between core and a pack upstream is recorded under its new owner. A
+ * previous `installed` record of a present file left alone keeps its base
+ * but takes the theirs tree's source when that tree holds the path; any
+ * other record left alone keeps its source. `updatedAt` stays the previous
+ * lock's (or the epoch) so the proposal is deterministic;
+ * `/customize update` stamps the real time.
  */
 function nextLock(
   previous: Lock | undefined,
@@ -425,21 +432,29 @@ function nextLock(
   };
   for (const { entry, theirsPath, theirs } of staged) {
     const sourceOf = (path: string): string =>
-      files.get(path)?.source ?? settings.sources.get(path) ?? entry.source;
+      settings.sources.get(path) ?? files.get(path)?.source ?? entry.source;
     /**
-     * Left alone: the previous record stays; with none, the OLD base is
-     * recorded, unless the project does not hold the file or it is the
-     * project's own (see {@link nextLock}). An absent file whose previous record is `installed` is re-recorded as `declined`;
-     * any other previous record stays exactly as it is. An unreadable file
-     * is not known to be absent: its previous record (or its lack of one)
-     * stays exactly as it is.
+     * Left alone: the previous record stays, with its base; with none, the
+     * OLD base is recorded, unless the project does not hold the file or it
+     * is the project's own (see {@link nextLock}). An absent file whose
+     * previous record is `installed` is re-recorded as `declined`. A present
+     * file's `installed` record takes the theirs tree's source when that
+     * tree holds the path; any other previous record stays exactly as it is.
+     * An unreadable file is not known to be absent: its previous record (or
+     * its lack of one) stays exactly as it is.
      */
     const keepOld = (): void => {
       if (settings.unreadable.has(entry.path)) return;
       const kept = files.get(entry.path);
       if (kept !== undefined) {
-        if (entry.oursSha256 === null && kept.status === "installed") {
+        if (kept.status !== "installed") return;
+        if (entry.oursSha256 === null) {
           files.set(entry.path, { ...kept, status: "declined" });
+          return;
+        }
+        const owner = settings.sources.get(entry.path);
+        if (owner !== undefined && owner !== kept.source) {
+          files.set(entry.path, { ...kept, source: owner });
         }
         return;
       }
@@ -469,6 +484,7 @@ function nextLock(
         files.delete(entry.path);
         break;
       case "rename": {
+        // The target path's owner in the theirs tree wins over the old path's.
         const source = settings.sources.get(theirsPath) ?? sourceOf(entry.path);
         files.delete(entry.path);
         install(theirsPath, source, theirs);

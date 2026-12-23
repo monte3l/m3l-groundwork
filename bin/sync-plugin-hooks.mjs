@@ -54,6 +54,7 @@ export const PLUGIN_HOOKS = [
   "guard-js-extension.mjs",
   "guard-no-commonjs.mjs",
   "guard-protected-paths.mjs",
+  "guard-readonly-bash.mjs",
   "guard-secret-writes.mjs",
 ];
 

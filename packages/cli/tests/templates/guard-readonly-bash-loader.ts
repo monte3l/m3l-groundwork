@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Shared loader for the `guard-readonly-bash.mjs` pack hook. The hook imports
+ * Shared loader for the `guard-readonly-bash.mjs` core hook. The hook imports
  * `./lib/agent-roster.mjs` and `./lib/hook-context.mjs`, which only exist in an
  * emitted project, so each call copies the hook and those helpers into a fresh
  * temp directory mirroring that layout (`.claude/hooks/` + `.claude/hooks/lib/`)
@@ -26,7 +26,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
 const hookSource = join(
   repoRoot,
-  "templates/packs/harness-extras/files/.claude/hooks/guard-readonly-bash.mjs",
+  "templates/core/.claude/hooks/guard-readonly-bash.mjs",
 );
 const coreHooksLib = join(repoRoot, "templates/core/.claude/hooks/lib");
 

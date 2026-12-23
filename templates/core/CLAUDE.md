@@ -71,7 +71,8 @@ contract:
 3. Read-only review spokes (`code-reviewer` always; `silent-failure-hunter`
    when the diff has error-handling paths) run in parallel over the diff.
    Must-fix findings route back to `code-implementer`, and the loop repeats
-   until clean.
+   until clean. `.claude/hooks/guard-readonly-bash.mjs` keeps their `Bash`
+   to read commands such as `git diff`, `pnpm test` and `pnpm lint`.
 
 When you dispatch or resume a spoke:
 
@@ -100,10 +101,10 @@ subagent and every teammate are treated as the hub. To override deliberately,
 run the command yourself with the `!` prefix at the Claude Code prompt, or edit
 the hook's registration in `.claude/settings.json`.
 
-Six guards (`guard-secret-writes`, `guard-hub-src-writes`,
+Seven guards (`guard-secret-writes`, `guard-hub-src-writes`,
 `guard-branch-isolation`, `guard-protected-paths`, `guard-git-push-signed`,
-`guard-double-background`) carry `"onFailure": "block"` (Claude Code 2.1.295 or
-later), so a hook that fails blocks the call, and a missing `node` blocks every
+`guard-double-background`, `guard-readonly-bash`) carry
+`"onFailure": "block"` (Claude Code 2.1.295 or later), so a hook that fails blocks the call, and a missing `node` blocks every
 `Bash` call until fixed. `guard-git-push-signed` needs `bin/lib/signed-range.mjs`
 beside it: refresh the two files together. The other guards import their
 helpers from `.claude/hooks/lib/`, so copy that folder with them. A copy of a
@@ -144,10 +145,11 @@ fix the config it points at.
 (`require`, `module.exports`, `__dirname`, `__filename`), a missing `.js`
 extension on a relative import, a hand-edit to `dist/` or `coverage/`, a
 write to `src/`/`tests/` while on `main`, a real secret written to disk,
-an unsigned `git push` when `commit.gpgsign` is on, and a `run_in_background`
-Bash call stacked with a shell-level detach construct. The CommonJS and `.js`
-extension guards are best effort: they fail open if they crash, so a broken
-style guard never blocks an edit, and lint catches what they miss.
+an unsigned `git push` when `commit.gpgsign` is on, a `run_in_background`
+Bash call stacked with a shell-level detach construct, and a `Bash` command
+from a read-only review spoke that is not on its read allowlist. The CommonJS
+and `.js` extension guards are best effort: they fail open if they crash, so a
+broken style guard never blocks an edit, and lint catches what they miss.
 
 **No automated guard — need conscious care:** no `any` in the public API;
 never swallow an error silently; no top-level side effects; never

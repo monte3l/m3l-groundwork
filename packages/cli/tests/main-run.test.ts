@@ -609,7 +609,7 @@ describe("main", () => {
 
       expect(
         existsSync(
-          join(packTarget, ".claude", "hooks", "guard-readonly-bash.mjs"),
+          join(packTarget, ".claude", "hooks", "inject-decision-gate.mjs"),
         ),
       ).toBe(true);
       // harness-extras alone wires no verify step (the file-budget gate and
@@ -641,7 +641,7 @@ describe("main", () => {
 
       expect(
         existsSync(
-          join(packTarget, ".claude", "hooks", "guard-readonly-bash.mjs"),
+          join(packTarget, ".claude", "hooks", "inject-decision-gate.mjs"),
         ),
       ).toBe(true);
       expect(
@@ -812,7 +812,7 @@ describe("main", () => {
             "files",
             ".claude",
             "hooks",
-            "guard-readonly-bash.mjs.staged",
+            "inject-decision-gate.mjs.staged",
           ),
         ),
       ).toBe(true);
@@ -826,7 +826,7 @@ describe("main", () => {
             "files",
             ".claude",
             "hooks",
-            "guard-readonly-bash.mjs",
+            "inject-decision-gate.mjs",
           ),
         ),
       ).toBe(false);
@@ -852,10 +852,10 @@ describe("main", () => {
       expect(stagedPack?.manifest.staged).toBe("pack.json.staged");
       const stagedHook = stagedPack?.files.find(
         (f: StagedPackFile) =>
-          f.path === ".claude/hooks/guard-readonly-bash.mjs",
+          f.path === ".claude/hooks/inject-decision-gate.mjs",
       );
       expect(stagedHook?.staged).toBe(
-        ".claude/hooks/guard-readonly-bash.mjs.staged",
+        ".claude/hooks/inject-decision-gate.mjs.staged",
       );
     });
 
@@ -2024,9 +2024,9 @@ describe("main", () => {
         expect(lines.some((l) => l.startsWith("Repair:"))).toBe(true);
       });
 
-      it("keeps harness-extras installed, with no Repair line, when the ledger records guard-readonly-bash.mjs as dropped", () => {
+      it("keeps harness-extras installed, with no Repair line, when the ledger records inject-decision-gate.mjs as dropped", () => {
         const dir = bootstrapProject(["harness-extras"]);
-        const guard = ".claude/hooks/guard-readonly-bash.mjs";
+        const guard = ".claude/hooks/inject-decision-gate.mjs";
         rmSync(join(dir, guard));
         writeLedger(dir, [
           {

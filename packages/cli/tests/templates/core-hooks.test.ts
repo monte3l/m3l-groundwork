@@ -76,6 +76,19 @@ const hooksDir = join(
   ".claude",
   "hooks",
 );
+const packHooksDir = join(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "templates",
+  "packs",
+  "harness-extras",
+  "files",
+  ".claude",
+  "hooks",
+);
 
 /**
  * The parent environment minus the variables git itself calls
@@ -729,7 +742,7 @@ describe("no shipped script compares process.argv[1] to import.meta.url directly
 // UserPromptSubmit hooks run before a skill or slash command expands, so the
 // hook sees the prompt as typed (`/creating-prs fix the lint`), not the skill body.
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["harness-extras pack copy", packHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("inject-decision-gate looksLikeChangeWork (%s)", (_label, dir) => {
   let looksLikeChangeWork: (prompt: string) => boolean;
@@ -806,7 +819,7 @@ describe.each([
 });
 
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["harness-extras pack copy", packHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("inject-decision-gate buildContext (%s)", (_label, dir) => {
   let buildContext: (branch: string) => string;
