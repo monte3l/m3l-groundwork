@@ -82,6 +82,7 @@ import {
 import { writeNpmShim } from "./lib/replay-npm-shim.mjs";
 import {
   asUpgradeFindings,
+  checkPluginCopies,
   checkUntouchedPlan,
   checkUpgradeRecords,
   missedChanges,
@@ -617,9 +618,76 @@ function replayRepo(
                 plan: second,
                 policy,
                 npmEnv: recheckEnv,
-                fresh: fresh !== undefined,
+                fresh,
               }),
             );
+      }
+    }
+  }
+
+  // An upgrade whose owner confirmed the groundwork plugin (2.0.0) also
+  // removes the project's copies of what the plugin runs. Stage that on the
+  // same untouched project and apply it too.
+  if (up.ok && fresh !== undefined && cli.help.includes("--plugin-installed")) {
+    const command = "--update --fetch-base --plugin-installed";
+    // The first staging may still be there, and "already up to date" leaves it.
+    rmSync(join(dir, ".groundwork", "update"), {
+      recursive: true,
+      force: true,
+    });
+    const confirmed = step(command, [...upArgs, "--plugin-installed"], upOpts);
+    if (confirmed.ok && UP_TO_DATE.test(confirmed.result.stdout)) {
+      // Nothing to stage is only right when no copy is left to remove.
+      findings.push(
+        ...checkPluginCopies({
+          repo,
+          command,
+          settings: readJson(join(dir, ".claude", "settings.json")),
+          before: confirmed.after,
+          tree: confirmed.after,
+          confirmed: true,
+          lockless: !existsSync(
+            join(dir, ".groundwork", "groundwork.lock.json"),
+          ),
+          packs: fresh.packs,
+        }),
+      );
+    } else if (confirmed.ok) {
+      const staged = mustRead("G2", command, ".groundwork/update/plan.json");
+      const lockNext = mustRead(
+        "G4",
+        command,
+        ".groundwork/update/lock-next.json",
+      );
+      if (staged !== undefined && lockNext !== undefined) {
+        findings.push(
+          ...checkLockTruth({
+            repo,
+            command,
+            lockNext,
+            plan: staged,
+            tree: confirmed.after,
+          }),
+          ...checkUntouchedPlan({
+            repo,
+            command,
+            plan: staged,
+            packs: fresh.packs,
+          }),
+        );
+        for (const policy of POLICIES)
+          findings.push(
+            ...replayApply({
+              cli,
+              repo,
+              dir,
+              plan: staged,
+              policy,
+              npmEnv: recheckEnv,
+              fresh,
+              confirmed: true,
+            }),
+          );
       }
     }
   }
@@ -747,8 +815,19 @@ function projectFiles(tree) {
  * ledger against the disk, run `--update --fetch-base` again (every file the
  * update wrote must now be `current`), then apply that second staging too:
  * it must change no project file. The copy is removed afterwards.
+ * `fresh` is the bootstrap of a fresh project, whose whole record is held to
+ * the disk (G3), and `confirmed` says the staging had `--plugin-installed`.
  */
-function replayApply({ cli, repo, dir, plan, policy, npmEnv, fresh }) {
+function replayApply({
+  cli,
+  repo,
+  dir,
+  plan,
+  policy,
+  npmEnv,
+  fresh,
+  confirmed = false,
+}) {
   const copy = `${dir}-apply-${policy}`;
   rmSync(copy, { recursive: true, force: true });
   cpSync(dir, copy, { recursive: true, verbatimSymlinks: true });
@@ -761,21 +840,40 @@ function replayApply({ cli, repo, dir, plan, policy, npmEnv, fresh }) {
     `${JSON.stringify({ ...plan, targetDir: copy }, null, 2)}\n`,
   );
   try {
-    return applyInCopy({ cli, repo, copy, plan, policy, npmEnv, fresh });
+    return applyInCopy({
+      cli,
+      repo,
+      copy,
+      plan,
+      policy,
+      npmEnv,
+      fresh,
+      confirmed,
+    });
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 }
 
 /** {@link replayApply}'s work in its copy of the snapshot. */
-function applyInCopy({ cli, repo, copy, plan, policy, npmEnv, fresh }) {
-  const command = `apply (${policy})`;
+function applyInCopy({
+  cli,
+  repo,
+  copy,
+  plan,
+  policy,
+  npmEnv,
+  fresh,
+  confirmed,
+}) {
+  const command = `apply (${policy}${confirmed ? ", plugin installed" : ""})`;
   const { ops, problems } = planApply(plan, policy);
   const findings = problems.map((p) => finding("G6", repo, command, p));
   const previous = {
     lock: readJson(join(copy, ".groundwork", "groundwork.lock.json")),
     ledger: readJson(join(copy, ".groundwork", "installed-packs.json")),
   };
+  const untouched = fresh === undefined ? undefined : snapshotTree(copy);
   const applied = applyStaged(copy, { cli, ops, npmEnv });
   findings.push(
     ...applied.problems.map((p) =>
@@ -788,8 +886,18 @@ function applyInCopy({ cli, repo, copy, plan, policy, npmEnv, fresh }) {
   findings.push(
     ...checkAppliedRecords({ repo, command, lock, ledger, ops, tree }),
   );
-  if (fresh)
+  if (fresh !== undefined)
     findings.push(
+      ...checkPluginCopies({
+        repo,
+        command,
+        settings: readJson(join(copy, ".claude", "settings.json")),
+        before: untouched,
+        tree,
+        confirmed,
+        lockless: plan.base?.lockSha256 === null,
+        packs: fresh.packs,
+      }),
       ...checkUpgradeRecords({
         repo,
         command,

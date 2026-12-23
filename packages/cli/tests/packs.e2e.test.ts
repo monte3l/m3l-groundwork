@@ -97,6 +97,8 @@ describe("harness-extras pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
       // Exec-form registrations name the script in args, so join both.
@@ -105,13 +107,12 @@ describe("harness-extras pack end-to-end", () => {
           e.hooks.map((h) => [h.command, ...(h.args ?? [])].join(" ")),
         ),
       );
-      // The baseline registers 24 hook commands (5 PreToolUse[Bash],
-      // including guard-readonly-bash, + 6 PreToolUse[Write|Edit] + 1
-      // PreToolUse[NotebookEdit] + 12 PostToolUse, a fast and a slow phase per
-      // Write/Edit x .ts/.mts/.cts); this pack's wiring.settings adds 4 more
-      // (UserPromptSubmit, PreCompact, SessionStart and one PreToolUse[Bash])
-      // for 28 total.
-      expect(allCommands).toHaveLength(28);
+      // The baseline registers 12 hook commands, all PostToolUse (a fast and a
+      // slow phase per Write/Edit x .ts/.mts/.cts): the guards run from the
+      // groundwork plugin, not from this project. This pack's wiring.settings
+      // adds 4 more (UserPromptSubmit, PreCompact, SessionStart and one
+      // PreToolUse[Bash], guard-shell-portability) for 16 total.
+      expect(allCommands).toHaveLength(16);
       expect(
         allCommands.some((c) => c.includes("write-compact-handoff.mjs")),
       ).toBe(true);
@@ -121,9 +122,16 @@ describe("harness-extras pack end-to-end", () => {
       expect(
         allCommands.some((c) => c.includes("inject-decision-gate.mjs")),
       ).toBe(true);
-      // The baseline's own PreToolUse[Bash] guards are still present.
+      // The baseline registers no guard any more (the plugin runs them), and
+      // the project holds no copy of one.
       expect(
         allCommands.some((c) => c.includes("guard-git-push-signed.mjs")),
+      ).toBe(false);
+      expect(existsSync(join(hooksDir, "guard-git-push-signed.mjs"))).toBe(
+        false,
+      );
+      expect(
+        allCommands.some((c) => c.includes("guard-shell-portability.mjs")),
       ).toBe(true);
 
       // harness-extras wires no verify step of its own (that gate moved to

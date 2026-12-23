@@ -76,6 +76,8 @@ const hooksDir = join(
   ".claude",
   "hooks",
 );
+/** The guards moved out of the baseline into the groundwork plugin. */
+const pluginHooksDir = join(here, "..", "..", "..", "plugin", "hooks");
 const packHooksDir = join(
   here,
   "..",
@@ -124,14 +126,14 @@ function run(
   return { status: result.status, stderr: result.stderr };
 }
 
-describe("baseline guards run through a symlinked hooks directory", () => {
+describe("plugin guards run through a symlinked hooks directory", () => {
   let scratch: string;
   let linkedHooks: string;
 
   beforeAll(() => {
     scratch = mkdtempSync(join(tmpdir(), "core-hooks-symlink-"));
     linkedHooks = join(scratch, "linked-hooks");
-    symlinkSync(hooksDir, linkedHooks, "dir");
+    symlinkSync(pluginHooksDir, linkedHooks, "dir");
   });
 
   afterAll(() => {
@@ -873,7 +875,7 @@ describe.each([
 });
 
 describe.each([
-  ["templates/core copy", hooksDir],
+  ["plugin copy", pluginHooksDir],
   ["root copy", join(here, "..", "..", "..", "..", ".claude", "hooks")],
 ])("guard-no-commonjs block message (%s)", (_label, dir) => {
   it("names import.meta.dirname and import.meta.filename as replacements", () => {

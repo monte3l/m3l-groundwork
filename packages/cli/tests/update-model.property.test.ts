@@ -26,7 +26,7 @@ import {
   vi,
 } from "vitest";
 import * as fc from "fast-check";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCheckUpdate } from "../src/check-update.js";
@@ -41,6 +41,7 @@ import { runUpdate } from "../src/update.js";
 import { CliUsageError } from "../src/usage.js";
 import {
   CORE_PATHS,
+  currentPackFiles,
   FILE_SLOTS,
   PACKS,
   REPO,
@@ -93,6 +94,74 @@ interface Model {
   packs: Map<PackName, { present: boolean; recorded: boolean }>;
   /** A `--update` staging is on disk. */
   staged: boolean;
+  /** Packs registered after the staging that is on disk was written. */
+  lateRegistered: Set<PackName>;
+}
+
+/** Whether `a` is inside `b`: every difference is something `b` adds, collected in `adds`. */
+function additive(a: unknown, b: unknown, adds: string[]): boolean {
+  if (JSON.stringify(a) === JSON.stringify(b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const fits = (x: unknown, y: unknown): boolean => additive(x, y, []);
+    if (!a.every((x) => b.some((y) => fits(x, y)))) return false;
+    for (const y of b) {
+      if (a.some((x) => JSON.stringify(x) === JSON.stringify(y))) continue;
+      const near: unknown = a.find((x: unknown) => fits(x, y));
+      if (near === undefined) adds.push(JSON.stringify(y));
+      else additive(near, y, adds);
+    }
+    return true;
+  }
+  if (
+    a !== null &&
+    b !== null &&
+    typeof a === "object" &&
+    typeof b === "object" &&
+    !Array.isArray(a) &&
+    !Array.isArray(b)
+  ) {
+    const left = a as Record<string, unknown>;
+    const right = b as Record<string, unknown>;
+    for (const key of Object.keys(left))
+      if (!(key in right) || !additive(left[key], right[key], adds))
+        return false;
+    for (const key of Object.keys(right))
+      if (!(key in left)) adds.push(JSON.stringify(right[key]));
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The recheck offers settings.json again when a pack was registered after the
+ * staging that was applied: that staging had none of the pack's wiring. True
+ * only when such a pack exists and everything the recheck's settings.json adds
+ * over the applied one names a file of a pack registered since, and nothing is
+ * removed or changed.
+ */
+function settingsDiffersOnlyByLatePack(
+  real: Real,
+  plan: Plan,
+  model: Model,
+): boolean {
+  if (model.lateRegistered.size === 0) return false;
+  const entry = plan.files?.find((f) => f.path === ".claude/settings.json");
+  const rel = entry?.staged?.merged ?? entry?.staged?.theirs;
+  if (rel === undefined) return false;
+  const staged = JSON.parse(
+    readFileSync(join(real.dir, ".groundwork/update", rel), "utf8"),
+  ) as unknown;
+  const applied = JSON.parse(
+    readFileSync(join(real.dir, ".claude/settings.json"), "utf8"),
+  ) as unknown;
+  const adds: string[] = [];
+  if (!additive(applied, staged, adds) || adds.length === 0) return false;
+  // The pack's own shipped files, not the ledger's: the ledger omits a file
+  // the owner deleted, yet the pack's wiring for it is still what is added.
+  const names = [...model.lateRegistered].flatMap((name) =>
+    Object.keys(currentPackFiles(name)),
+  );
+  return adds.every((added) => names.some((path) => added.includes(path)));
 }
 
 /**
@@ -102,6 +171,8 @@ interface Model {
  */
 interface Real {
   dir: string;
+  /** Whether the runs pass `pluginInstalled`. */
+  pluginInstalled: boolean;
   findings: Finding[];
   history: TemplateHistory;
   ran: string[];
@@ -265,6 +336,50 @@ function agree(model: Model, real: Real): void {
     );
 }
 
+const GUARD_PATH = /^\.claude\/hooks\/guard-[a-z-]+\.mjs$/;
+const PLUGIN_COPY_PATH =
+  /^(?:\.claude\/hooks\/(?:guard-[a-z-]+|lib\/(?:agent-roster|hook-context))\.mjs|bin\/lib\/signed-range\.mjs|\.claude\/skills\/customize\/.+)$/;
+
+/**
+ * The plugin move's invariants of one staged plan: no plan deletes a hook file
+ * that the resulting settings.json still registers, and without
+ * `pluginInstalled` no guard, helper or skill file is ever deleted.
+ */
+function assertPluginInvariants(real: Real, plan: Plan): void {
+  const entries = plan.files ?? [];
+  const settings = entries.find(
+    (file) => file.path === ".claude/settings.json",
+  );
+  const rel = settings?.staged?.merged ?? settings?.staged?.theirs;
+  const text = readFileSync(
+    rel === undefined
+      ? join(real.dir, ".claude/settings.json")
+      : join(real.dir, ".groundwork/update", rel),
+    "utf8",
+  );
+  const hooks = JSON.stringify((JSON.parse(text) as Doc)["hooks"] ?? {});
+  for (const file of entries) {
+    if (file.action !== "delete") continue;
+    if (
+      file.path.startsWith(".claude/hooks/") &&
+      hooks.includes(`/${file.path}"`)
+    )
+      throw new Error(
+        `the plan deletes ${file.path}, which settings.json still registers`,
+      );
+    if (!real.pluginInstalled && PLUGIN_COPY_PATH.test(file.path))
+      throw new Error(
+        `the plan deletes ${file.path} without --plugin-installed`,
+      );
+  }
+  if (!real.pluginInstalled)
+    for (const file of entries)
+      if (GUARD_PATH.test(file.path) && file.action === "add")
+        throw new Error(
+          `the plan adds ${file.path}: an update never adds a guard`,
+        );
+}
+
 /** Runs `--update` and checks it; returns the staged plan, if any. */
 function update(real: Real, command: string): Plan | undefined {
   const outcome = step(
@@ -272,7 +387,10 @@ function update(real: Real, command: string): Plan | undefined {
     command,
     () =>
       runUpdate(
-        { targetDir: real.dir },
+        {
+          targetDir: real.dir,
+          ...(real.pluginInstalled ? { pluginInstalled: true } : {}),
+        },
         { history: { history: real.history }, runningVersion: RUNNING },
       ),
     { expected: [0], allowed: [".groundwork/"] },
@@ -287,6 +405,7 @@ function update(real: Real, command: string): Plan | undefined {
     return undefined;
   }
   const plan = readJson(planFile) as Plan;
+  assertPluginInvariants(real, plan);
   const lockNext = readJson(
     join(real.dir, ".groundwork/update/lock-next.json"),
   );
@@ -460,6 +579,7 @@ class Register extends Step {
     const entry = model.packs.get(this.name);
     if (outcome.exitCode === 0 && entry !== undefined) {
       entry.recorded = true;
+      if (model.staged) model.lateRegistered.add(this.name);
       const ledger = readLedger(real.dir);
       if (ledger !== undefined)
         real.findings.push(
@@ -496,6 +616,7 @@ class Update extends Step {
     // Predicted from the command's own outcome (a plan came back), not read
     // off the disk, so `agree` compares two independent facts.
     model.staged = first !== undefined;
+    model.lateRegistered.clear();
     agree(model, real);
     assertNoFailures(real, this.label);
   }
@@ -569,7 +690,10 @@ class Apply extends Step {
     // The recheck: every file the update wrote is now current.
     const recheck = invoke(() =>
       runUpdate(
-        { targetDir: real.dir },
+        {
+          targetDir: real.dir,
+          ...(real.pluginInstalled ? { pluginInstalled: true } : {}),
+        },
         { history: { history: real.history }, runningVersion: RUNNING },
       ),
     );
@@ -585,16 +709,26 @@ class Apply extends Step {
       );
     } else if (!/already up to date/.test(recheck.stdout)) {
       // Anything but "already up to date" must have staged a plan.
+      const recheckPlan = readJson(join(real.dir, PLAN)) as Plan;
       real.findings.push(
-        ...replayApply.checkRecheck({
-          repo: REPO,
-          command: recheckCommand,
-          plan: readJson(join(real.dir, PLAN)) as Plan,
-          ops,
-        }),
+        ...replayApply
+          .checkRecheck({
+            repo: REPO,
+            command: recheckCommand,
+            plan: recheckPlan,
+            ops,
+          })
+          .filter(
+            (f) =>
+              !(
+                f.message.includes(".claude/settings.json is planned") &&
+                settingsDiffersOnlyByLatePack(real, recheckPlan, model)
+              ),
+          ),
       );
       model.staged = true;
     }
+    model.lateRegistered.clear();
     agree(model, real);
     assertNoFailures(real, this.label);
   }
@@ -632,10 +766,17 @@ const SHRINK_TIMEOUT_MS = 300_000;
 function runSequence(
   start: Start,
   commands: Iterable<fc.Command<Model, Real>>,
+  pluginInstalled = false,
 ): { model: Model; real: Real } {
   const dir = mkdtempSync(join(root, "run-"));
   try {
-    const real: Real = { dir, findings: [], history, ran: [] };
+    const real: Real = {
+      dir,
+      pluginInstalled,
+      findings: [],
+      history,
+      ran: [],
+    };
     materialize(base, dir, start, (name) => {
       const outcome = invoke(() => {
         runRegisterPack(parseArgs([dir, "--register-pack", name]));
@@ -657,6 +798,7 @@ function runSequence(
         ]),
       ),
       staged: false,
+      lateRegistered: new Set(),
     };
     fc.modelRun(() => ({ model, real }), commands);
     return { model, real };
@@ -673,8 +815,9 @@ describe("the update path, as a model", () => {
         fc.property(
           startArb,
           fc.commands(commandArbs, { maxCommands: 6 }),
-          (start, commands) => {
-            runSequence(start, commands);
+          fc.boolean(),
+          (start, commands, pluginInstalled) => {
+            runSequence(start, commands, pluginInstalled);
           },
         ),
         { numRuns: 20 },
@@ -699,6 +842,61 @@ describe("the update path, as a model", () => {
     );
     expect(real.ran).toEqual(["register(quality)", "update"]);
     expect(model.staged).toBe(true);
+  });
+
+  // Counterexample of seed -253677454 (--plugin-installed): the plan was
+  // staged before the pack was recorded, so its settings.json lacks the pack's
+  // wiring.
+  const statuslineCurrent = (): Start =>
+    startWith({
+      statusline: {
+        copy: "current",
+        registered: false,
+        files: Array<FileOp>(FILE_SLOTS).fill("pristine"),
+      },
+    });
+
+  it.each([
+    [
+      "update, register, apply",
+      () => [new Update(), new Register("statusline"), new Apply("defaults")],
+    ],
+    [
+      "register, update, apply",
+      () => [new Register("statusline"), new Update(), new Apply("defaults")],
+    ],
+  ] as const)(
+    "with --plugin-installed, %s (defaults) leaves a clean recheck",
+    (_label, commands) => {
+      const { real } = runSequence(statuslineCurrent(), commands(), true);
+      expect(real.ran).toHaveLength(3);
+    },
+    SHRINK_TIMEOUT_MS,
+  );
+
+  // Counterexample of seed 778002240: the owner deleted one of the pack's
+  // files, so the ledger does not list it, yet the pack's wiring for it is
+  // still what the recheck adds to settings.json.
+  it("with --plugin-installed, update, register, apply (defaults) is clean when the owner deleted a pack file", () => {
+    const { real } = runSequence(
+      startWith({
+        statusline: {
+          copy: "current",
+          registered: false,
+          files: [
+            "pristine",
+            "delete",
+            "pristine",
+            "pristine",
+            "pristine",
+            "pristine",
+          ],
+        },
+      }),
+      [new Update(), new Register("statusline"), new Apply("defaults")],
+      true,
+    );
+    expect(real.ran).toHaveLength(3);
   });
 
   // The path of both regressions: an older pack copy, registered, updated,

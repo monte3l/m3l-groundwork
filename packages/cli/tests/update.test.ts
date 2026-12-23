@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readCustomizeSkillPayload } from "../src/plugin.js";
 import { runUpdate } from "../src/update.js";
 import { CliUsageError } from "../src/usage.js";
 import { buildLock, LOCK_FILE, parseLock, serializeLock } from "../src/lock.js";
@@ -425,7 +426,8 @@ describe("runUpdate: staging one change per category", () => {
     expect(plan.base.lockSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(plan.merge.gitVersion).toEqual(expect.any(String));
     expect(Number.isNaN(Date.parse(plan.generatedAt))).toBe(false);
-    expect(plan.skill.status).toBe("current");
+    // The CLI no longer copies /customize into a project, so none is there.
+    expect(plan.skill.status).toBe("absent");
     expect(plan.migrations).toEqual(expect.any(Array));
     const counted: Record<string, number> = {};
     for (const { action } of plan.files) {
@@ -462,9 +464,13 @@ describe("runUpdate: staging one change per category", () => {
   });
 
   it("stages the CLI's /customize payload under customize/", () => {
-    expect(readStaged(project, "customize/SKILL.md.staged")).toBe(
-      readText(pristine, ".claude/skills/customize/SKILL.md"),
-    );
+    const payload = readCustomizeSkillPayload();
+    expect(payload.map((file) => file.name)).toContain("SKILL.md");
+    for (const file of payload) {
+      expect(readStaged(project, `customize/${file.name}.staged`)).toBe(
+        file.bytes.toString("utf8"),
+      );
+    }
   });
 
   it("prints the staged line with the non-zero counts, then the next step", () => {
@@ -479,7 +485,10 @@ describe("runUpdate: staging one change per category", () => {
     expect(staged).toContain("need a merge");
     expect(staged).toContain("conflict");
     expect(staged).toContain("need review");
-    expect(lines.at(-1)).toBe("next: run /customize update");
+    // The project has no /customize copy, so the plugin is the way in.
+    expect(lines.at(-1)).toBe(
+      "next: run /groundwork:customize update (install the groundwork plugin first: claude plugin marketplace add monte3l/m3l-plugins, then claude plugin install groundwork@monte3l --scope project)",
+    );
   });
 });
 
@@ -585,52 +594,51 @@ describe("runUpdate: determinism and replacement", () => {
 });
 
 describe("runUpdate: next step", () => {
-  it("advises refreshing /customize first when the project's copy is stale", () => {
-    olderProject(project, pristine);
-    writeFileSync(
-      join(project, ".claude/skills/customize/SKILL.md"),
-      "an older skill\n",
-    );
-    run();
-    expect(readPlan(project).skill.status).toBe("stale");
-    const next = output()
+  const NEXT_PLUGIN =
+    "next: run /groundwork:customize update (install the groundwork plugin first: claude plugin marketplace add monte3l/m3l-plugins, then claude plugin install groundwork@monte3l --scope project)";
+  const nextLine = (): string | undefined =>
+    output()
       .split("\n")
       .find((line) => line.startsWith("next:"));
-    expect(next).toContain(".claude/skills/customize/");
-    expect(next).toContain(".groundwork/update/customize/");
-    expect(next).toContain("/customize update");
-    expect(next).not.toMatch(/--(apply|customize|install)/);
-  });
+  const SKILL_DIR = ".claude/skills/customize";
 
-  it("gives the same advice when the skill is absent", () => {
-    olderProject(project, pristine);
-    rmSync(join(project, ".claude/skills/customize"), { recursive: true });
-    run();
-    expect(readPlan(project).skill.status).toBe("absent");
-    expect(output()).toContain(".groundwork/update/customize/");
-  });
+  /** Writes the CLI's own /customize payload into the project. */
+  function seedCurrentSkill(): void {
+    for (const file of readCustomizeSkillPayload()) {
+      const path = join(project, SKILL_DIR, file.name);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, file.bytes);
+    }
+  }
 
   it.each(["stale", "absent"] as const)(
-    "tells the owner to copy with the Write tool, not a shell copy, when the skill is %s (M3L-349)",
+    "points at the groundwork plugin when the project's /customize copy is %s",
     (status) => {
       olderProject(project, pristine);
       if (status === "stale") {
-        writeFileSync(
-          join(project, ".claude/skills/customize/SKILL.md"),
-          "an older skill\n",
-        );
-      } else {
-        rmSync(join(project, ".claude/skills/customize"), { recursive: true });
+        mkdirSync(join(project, SKILL_DIR), { recursive: true });
+        writeFileSync(join(project, SKILL_DIR, "SKILL.md"), "an older skill\n");
       }
       run();
       expect(readPlan(project).skill.status).toBe(status);
-      const next = output()
-        .split("\n")
-        .find((line) => line.startsWith("next:"));
-      expect(next).toContain("Write tool");
-      expect(next).toContain("not a shell copy");
+      expect(nextLine()).toBe(NEXT_PLUGIN);
     },
   );
+
+  it("keeps /customize update when the project's own copy is current", () => {
+    olderProject(project, pristine);
+    seedCurrentSkill();
+    run();
+    expect(readPlan(project).skill.status).toBe("current");
+    expect(nextLine()).toBe("next: run /customize update");
+  });
+
+  it("says only /groundwork:customize update when the plugin is confirmed installed", () => {
+    olderProject(project, pristine);
+    seedCurrentSkill();
+    runUpdate({ targetDir: project, pluginInstalled: true }, updateDeps());
+    expect(nextLine()).toBe("next: run /groundwork:customize update");
+  });
 
   it("re-staging after a partial apply sees the applied path as current and keeps the rest, leaving the lock alone", () => {
     olderProject(project, pristine);

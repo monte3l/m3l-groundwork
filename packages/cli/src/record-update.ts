@@ -83,7 +83,7 @@ const PLAN_KIND = "m3l-groundwork/update-plan";
 const TEMP_SUFFIX = ".record-update.tmp";
 const ADVICE = "remove or rename it, then re-run with --record-update";
 const RERUN_UPDATE =
-  "run --update again, apply it with /customize update, then --record-update";
+  "run --update again, apply it with /groundwork:customize update, then --record-update";
 const RERUN_RECORD = "re-run --record-update";
 /** Actions lock-next.json assumes applied when their default is `apply`. */
 const ASSUMED_APPLIED: ReadonlySet<string> = new Set([
@@ -856,7 +856,7 @@ export function runRecordUpdate(
   assertUpdateTarget(
     targetDir,
     "--record-update",
-    "a project whose staged update /customize update applied",
+    "a project whose staged update /groundwork:customize update applied",
   );
   for (const dir of [".groundwork", UPDATE_DIR, BASE_DIR]) {
     guarded(() => {
@@ -874,7 +874,7 @@ export function runRecordUpdate(
   const planBytes = readProjectBytes(targetDir, PLAN_FILE);
   if (planBytes === undefined) {
     throw usage(
-      `${targetDir} has no staged update (${PLAN_FILE} is missing) -- run --update first, apply it with /customize update, then --record-update`,
+      `${targetDir} has no staged update (${PLAN_FILE} is missing) -- run --update first, apply it with /groundwork:customize update, then --record-update`,
     );
   }
   const plan = parsePlan(planBytes.toString("utf8"));

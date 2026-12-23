@@ -31,19 +31,10 @@ import type * as PackStageModule from "../src/pack-stage.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 const { planBaselineStagingMock, stageBaselineAdditionsMock, stagePacksMock } =
@@ -90,8 +81,6 @@ describe("runAdopt baseline-staging write-scope ordering (round-2 item 3)", () =
     targetDir = mkdtempSync(join(tmpdir(), "main-baseline-order-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    installCustomizeSkillGuardedMock.mockClear();
     planBaselineStagingMock.mockReset();
     stageBaselineAdditionsMock.mockReset();
     stagePacksMock.mockReset();

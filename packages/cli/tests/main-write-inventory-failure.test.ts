@@ -24,19 +24,10 @@ import type * as InventoryModule from "../src/inventory.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 const { writeInventoryMock, rmSyncMock } = vi.hoisted(() => ({
@@ -86,8 +77,6 @@ describe("runAdopt -- writeInventory failure", () => {
     targetDir = mkdtempSync(join(tmpdir(), "main-write-inventory-fail-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    installCustomizeSkillGuardedMock.mockClear();
   });
 
   afterEach(() => {

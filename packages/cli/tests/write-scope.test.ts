@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertAdoptWriteScope as fromMain } from "../src/main.js";
 import {
-  assertAdoptPlannedScope,
   assertAdoptWriteScope,
   assertUpdateWriteScope,
 } from "../src/write-scope.js";
@@ -18,7 +17,7 @@ describe("assertAdoptWriteScope", () => {
   it.each([
     [".groundwork/inventory.json"],
     [join(TARGET, ".groundwork", "adoption-report.md")],
-    [".claude/skills/customize/SKILL.md"],
+    [".groundwork/customize/SKILL.md"],
   ])("accepts the in-scope path %s", (path) => {
     expect(() => {
       assertAdoptWriteScope(TARGET, [path]);
@@ -35,7 +34,8 @@ describe("assertAdoptWriteScope", () => {
     ["an absolute project file", join(TARGET, "package.json")],
     ["a ../ escape", ".groundwork/../package.json"],
     ["a look-alike sibling", ".groundwork-evil/x"],
-    ["a .claude path outside the skill dest", ".claude/settings.json"],
+    ["a .claude path", ".claude/settings.json"],
+    ["the customize skill destination", ".claude/skills/customize/SKILL.md"],
   ])("rejects %s with the scope message", (_label, path) => {
     let thrown: unknown;
     try {
@@ -123,22 +123,5 @@ describe("assertUpdateWriteScope", () => {
       `${UPDATE_PREFIX} ${join(TARGET, "package.json")}`,
     );
     expect(message).not.toContain(join(TARGET, "README.md"));
-  });
-});
-
-describe("assertAdoptPlannedScope", () => {
-  it("accepts the in-scope paths without touching the filesystem", () => {
-    expect(() => {
-      assertAdoptPlannedScope(TARGET, [
-        ".groundwork/inventory.json",
-        ".claude/skills/customize/SKILL.md",
-      ]);
-    }).not.toThrow();
-  });
-
-  it("rejects a path outside both roots", () => {
-    expect(() => {
-      assertAdoptPlannedScope(TARGET, ["package.json"]);
-    }).toThrow(AssertionError);
   });
 });

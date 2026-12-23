@@ -133,7 +133,7 @@ this way has **no `node_modules`** when its subagent starts: the first
 `post-edit-verify` run would stop with a "no node_modules" error. Put the
 install in every fan-out brief as its first step (`pnpm install
 --frozen-lockfile --prefer-offline` inside that worktree) -- and dispatch a
-writer spoke for it, since the baseline's `guard-readonly-bash` stops a read-only
+writer spoke for it, since the plugin's `guard-readonly-bash` stops a read-only
 spoke from running it.
 
 ## Policy

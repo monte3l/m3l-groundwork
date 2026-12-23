@@ -6,8 +6,8 @@
  * 3): once the three stale `.groundwork/` files (`inventory.json`,
  * `adoption-report.md`, `adoption-decisions.json`) are deleted, any
  * subsequent failure -- staging packs, staging the baseline, grading the
- * harness, grading the toolchain, installing the guarded `/customize`
- * skill, or writing `adoption-report.md` itself -- must be rethrown as a new
+ * harness, grading the toolchain, or writing `adoption-report.md` itself
+ * (adopt mode no longer copies the `/customize` skill) -- must be rethrown as a new
  * `Error` whose message says those three files were just removed
  * (`adoption-decisions.json` included, since a re-run does NOT recreate it
  * on its own -- only `/customize` does) and that the cause should be fixed
@@ -19,13 +19,10 @@
  * unmodified) -- see `main-write-inventory-failure.test.ts`, which this file
  * leaves untouched.
  *
- * An `AssertionError` from `assertAdoptWriteScope`'s own write-scope check
- * firing AFTER the deletions (a guarded skill install reporting an
- * out-of-scope `filesWritten` path) is a broken invariant, not something a
- * re-run fixes, and must propagate UNWRAPPED -- the after-deletion half of
- * the same distinction `main-pack-staging-order.test.ts` and
- * `main-baseline-staging-order.test.ts` already cover for the two planners
- * running BEFORE the deletions.
+ * The write-scope AssertionError cases for the two planners running BEFORE
+ * the deletions live in `main-pack-staging-order.test.ts` and
+ * `main-baseline-staging-order.test.ts`; no scope check runs after the
+ * deletions any more, since nothing outside `.groundwork/` is installed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -46,20 +43,14 @@ import type * as ToolchainGradeModule from "../src/toolchain/grade.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
 
 const {
-  installCustomizeSkillGuardedMock,
   stageBaselineAdditionsMock,
   stagePacksMock,
   gradeHarnessMock,
   gradeToolchainMock,
   writeFileSyncMock,
 } = vi.hoisted(() => ({
-  installCustomizeSkillGuardedMock: vi.fn(() => ({
-    filesWritten: [] as string[],
-    location: "claude" as const,
-  })),
   stageBaselineAdditionsMock: vi.fn(),
   stagePacksMock: vi.fn(),
   gradeHarnessMock: vi.fn(),
@@ -70,10 +61,6 @@ const {
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 vi.mock("../src/baseline-stage.js", async (importOriginal) => {
@@ -204,12 +191,6 @@ describe("runAdopt -- failure wrapping after the point of no return (round-3 ite
         toolchainActual.gradeToolchain(...args),
     );
 
-    installCustomizeSkillGuardedMock.mockReset();
-    installCustomizeSkillGuardedMock.mockImplementation(() => ({
-      filesWritten: [],
-      location: "claude" as const,
-    }));
-    installCustomizeSkillMock.mockClear();
     gitInitMock.mockClear();
     runInstallMock.mockClear();
 
@@ -256,18 +237,6 @@ describe("runAdopt -- failure wrapping after the point of no return (round-3 ite
       () => {
         const cause = new Error("simulated gradeToolchain failure");
         gradeToolchainMock.mockImplementationOnce(() => {
-          throw cause;
-        });
-        return cause;
-      },
-    ],
-    [
-      "installCustomizeSkillGuarded",
-      () => {
-        const cause = new Error(
-          "simulated installCustomizeSkillGuarded failure",
-        );
-        installCustomizeSkillGuardedMock.mockImplementationOnce(() => {
           throw cause;
         });
         return cause;
@@ -370,55 +339,6 @@ describe("runAdopt -- failure wrapping after the point of no return (round-3 ite
     expect(existsSync(decisionsPath)).toBe(false);
   });
 
-  it("propagates assertAdoptWriteScope's own AssertionError UNWRAPPED when it fires AFTER the deletions (installCustomizeSkillGuarded reporting an out-of-scope filesWritten path), but still console.warn's ONCE naming the three removed files (item 5)", () => {
-    const projectDir = seedProject(targetDir, "escape-after-deletion");
-    const { inventoryPath, reportPath, decisionsPath } =
-      seedStaleGroundwork(projectDir);
-
-    installCustomizeSkillGuardedMock.mockImplementationOnce(() => ({
-      filesWritten: [join(projectDir, "package.json")],
-      location: "claude" as const,
-    }));
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    let thrown: unknown;
-    try {
-      main([projectDir]);
-    } catch (error) {
-      thrown = error;
-    }
-
-    // Assert on the spy's recorded calls BEFORE restoring it -- mockRestore()
-    // also resets call history, which would make the assertions below pass
-    // vacuously against an empty array.
-    expect(thrown).toBeInstanceOf(assert.AssertionError);
-    expect((thrown as Error).message).toMatch(
-      /adopt mode wrote outside its scope/,
-    );
-    // The broken invariant is never re-wrapped with the generic
-    // "removed ... re-run" staging-failure wording.
-    expect((thrown as Error).message).not.toMatch(/re-run the CLI/);
-
-    // item 5: the thrown value is the SAME AssertionError instance (not a
-    // new object, not re-wrapped) -- but runAdopt still warns once, since
-    // the three stale files really were removed before this fired.
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    const warnArgs = warnSpy.mock.calls[0] ?? [];
-    const warnText = warnArgs
-      .filter((arg): arg is string => typeof arg === "string")
-      .join(" ");
-    expect(warnText).toMatch(/inventory\.json/);
-    expect(warnText).toMatch(/adoption-report\.md/);
-    expect(warnText).toMatch(/adoption-decisions\.json/);
-    expect(warnText).toMatch(/not recreate/i);
-    warnSpy.mockRestore();
-
-    expect(existsSync(inventoryPath)).toBe(false);
-    expect(existsSync(reportPath)).toBe(false);
-    expect(existsSync(decisionsPath)).toBe(false);
-  });
-
   it("does NOT console.warn for an ORDINARY wrapped staging failure (only the AssertionError passthrough warns, item 5)", () => {
     const projectDir = seedProject(targetDir, "ordinary-wrapped-no-warn");
     seedStaleGroundwork(projectDir);
@@ -454,45 +374,6 @@ describe("runAdopt -- failure wrapping after the point of no return (round-3 ite
       `staging the packs into ${join(inventoryPath, "..", "packs")} failed (simulated), so .groundwork/ is incomplete -- fix the cause and re-run the CLI`,
     );
     stagePacksMock.mockImplementationOnce(() => {
-      throw cause;
-    });
-
-    let thrown: unknown;
-    try {
-      main([projectDir]);
-    } catch (error) {
-      thrown = error;
-    }
-
-    expect(thrown).toBeInstanceOf(Error);
-    expect((thrown as Error).cause).toBe(cause);
-    const message = (thrown as Error).message;
-    const occurrences = message.match(/re-run the CLI/g) ?? [];
-    expect(occurrences).toHaveLength(1);
-  });
-
-  // [S1] removedStaleFilesError's dedup check today is an EXACT suffix
-  // comparison against its own RERUN_ADVICE string ("fix the cause and
-  // re-run the CLI") -- but a real failure chained up from plugin.ts's
-  // installCustomizeSkillGuarded can end with a DIFFERENTLY-WORDED re-run
-  // marker that means the same thing: assertNotSymlink's own
-  // "... -- remove it and re-run the CLI" (reached when
-  // .groundwork/customize/ itself is a symlink, so the CLI-owned fallback
-  // destination's own directory-component guard fires). An exact-string
-  // suffix check misses that marker entirely and doubles the advice.
-  it("contains 're-run the CLI' exactly ONCE even when the wrapped cause ends with a DIFFERENTLY-WORDED but equivalent re-run marker (fs-guard's symlink wording), not just main.ts's own exact RERUN_ADVICE string (S1)", () => {
-    const projectDir = seedProject(targetDir, "dedupe-rerun-wording-fsguard");
-    seedStaleGroundwork(projectDir);
-
-    const groundworkCustomizeDir = join(projectDir, ".groundwork", "customize");
-    // The exact shape a real .groundwork/customize symlink failure takes,
-    // chained up through installGuarded's fallback re-wrap: it ends with
-    // assertNotSymlink's own generic advice, not main.ts's RERUN_ADVICE
-    // string.
-    const cause = new Error(
-      `could not install the /customize skill: some reason, so it fell back to .groundwork/customize/, and that install failed too: could not prepare ${groundworkCustomizeDir}; nothing was removed or written: refusing to write through a symlink: ${groundworkCustomizeDir} -- remove it and re-run the CLI`,
-    );
-    installCustomizeSkillGuardedMock.mockImplementationOnce(() => {
       throw cause;
     });
 

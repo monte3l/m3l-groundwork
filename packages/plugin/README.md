@@ -45,6 +45,13 @@ The shell form installs at user scope unless you pass `--scope project` or
 `--scope local`. The session form opens the plugin's details and asks you to
 pick a scope. Then open a project and run `/groundwork:customize`.
 
+A project bootstrapped by `@monte3l/groundwork` 2.0.0 or later names this
+plugin in its `.claude/settings.json`, but that does not install it: every
+contributor runs the commands above once. Until then none of the guard hooks
+below runs. A cloud session does not add a marketplace that a repository's
+settings declare
+([plugins for your organization](https://code.claude.com/docs/en/plugins/org)).
+
 > [!NOTE]
 > Up to 1.10.0 the plugin was named `m3l-groundwork-customize`. Claude Code
 > namespaces a plugin's skills under its manifest name, so the skill is now
@@ -55,7 +62,7 @@ pick a scope. Then open a project and run `/groundwork:customize`.
 ## Settings
 
 This plugin declares no options, so there is nothing to configure at install.
-`/customize` asks what it needs in its interview.
+`/groundwork:customize` asks what it needs in its interview.
 
 ## Manage the plugin
 
@@ -72,9 +79,9 @@ This plugin declares no options, so there is nothing to configure at install.
 update its plugins automatically unless you turn auto-update on. After a change
 inside a session, run `/reload-plugins` to apply it.
 
-`@monte3l/groundwork` copies the same skill into a project it bootstraps, so
-you only need the marketplace install if the project did not come from that
-CLI. The plugin's version (`.claude-plugin/plugin.json`) tracks the CLI's for
+From 2.0.0 the `@monte3l/groundwork` CLI no longer copies this skill or the
+guard hooks into a project, so the plugin is the only way to get them. The
+plugin's version (`.claude-plugin/plugin.json`) tracks the CLI's for
 display. The marketplace pins this plugin to a CLI release tag
 (`@monte3l/groundwork@X.Y.Z`), so a change here does not reach marketplace
 users when it lands on `main`: it ships after the next release
@@ -86,18 +93,16 @@ in the version this plugin's `plugin.json` currently displays.
 
 ## What it runs, fetches and writes
 
-The plugin ships the `/groundwork:customize` skill under `skills/` and eight
+The plugin ships the `/groundwork:customize` skill under `skills/` and nine
 guard hooks under `hooks/`. It ships **no MCP servers and no other scripts**,
 and nothing runs on install.
 
 ### Guard hooks
 
-The hooks are copies of the baseline's own guards in
-`templates/core/.claude/hooks/`, with their `lib/` helpers and a copy of the
-baseline's `bin/lib/signed-range.mjs`, which the push guard needs. They need
+`hooks/` is the source of these guards, with their `lib/` helpers. They need
 only Node.js built-ins, so the plugin has no dependencies to install.
-`node bin/sync-plugin-hooks.mjs` writes them and `hooks/hooks.json` from the
-baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
+`node bin/sync-plugin-hooks.mjs --check` and a test fail when a hook imports
+anything else or when `hooks/hooks.json` and the files disagree.
 
 | Hook                          | Runs on                                    | Blocks                                                                                    |
 | ----------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
@@ -111,17 +116,21 @@ baseline, and a test fails when a copy drifts, so never edit `hooks/` by hand.
 | `guard-git-push-signed.mjs`   | `Bash`                                     | A `git push` of an unsigned or unverified commit, only where git's `commit.gpgsign` is on |
 | `guard-readonly-bash.mjs`     | `Bash`                                     | A command from a read-only review agent that is not on its read allowlist                 |
 
-Each hook does nothing in a repository with no
-`.groundwork/groundwork.lock.json`, so a user-wide install never polices a
-project that did not opt in. A hook checks the repository the call acts on:
+Each hook does nothing in a repository that did not opt in, so a user-wide
+install never polices an unrelated project. A repository opts in by carrying
+`.groundwork/groundwork.lock.json`, or by enabling `groundwork@monte3l` in its
+shared `.claude/settings.json`, which is how an adopted project turns the guards
+on. `.claude/settings.local.json` does not count. A hook checks the repository the call acts on:
 for `Write` and `Edit` the one holding the target file, so a session started
 in another folder still guards a groundwork project it writes into, and for
 `Bash` the working directory's and any absolute path's in the command. The
-plugin's hooks never anchor on `CLAUDE_PROJECT_DIR`, because a user-wide
-install cannot assume the session's folder is a groundwork project. A hook
-also does nothing where the project's
-`.claude/settings.json` registers its own copy of the same hook, so the two
-never both run.
+plugin's hooks never take `CLAUDE_PROJECT_DIR` as the project to guard, because a
+user-wide install cannot assume the session's folder is a groundwork project.
+
+A hook also does nothing where the session's project has its own copy in
+`.claude/hooks/` and its `.claude/settings.json` or `.claude/settings.local.json`
+registers it, so the two do not both run. If the settings name a copy that is not
+there, the plugin's hook still runs.
 
 ### /groundwork:customize
 

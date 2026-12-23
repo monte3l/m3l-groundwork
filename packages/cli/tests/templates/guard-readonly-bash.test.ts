@@ -34,20 +34,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
 const hookSource = join(
   repoRoot,
-  "templates",
-  "core",
-  ".claude",
+  "packages",
+  "plugin",
   "hooks",
   "guard-readonly-bash.mjs",
 );
-const coreHooksLib = join(
-  repoRoot,
-  "templates",
-  "core",
-  ".claude",
-  "hooks",
-  "lib",
-);
+const coreHooksLib = join(repoRoot, "packages", "plugin", "hooks", "lib");
 
 interface GuardModule {
   classifyBashCommand: (command: string) => {

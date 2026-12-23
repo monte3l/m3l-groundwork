@@ -10,9 +10,9 @@ notes, Releases, Testing and Definition of Done, so rename one only together wit
 - **Phase A** (`packages/cli`) is an offline, deterministic Node CLI. It picks its mode from the
   target directory (`mode.ts`). **Fresh mode** writes a baseline Claude Code harness and TypeScript
   toolchain into an empty directory. **Adopt mode** surveys an established project read-only, diffs
-  the baseline against it, and writes only under `.groundwork/` plus one guarded copy of the
-  `/customize` skill. It never overwrites a project file.
-- **Phase B** (`packages/plugin`) is the `/customize` skill. It interviews the owner (fresh) or
+  the baseline against it, and writes only under `.groundwork/`. It never overwrites a project file.
+- **Phase B** (`packages/plugin`) is the `groundwork` Claude Code plugin: the guard hooks that
+  projects run, and the `/customize` skill (`/groundwork:customize` there). The skill interviews the owner (fresh) or
   reconciles the CLI's survey against the real repo (adopt), then runs a live guidance pass over
   official sources.
 

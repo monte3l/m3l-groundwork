@@ -128,6 +128,72 @@ export function checkUntouchedPlan({ repo, command, plan, packs }) {
     );
 }
 
+/** A hook file a settings entry runs, in its command or its arguments. */
+const HOOK_FILE = /\.claude\/hooks\/[\w./-]+\.mjs/g;
+
+/** Copies in a 1.x project of what the groundwork plugin runs instead. */
+const isPluginCopy = (path) =>
+  path.startsWith(".claude/hooks/guard-") ||
+  path.startsWith(".claude/skills/customize/");
+
+/** Every string in a parsed JSON value, at any depth. */
+function strings(value) {
+  if (typeof value === "string") return [value];
+  if (value === null || typeof value !== "object") return [];
+  return Object.values(value).flatMap(strings);
+}
+
+/**
+ * G3, after the apply: the move of the guards and `/customize` to the
+ * groundwork plugin (2.0.0) never leaves a project without them unasked, or
+ * with a broken hook. Every hook the settings register is on disk. Without
+ * `confirmed` (`--plugin-installed`) no copy that was in `before` is gone.
+ * With it no copy is left, in a project whose lock records them and where no
+ * pack owns one: `packs` and a `lockless` project (before 1.6.0) keep theirs.
+ *
+ * @param {{repo: string, command: string, settings?: {invalid?: string, hooks?: object}, before: object, tree: object, confirmed: boolean, lockless: boolean, packs: string[]}} run
+ */
+export function checkPluginCopies({
+  repo,
+  command,
+  settings,
+  before,
+  tree,
+  confirmed,
+  lockless,
+  packs,
+}) {
+  const paths = (files) =>
+    files instanceof Map ? [...files.keys()] : Object.keys(files);
+  const disk = new Set(paths(tree));
+  const out = [];
+  const report = (message) =>
+    out.push(finding("G3", repo, command, `after the upgrade, ${message}`));
+
+  if (settings === undefined || settings.invalid !== undefined)
+    report(
+      `.claude/settings.json: ${settings?.invalid ?? "missing from the project"}`,
+    );
+  else {
+    const registered = new Set(
+      strings(settings.hooks).flatMap((text) => text.match(HOOK_FILE) ?? []),
+    );
+    for (const path of registered)
+      if (!disk.has(path))
+        report(`the settings run ${path}, which is not on disk`);
+  }
+
+  if (!confirmed) {
+    for (const path of paths(before).filter(isPluginCopy))
+      if (!disk.has(path))
+        report(`${path} is gone, but nobody confirmed the plugin`);
+  } else if (!lockless && packs.length === 0) {
+    for (const path of [...disk].filter(isPluginCopy))
+      report(`${path} is still there, though the plugin is confirmed`);
+  }
+  return out;
+}
+
 /**
  * G3, after the apply: the whole lock and ledger match the disk, not only
  * the files the update wrote (that is G6). The lock records the candidate's

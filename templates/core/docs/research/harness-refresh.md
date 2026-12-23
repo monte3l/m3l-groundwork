@@ -9,7 +9,7 @@ surface from scratch. Updated **in place** on every run, never as a new
 dated file.
 
 This tracker has not had its first sweep yet (`last-verified=unset`). Run
-`harness-guidance` in refresh mode — or let `/customize`'s guidance pass
+`harness-guidance` in refresh mode — or let `/groundwork:customize`'s guidance pass
 seed it — to populate the sections below.
 
 ## Outstanding drift

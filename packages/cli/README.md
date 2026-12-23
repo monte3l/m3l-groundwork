@@ -57,9 +57,9 @@ npx @monte3l/groundwork my-app
 pnpm dlx @monte3l/groundwork my-app
 ```
 
-It writes the baseline, runs `git init` and `pnpm install`, and installs the
-`/customize` skill. Add `--pack <name>` to install an optional
-[pack](#packs) at the same time (`--list-packs` shows them).
+It writes the baseline, then runs `git init` and `pnpm install`. Add
+`--pack <name>` to install an optional [pack](#packs) at the same time
+(`--list-packs` shows them).
 
 **An existing project.** Run the CLI from the project's root, or pass its path.
 It detects that the directory already looks like a project and switches to
@@ -75,19 +75,28 @@ npx @monte3l/groundwork .
 pnpm dlx @monte3l/groundwork .
 ```
 
-It writes a report and staged copies of what it would add under
-`.groundwork/`, plus one guarded copy of the `/customize` skill.
+It writes a report and staged copies of what it would add, all under
+`.groundwork/`.
 
-**Then, in either case:**
+**Then, in either case,** install the groundwork plugin once and open the
+project in Claude Code:
 
 ```bash
 cd my-app        # or stay in your existing project
+claude plugin marketplace add monte3l/m3l-plugins
+claude plugin install groundwork@monte3l
 claude           # open the project in Claude Code
 ```
 
-Run `/customize` inside Claude Code. For a new project it interviews you and
-tailors the baseline. For an existing one it first reconciles the survey
+Run `/groundwork:customize` inside Claude Code. For a new project it interviews
+you and tailors the baseline. For an existing one it first reconciles the survey
 against your repo and confirms each change with you before editing anything.
+
+> [!IMPORTANT]
+> The plugin also runs the guard hooks. A new project's `.claude/settings.json`
+> names the plugin, but that does not install it, so every contributor runs the
+> two `claude plugin` commands once. Until then no guard hook runs. See
+> ["The groundwork plugin"](#the-groundwork-plugin).
 
 > [!NOTE]
 > Earlier releases shipped on other [dist-tags](https://github.com/monte3l/m3l-groundwork/blob/main/docs/glossary.md#dist-tag).
@@ -108,8 +117,8 @@ runtime dependencies that writes the baseline. It makes no network call
 beyond the final package install (and the opt-in `--fetch-base` of an
 update), and the same input always produces the same output.
 
-**Phase B** (`packages/plugin`) is adaptive: the [`/customize`](https://github.com/monte3l/m3l-groundwork/blob/main/docs/glossary.md#customize)
-skill, which interviews you (or, for an existing project, reconciles the
+**Phase B** (`packages/plugin`) is adaptive: the groundwork Claude Code
+plugin's [`/groundwork:customize`](https://github.com/monte3l/m3l-groundwork/blob/main/docs/glossary.md#customize) skill, which interviews you (or, for an existing project, reconciles the
 CLI's survey against the real repo) and then sweeps current official
 TypeScript and Anthropic sources, so the result reflects upstream guidance
 today rather than whenever this repo last shipped.
@@ -123,18 +132,17 @@ The mode is auto-detected from the target directory; `--fresh` and `--adopt`
 override it. `--add-pack`, `--register-pack`, `--update` and `--record-update`
 skip detection: they work on a project that one of the two modes already set up.
 
-| Mode              | When                                                                    | What it does                                                                                                                                                                                                                                                                                                                    |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fresh**         | The target is empty or missing                                          | Writes the full baseline, installs any `--pack`, installs the `/customize` skill, records what it wrote in `.groundwork/` (a lock, a base snapshot and a pack ledger), runs `git init`, then `pnpm install`.                                                                                                                    |
-| **Adopt**         | The target already looks like a project                                 | Surveys it read-only and writes `.groundwork/`: an inventory, a report, inert `.staged` copies of the baseline files it would add (`.groundwork/baseline/`) and of the packs (`.groundwork/packs/`). It writes only under `.groundwork/`, plus one guarded copy of the `/customize` skill, and never overwrites a project file. |
-| **Add-pack**      | `--add-pack <name>` on a bootstrapped or adopted project                | Stages each named pack as inert `.staged` copies plus a `plan.json` survey under `.groundwork/add-pack/<name>/`, for `/customize add-pack` to install. Beyond `add-pack/<name>/` it creates only `.groundwork/` and `.groundwork/add-pack/` when they are absent, and writes nothing else.                                      |
-| **Register-pack** | `--register-pack <name>` on a project that already has the pack's files | Records each named pack in `.groundwork/installed-packs.json` with the hash of every pack file the project has, the absent ones as dropped, and the release those files match. Writes only the ledger, creating `.groundwork/` when it is absent.                                                                               |
-| **Update**        | `--update` on a bootstrapped or adopted project                         | Stages new files, three-way merges, the new lock and a `plan.json` under `.groundwork/update/`, for `/customize update` to apply. It writes nothing outside `.groundwork/update/`.                                                                                                                                              |
-| **Record-update** | `--record-update` after `/customize update` applied a staged update     | Reads what each file now holds, writes the lock, `.groundwork/base/` and the ledger entries of the packs the update touched, and deletes `.groundwork/update/`. It writes nothing outside `.groundwork/`.                                                                                                                       |
+| Mode              | When                                                                           | What it does                                                                                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fresh**         | The target is empty or missing                                                 | Writes the full baseline, installs any `--pack`, records what it wrote in `.groundwork/` (a lock, a base snapshot and a pack ledger), runs `git init`, then `pnpm install`.                                                                                                                           |
+| **Adopt**         | The target already looks like a project                                        | Surveys it read-only and writes `.groundwork/`: an inventory, a report, inert `.staged` copies of the baseline files it would add (`.groundwork/baseline/`) and of the packs (`.groundwork/packs/`). It writes only under `.groundwork/` and never overwrites a project file.                         |
+| **Add-pack**      | `--add-pack <name>` on a bootstrapped or adopted project                       | Stages each named pack as inert `.staged` copies plus a `plan.json` survey under `.groundwork/add-pack/<name>/`, for `/groundwork:customize add-pack` to install. Beyond `add-pack/<name>/` it creates only `.groundwork/` and `.groundwork/add-pack/` when they are absent, and writes nothing else. |
+| **Register-pack** | `--register-pack <name>` on a project that already has the pack's files        | Records each named pack in `.groundwork/installed-packs.json` with the hash of every pack file the project has, the absent ones as dropped, and the release those files match. Writes only the ledger, creating `.groundwork/` when it is absent.                                                     |
+| **Update**        | `--update` on a bootstrapped or adopted project                                | Stages new files, three-way merges, the new lock and a `plan.json` under `.groundwork/update/`, for `/groundwork:customize update` to apply. It writes nothing outside `.groundwork/update/`.                                                                                                         |
+| **Record-update** | `--record-update` after `/groundwork:customize update` applied a staged update | Reads what each file now holds, writes the lock, `.groundwork/base/` and the ledger entries of the packs the update touched, and deletes `.groundwork/update/`. It writes nothing outside `.groundwork/`.                                                                                             |
 
-That copy lands at `.claude/skills/customize/`, or at `.groundwork/customize/`
-when something already there blocks it. It is where the real work happens: it reads the survey, confirms
-each change with you, and only then edits your project.
+After an adopt run, `/groundwork:customize` does the real work: it reads the
+survey, confirms each change with you, and only then edits your project.
 
 ## Packs
 
@@ -148,7 +156,7 @@ the wiring contract.
 | Pack             | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `harness-extras` | The compaction-handoff hook pair, the decision gate prompt hook and a shell portability guard.                                                                                                                                                                                                                                                                                                                                                                         |
-| `statusline`     | A five-row Claude Code status line plus a `subagent-rows` mod for the agent panel (Claude Code 2.1.326+), width-fit to the terminal. Sets the `statusLine` key. Optional m3l-design colors, offered by `/customize` and never on by default.                                                                                                                                                                                                                           |
+| `statusline`     | A five-row Claude Code status line plus a `subagent-rows` mod for the agent panel (Claude Code 2.1.326+), width-fit to the terminal. Sets the `statusLine` key. Optional m3l-design colors, offered by `/groundwork:customize` and never on by default.                                                                                                                                                                                                                |
 | `quality`        | A per-file size ratchet gate over `src/` and `tests/`, and a read-only `type-design-analyzer` review agent. Adopt-capable, recommended for every project kind.                                                                                                                                                                                                                                                                                                         |
 | `frontend`       | A read-only `ui-reviewer` accessibility agent (static WCAG 2.2 review) and a `new-component` skill that mirrors a sibling component. Recommended for the `frontend` kind only.                                                                                                                                                                                                                                                                                         |
 | `service`        | A read-only `performance-analyzer` agent (static review for blocking calls and unbounded work; profiling is reported as `NOT CHECKED`) and an `api-doc` skill that writes an OpenAPI description from the routes the code defines. Recommended for the `service` kind only.                                                                                                                                                                                            |
@@ -163,12 +171,12 @@ the wiring contract.
 In fresh mode `--pack` installs a pack directly and records it in the ledger. In adopt mode the CLI only
 surveys which packs apply and stages them under `.groundwork/packs/` (and
 the baseline files it would add under `.groundwork/baseline/`);
-`/customize` installs from there after you confirm.
+`/groundwork:customize` installs from there after you confirm.
 
 To add a pack to a project that is already set up, run
-`npx @monte3l/groundwork . --add-pack <name>`, then `/customize add-pack <name>`
-in Claude Code. The CLI only stages the pack. `/customize add-pack` shows its
-plan, asks before writing anything, installs it, and records it in
+`npx @monte3l/groundwork . --add-pack <name>`, then
+`/groundwork:customize add-pack <name>` in Claude Code. The CLI only stages the
+pack. The skill shows its plan, asks before writing anything, installs it, and records it in
 `.groundwork/installed-packs.json`, a ledger to commit so every clone knows
 which packs the project has.
 
@@ -187,7 +195,7 @@ whose files are present is refused: install it with `--add-pack` instead.
 installed by an older release and the pack has changed since. The check is
 offline: the CLI ships a history of every release's pack files. To refresh an
 outdated pack, stage it again with `npx @monte3l/groundwork . --add-pack <name>
---reinstall` and run `/customize add-pack <name>`. A pack the ledger does not
+--reinstall` and run `/groundwork:customize add-pack <name>`. A pack the ledger does not
 list is never reported as outdated; record it first with `--register-pack`.
 
 ## Updating a project
@@ -220,7 +228,7 @@ Then come up to four sections, each printed only when it has something to say:
   `package.json` or settings file that both sides changed is merged key by key (a
   dependency bump no longer conflicts with the rest of `devDependencies`) and only
   conflicts on a key both sides changed, and files you changed but groundwork did
-  not are left alone and not listed. Files that `/customize` tailored for you,
+  not are left alone and not listed. Files that `/groundwork:customize` tailored for you,
   such as a `pnpm` command rewritten to `npm`, stay yours unless groundwork also
   changed them. Add `--verbose` to list every file with the reason for its group.
 - `Notes`: every comparison that could not run, including the preview of what an
@@ -234,7 +242,7 @@ Then come up to four sections, each printed only when it has something to say:
   (`npx @monte3l/groundwork@1.6.1 ./my-project --update`), with the directory
   single-quoted when it holds a space or another shell character, repeating
   `--base-version`, and adding `--fetch-base` when you passed it or when some
-  file's base is known only by its hash; then `/customize update`.
+  file's base is known only by its hash; then `/groundwork:customize update`.
 
 When comparisons were skipped the verdict says so
 (`Up to date, but 2 comparison(s) were skipped -- see Notes`), so a bare "up to
@@ -244,27 +252,28 @@ stays `0`. Exit `0` means up to date and exit `3` means an update is available,
 so a CI job or a hook can act on it. Run it with `@latest` to compare against the newest release.
 
 To stage the update, run `npx @monte3l/groundwork <dir> --update`, the same
-two-step shape as adding a pack: the CLI stages and `/customize update` applies.
+two-step shape as adding a pack: the CLI stages and `/groundwork:customize update`
+applies.
 The CLI writes only under `.groundwork/update/` (the emitted project's
 `.gitignore` ignores it) and never changes your files. For each file it stages
 the new version, the three-way result where both sides changed it (text files go
 through `git merge-file`, JSON files merge key by key), the new lock, the
-current `/customize` skill files and a `plan.json` listing every file, what
+current customize skill files and a `plan.json` listing every file, what
 would happen to it and the hash of everything staged, written last. A file with
 conflicting changes is staged with conflict markers for you to resolve, and is
 never applied with markers in it. Running it twice on an unchanged project gives
 the same plan, so a teammate can re-run it and compare. When nothing would
 change, it prints `already up to date` and writes nothing.
 
-Then run `/customize update` in Claude Code. If your project's copy of the skill
-predates `update`, refresh it first from `.groundwork/update/customize/`; the
-CLI's `next:` line says so. `/customize update` checks the plan and the hash of
-every staged file, shows you the plan, and refuses to go on when any file it
+Then run `/groundwork:customize update` in Claude Code, with the
+[groundwork plugin](#the-groundwork-plugin) installed. It checks the plan and the
+hash of every staged file, shows you the plan, and refuses to go on when any file it
 would touch has uncommitted changes (unrelated dirty files are fine). It then
 creates a branch `groundwork/update-<from>-to-<to>`, asks once for the
 defaults and once more for each conflict, review or rename (keep yours, take
 groundwork's, resolve together, or skip), applies the files and any outdated
-packs, refreshes its own skill copy last and runs your project's gate. To record
+packs, and runs your project's gate. A project that still has its own
+`/customize` copy from 1.x gets that copy refreshed or removed last. To record
 the result it runs `npx @monte3l/groundwork . --record-update`, which reads what
 each file now holds, writes the new lock, base snapshot and pack ledger, and
 deletes `.groundwork/update/`. It offers a commit but never pushes. Commit
@@ -272,6 +281,11 @@ deletes `.groundwork/update/`. It offers a commit but never pushes. Commit
 `.groundwork/installed-packs.json`, so teammates share the same update state.
 Choices you made earlier (kept or declined files) are remembered and are not
 asked again unless groundwork changed that file since.
+
+A project set up by a 1.x release has its own copies of the guard hooks and of
+the `/customize` skill. An update keeps and refreshes them until you say the
+plugin that replaces them is installed, with `--update --plugin-installed`. See
+["Upgrading to 2.0.0"](#upgrading-to-200).
 
 A file you and groundwork both changed needs its base text to merge. When that
 base is known only by its hash (its `.groundwork/base/` copy is missing and the
@@ -293,7 +307,7 @@ matches the recorded hash, and `plan.json` records whether a fetch ran
 | `--adopt`                | Force adopt mode, even if the target looks empty.                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--fresh`                | Force fresh mode, even if the target looks like an existing project.                                                                                                                                                                                                                                                                                                                                                                       |
 | `--pack <name>`          | Install an opt-in pack from `templates/packs/` (fresh mode only; repeatable).                                                                                                                                                                                                                                                                                                                                                              |
-| `--add-pack <name>`      | Stage a pack into an already bootstrapped or adopted project, under `.groundwork/add-pack/<name>/`, for `/customize add-pack` to install (repeatable). Creates `.groundwork/` and `.groundwork/add-pack/` if absent; writes nothing else.                                                                                                                                                                                                  |
+| `--add-pack <name>`      | Stage a pack into an already bootstrapped or adopted project, under `.groundwork/add-pack/<name>/`, for `/groundwork:customize add-pack` to install (repeatable). Creates `.groundwork/` and `.groundwork/add-pack/` if absent; writes nothing else.                                                                                                                                                                                       |
 | `--register-pack <name>` | Record a pack whose files are already in the project, writing only `.groundwork/installed-packs.json` (repeatable).                                                                                                                                                                                                                                                                                                                        |
 | `--reinstall`            | With `--add-pack`: stage a pack the project already has installed.                                                                                                                                                                                                                                                                                                                                                                         |
 | `--list-packs [<dir>]`   | Print a table of every available pack (its modes and a one-line summary) and exit. With a directory, print instead each pack's status in that project (installed, outdated, damaged, partial, not installed or undetermined) and what a damaged, partial or outdated one is missing, without writing anything. A pack the project's ledger lists but whose files are missing reads `damaged`; `--add-pack <name> --reinstall` restages it. |
@@ -302,8 +316,9 @@ matches the recorded hash, and `plan.json` records whether a fetch ran
 | `--fetch-base`           | With `--check-update` or `--update`: when a file's base is known only by its hash (or with `--base-version`), fetch that release with `npm pack` and compare against its files. The only network step of an update; needs `npm`.                                                                                                                                                                                                           |
 | `--verbose`              | With `--check-update`: list every file an update would touch, with its reason, and every subject of a merged note.                                                                                                                                                                                                                                                                                                                         |
 | `--json`                 | With `--list-packs` or `--check-update`: print one JSON document on stdout instead of the text (see [Scripting](#scripting)). With any other command it is a usage error (exit `2`); `--json --help` and `--json --version` still print the text.                                                                                                                                                                                          |
-| `--update`               | Stage an update for a project that is already set up, under `.groundwork/update/`: the new files, three-way merge results, the new lock and a plan. Writes nothing else; `/customize update` applies it. Needs a directory.                                                                                                                                                                                                                |
-| `--record-update`        | Record an update `/customize update` applied: works out from each file's hash what was applied, kept, skipped, resolved or deleted, then writes the lock, `.groundwork/base/` and the ledger entry of each pack the update touched, and deletes `.groundwork/update/`. Writes only under `.groundwork/`. Must be the release that staged the plan.                                                                                         |
+| `--update`               | Stage an update for a project that is already set up, under `.groundwork/update/`: the new files, three-way merge results, the new lock and a plan. Writes nothing else; `/groundwork:customize update` applies it. Needs a directory.                                                                                                                                                                                                     |
+| `--plugin-installed`     | With `--update`: you installed the groundwork plugin, so the update also removes the unedited guard hooks and `/customize` copy it replaces. Without it, an update keeps them.                                                                                                                                                                                                                                                             |
+| `--record-update`        | Record an update `/groundwork:customize update` applied: works out from each file's hash what was applied, kept, skipped, resolved or deleted, then writes the lock, `.groundwork/base/` and the ledger entry of each pack the update touched, and deletes `.groundwork/update/`. Writes only under `.groundwork/`. Must be the release that staged the plan.                                                                              |
 | `--kept <path>`          | With `--record-update`: you kept your unchanged copy of this file rather than skipping it, so the lock records it `kept` (repeatable).                                                                                                                                                                                                                                                                                                     |
 | `--skipped <path>`       | With `--record-update`: you skipped this file, which changed since the update was staged, rather than resolving it (repeatable).                                                                                                                                                                                                                                                                                                           |
 | `--help`, `--version`    | Print usage, or the CLI's version.                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -476,9 +491,11 @@ pnpm build
 node packages/cli/bin/m3l-groundwork.mjs ../my-new-project
 ```
 
-The `/customize` skill is also available in the `groundwork` Claude Code
-plugin, as `/groundwork:customize`, together with the baseline's guard hooks.
-The hooks act only in a project that carries a groundwork lock:
+### The groundwork plugin
+
+The `groundwork` Claude Code plugin ships the `/groundwork:customize` skill and
+the nine guard hooks. The CLI copies neither into your project, so each
+contributor installs the plugin once:
 
 ```bash
 claude plugin marketplace add monte3l/m3l-plugins
@@ -490,7 +507,20 @@ claude plugin install groundwork@monte3l
 /plugin install groundwork@monte3l
 ```
 
-The first pair runs in your shell, the second inside a Claude Code session.
+The first pair runs in your shell, the second inside a Claude Code session. Add
+`--scope project` to the install command to record the plugin in the project's
+`.claude/settings.json`, which a fresh project already does.
+
+- **Naming the plugin in `settings.json` does not install it.** Until a
+  contributor runs the commands above, no guard hook runs for them.
+- **A cloud session does not add a marketplace that a repository's settings
+  declare** ([plugins for your organization](https://code.claude.com/docs/en/plugins/org)),
+  so expect no guards there.
+- **The guards act only where a project opts in:** it carries
+  `.groundwork/groundwork.lock.json`, or its shared `.claude/settings.json` enables
+  `groundwork@monte3l`. A guard also stands down where the project has and
+  registers its own copy of the same hook, so nothing runs twice.
+
 Settings and management are in the
 [plugin README](https://github.com/monte3l/m3l-groundwork/blob/main/packages/plugin/README.md).
 
@@ -530,29 +560,22 @@ toolchain, that run as part of `pnpm verify`.
 
 The baseline is deliberately [capped](https://github.com/monte3l/m3l-groundwork/blob/main/docs/glossary.md#cap): at most 5
 agents, 8 skills, 10 hooks, 3 CI workflows and 12 root scripts. Anything
-useful beyond that ships as a pack instead.
+useful beyond that ships as a pack instead. Only one hook,
+`post-edit-verify.mjs`, is a file in the project; the guard hooks come from the
+[groundwork plugin](#the-groundwork-plugin).
 
-## Then run /customize
+Before it writes anything, fresh mode checks that no directory component of a
+destination below the target directory, and no existing file the baseline or a
+`--pack` would write, is a symlink (or a non-directory where a directory is
+needed). If one is, it refuses and writes nothing. The target directory itself
+and its ancestors are not checked, and neither are the `.git` directory
+`git init` creates and the `node_modules` the install step fills: a symlink
+there is followed.
 
-The skill lands at `.claude/skills/customize/` in the target project. Open it
-in Claude Code and run `/customize`.
+## Then run /groundwork:customize
 
-In adopt mode the CLI never removes or overwrites anything the project owns
-there. A `.claude/skills/customize/` that holds only files with none of the
-skill's names is used as is, and the skill is added beside them. If the
-project already owns an entry under one of the skill's names, the CLI writes
-the skill to `.groundwork/customize/` instead and says so; Claude Code does
-not load that copy, so run the plugin's `/customize` or replace the project's
-copy yourself. If `.claude`, `.claude/skills` or `.claude/skills/customize` is
-a symlink or not a directory, no project copy exists: fix that path, copy the
-staged skill into place, or run the plugin's `/customize`. Fresh mode with
-`--force` does replace an existing skill copy. Fresh mode also checks, before
-it writes anything, that no directory component of a destination below the target directory and no existing
-file the baseline or a `--pack` would write is a symlink (or a non-directory
-where a directory is needed); the same check covers the `/customize` skill copy's destination. If one fails, it refuses and writes nothing. The
-target directory itself and its ancestors are not checked, and neither are
-the `.git` directory `git init` creates and the `node_modules` the install step
-fills: a symlink there is followed.
+With the [groundwork plugin](#the-groundwork-plugin) installed, open the project
+in Claude Code and run `/groundwork:customize`.
 
 - **Fresh project:** a short interview (project kind, runtime target, test
   strictness, CI depth) tailors the baseline, then a guidance sweep checks the
@@ -571,7 +594,7 @@ is the real acceptance test: it
 bootstraps throwaway projects with the built CLI and runs their own
 `pnpm verify`. It is slow and touches the network, so it is not part of
 `pnpm verify`; run it yourself after any change to `packages/cli/src/`,
-`templates/core/` or the `/customize` skill. `pnpm eval` makes paid model
+`templates/core/` or the customize skill. `pnpm eval` makes paid model
 calls and never runs in CI.
 
 See [`CONTRIBUTING.md`](https://github.com/monte3l/m3l-groundwork/blob/main/CONTRIBUTING.md) for the full setup and PR workflow.
@@ -582,7 +605,7 @@ See [`CONTRIBUTING.md`](https://github.com/monte3l/m3l-groundwork/blob/main/CONT
 `@monte3l/groundwork` is released, published, and verified, and
 [`CLAUDE.md`](https://github.com/monte3l/m3l-groundwork/blob/main/CLAUDE.md#releases) for the full design.
 
-The `/customize` plugin has no release of its own. The central
+The groundwork plugin has no release of its own. The central
 `monte3l/m3l-plugins` marketplace lists it pinned to a CLI release tag
 (`@monte3l/groundwork@X.Y.Z`), so a plugin change reaches marketplace users
 only after the next CLI release **and** a pin-bump PR in `monte3l/m3l-plugins`.
@@ -619,10 +642,10 @@ everything else that goes wrong at run time. Exit `3` is only ever returned by
 | `--name` is not a valid npm package name, or a `--pack` value is not a valid pack name                                                                                                                                                                                                                                                                                                                 | 2    | Prints the rule it broke and a pointer to `--help`.                                                                                                                                               |
 | Unknown `--pack`                                                                                                                                                                                                                                                                                                                                                                                       | 2    | Lists the available packs.                                                                                                                                                                        |
 | `--pack` for a pack without fresh mode                                                                                                                                                                                                                                                                                                                                                                 | 2    | Says the pack does not support fresh mode and lists its modes.                                                                                                                                    |
-| Adopt mode with `--adopt` and a missing target directory, `--force` or `--pack`                                                                                                                                                                                                                                                                                                                        | 2    | Adopt never overwrites project files and surveys every pack itself; run `/customize` to install a pack.                                                                                           |
+| Adopt mode with `--adopt` and a missing target directory, `--force` or `--pack`                                                                                                                                                                                                                                                                                                                        | 2    | Adopt never overwrites project files and surveys every pack itself; run `/groundwork:customize` to install a pack.                                                                                |
 | Windows, fresh mode                                                                                                                                                                                                                                                                                                                                                                                    | 1    | Refuses before writing anything: Linux and macOS only. Adopt mode, `--help`, `--version` and `--list-packs` still run.                                                                            |
 | Fresh target is not empty and `--force` is absent                                                                                                                                                                                                                                                                                                                                                      | 1    | Refuses; pass `--force` to overwrite, or `--adopt` to survey it.                                                                                                                                  |
-| Fresh mode, `/customize` skill install fails                                                                                                                                                                                                                                                                                                                                                           | 1    | The project is already written and `git init` and `pnpm install` did not run. Re-run with `--fresh --force` plus your original `--name`, `--pack` and `--skip-install`; a plain re-run adopts it. |
+| Fresh mode, writing the `.groundwork/` record fails                                                                                                                                                                                                                                                                                                                                                    | 1    | The project is already written and `git init` and `pnpm install` did not run. Re-run with `--fresh --force` plus your original `--name`, `--pack` and `--skip-install`; a plain re-run adopts it. |
 | Fresh mode, `git init` fails                                                                                                                                                                                                                                                                                                                                                                           | 1    | The project is left written. Run `git init` (and `pnpm install` unless `--skip-install`) yourself.                                                                                                |
 | Fresh mode, `pnpm install` fails                                                                                                                                                                                                                                                                                                                                                                       | 1    | The project is left written without dependencies. Run `pnpm install` there yourself.                                                                                                              |
 | Adopt mode fails after it starts deleting the previous run's files                                                                                                                                                                                                                                                                                                                                     | 1    | The message names which of `inventory.json`, `adoption-report.md` and `adoption-decisions.json` were removed; fix the cause and re-run. A removed `adoption-decisions.json` is not recreated.     |
@@ -641,6 +664,7 @@ everything else that goes wrong at run time. Exit `3` is only ever returned by
 | `--update` on a missing or non-directory target, a half-adopted project, a project that is neither adopted nor bootstrapped, an unreadable lock or one newer than the CLI, a base release it cannot find, or a `.groundwork` or `.groundwork/update` that is a symlink or not a directory                                                                                                              | 2    | Nothing is written. The message says what to do.                                                                                                                                                  |
 | `--check-update --fetch-base` or `--update --fetch-base` cannot fetch the base release: `npm` is missing, the registry is unreachable, the release was never published, or its tarball is corrupt or holds an unsafe entry                                                                                                                                                                             | 2    | Nothing is written. Re-run without `--fetch-base` (files whose base is known only by hash stay for review), or pass the right `--base-version`.                                                   |
 | `--update` fails while staging                                                                                                                                                                                                                                                                                                                                                                         | 1    | The previous `.groundwork/update/`, if any, is left exactly as it was; the message names the cause.                                                                                               |
+| `--plugin-installed` without `--update`                                                                                                                                                                                                                                                                                                                                                                | 2    | Says to add `--update` or drop the flag.                                                                                                                                                          |
 | `--record-update` with any other mode or pack flag; `--kept` or `--skipped` without `--record-update`                                                                                                                                                                                                                                                                                                  | 2    | Names the conflicting flags.                                                                                                                                                                      |
 | `--record-update` with no staged update, a plan from another project or CLI release, a lock changed since staging (an update already recorded), a staged file whose hash no longer matches the plan, an invalid ledger, a `--kept` or `--skipped` path the files contradict, a rename whose two paths are both present or both absent, or a file recorded as applied that still holds conflict markers | 2    | Nothing is written. The message names the file or flag.                                                                                                                                           |
 | `--record-update` fails while writing                                                                                                                                                                                                                                                                                                                                                                  | 1    | The message names the cause. `.groundwork/update/` is kept until the lock is written, so re-running it after fixing the cause works.                                                              |
@@ -690,22 +714,38 @@ exact strings.
 The CLI never edits your `.gitignore`: the closing note says so and leaves
 the choice to you.
 
-## Coming in 2.0.0
+## Upgrading to 2.0.0
 
-1.10.0 is the warning release that the [deprecation rule](#versioning-policy)
-promises, and 1.11.x is the last 1.x line. 2.0.0 follows at least two weeks
-after the release that first prints each warning. From 1.10.0, a fresh
-bootstrap, an adoption, `--add-pack`, `--check-update` and `--update` print
-a `Coming in 2.0.0:` block on stderr, with only the lines that apply to the
-project. The decision gate line is added in 1.11.0, so its two weeks count
-from 1.11.0. Nothing changes behaviour in 1.10.x or 1.11.x.
+2.0.0 moves the guard hooks and the `/customize` skill into the
+[groundwork plugin](#the-groundwork-plugin), so a project no longer carries its
+own copies. 1.10.0 and 1.11.0 warned about each change. No update removes a
+guard until you confirm that the plugin which replaces it is installed.
 
-| Change in 2.0.0                                  | What changes                                                                                                                                                                                                                                                                                    | Who is warned                                                                          |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `/customize` becomes `/groundwork:customize`     | The skill ships in the groundwork Claude Code plugin, under the plugin's name                                                                                                                                                                                                                   | Every run of the five commands above                                                   |
-| Hook copies stop                                 | 2.0.0 no longer copies the baseline's guard hooks into `.claude/hooks/`: the groundwork plugin runs them. Upgrading removes only the hook files recorded in `.groundwork/groundwork.lock.json` as placed by the baseline. Any other file under `.claude/hooks/`, a pack's hooks included, stays | A run that writes or stages the baseline's hooks, or a project whose lock records them |
-| `guard-readonly-bash` replaces the decision gate | The baseline runs `guard-readonly-bash` in place of `inject-decision-gate`, which moves to the `harness-extras` pack. Add that pack to keep the decision gate                                                                                                                                   | A project whose lock records `inject-decision-gate` as placed by the baseline          |
-| Not a break: the Node 22 floor stays             | The `engines.node` floor stays at 22.13 in 2.0.0, until Node 22's end of life on 30 April 2027. Move to Node 24 or later before then                                                                                                                                                            | A run on Node 22                                                                       |
+1. Install the plugin, and have every contributor do the same:
+   `claude plugin marketplace add monte3l/m3l-plugins`, then
+   `claude plugin install groundwork@monte3l --scope project`.
+2. Stage the update and confirm the plugin:
+   `npx @monte3l/groundwork@latest . --update --plugin-installed`.
+3. Run `/groundwork:customize update` in Claude Code to review and apply it.
+
+| Change                                                    | What an update does                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/customize` is now `/groundwork:customize`               | With `--plugin-installed`, removes the project's own unedited copy, so the two do not sit side by side. An edited copy stays                                                                                                                                                                                                                            |
+| The plugin runs the guard hooks                           | With `--plugin-installed`, removes each unedited guard hook the lock records as the baseline's, together with its entry in `.claude/settings.json`. An edited guard, a guard a pack installed, a guard one of your own scripts uses and your own hooks stay, still registered. `post-edit-verify.mjs` always stays, because the plugin does not ship it |
+| `inject-decision-gate` moved to the `harness-extras` pack | Removes an unedited copy that no installed pack owns, with or without the flag. Run `--add-pack harness-extras` to keep it                                                                                                                                                                                                                              |
+| `guard-readonly-bash` joined the guards                   | Nothing: the plugin runs it, and an update never adds a copy                                                                                                                                                                                                                                                                                            |
+| Not a break: Node 22                                      | The `engines.node` floor stays at 22.13 until Node 22's end of life on 30 April 2027. Move to Node 24 or later before then                                                                                                                                                                                                                              |
+
+Without `--plugin-installed`, in a script or CI job as much as in a terminal, an
+update keeps every guard and the `/customize` copy and refreshes them as 1.x did.
+The CLI does not check whether the plugin is installed: the flag is your word for
+it. When it cannot drop the hooks' entries from `.claude/settings.json` by itself,
+which is always so in an adopted project, it keeps the hooks and says which
+entries to remove by hand first. It also keeps them all when it cannot read every
+script in `.claude/hooks/` and `bin/`, because one of those may use a guard.
+
+A run that has something to say about these changes ends with an
+`Upgrade notes:` block on stderr, with only the lines that apply to the project.
 
 ## Versioning policy
 
@@ -724,7 +764,7 @@ examples. From 1.0.0, the public API is:
    and in the report as `**Mode:** adopt -- <signal>`; the signals are
    listed under [Mode signals](#mode-signals).
 2. **`.groundwork/inventory.json`** -- a `schemaVersion` bump that
-   `/customize` can't read is a breaking change.
+   `/groundwork:customize` can't read is a breaking change.
 3. **`.groundwork/adoption-report.md`'s section headings**, listed under
    [Report headings](#report-headings).
 4. **`.groundwork/packs/` and `.groundwork/baseline/` staging layouts**, and
@@ -744,14 +784,14 @@ examples. From 1.0.0, the public API is:
    deletes them.
 6. **The `engines.node` floor** -- narrowing it is breaking; widening it
    isn't.
-7. **`/customize`'s invocation name**, and the promise that it reads every
+7. **`/groundwork:customize`'s invocation name**, and the promise that it reads every
    inventory `schemaVersion` the CLI has ever emitted since 1.0.
 
 **Not covered by this policy:** the **contents** of the baseline the CLI
 emits (`templates/core/`, `templates/packs/`). What a fresh bootstrap
 writes into your project follows current upstream TypeScript and Anthropic
 guidance and can change in a minor release -- that's the whole point of
-`/customize`'s live guidance sweep. Also not covered: internal modules
+`/groundwork:customize`'s live guidance sweep. Also not covered: internal modules
 (anything under `packages/*/src/` not listed above) and the exact prose of
 `adoption-report.md`'s body.
 

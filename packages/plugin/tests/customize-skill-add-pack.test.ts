@@ -908,9 +908,12 @@ describe("add-pack.md -- a pack with a path not applied (M3L-369)", () => {
 });
 
 describe("step-0-reconcile.md -- files the sandbox protects (M3L-369)", () => {
-  it("tells the user to delete the stale project-local copy and re-run the CLI in their own terminal, because the sandbox can refuse a shell command", () => {
+  it("tells the user to install the plugin and run /groundwork:customize instead of a 1.x project-local copy, and to delete the old copy in their own terminal, which discards its edits", () => {
     expect(step0).toMatch(
-      /have the user delete that directory and re-run `npx @monte3l\/groundwork \.` in their own terminal, because Claude Code's sandbox can refuse both to a shell command/i,
+      /neither `\/plugin update` nor the CLI refreshes it\.\s+Have the user install\s+the plugin \(`claude plugin marketplace add monte3l\/m3l-plugins`, then\s+`claude plugin install groundwork@monte3l`\) and run\s+`\/groundwork:customize` instead\./i,
+    );
+    expect(step0).toMatch(
+      /delete the old copy in their own\s+terminal, which discards any edits the project made to it/i,
     );
   });
 

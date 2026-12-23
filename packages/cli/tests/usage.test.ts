@@ -67,6 +67,7 @@ describe("USAGE", () => {
     "--reinstall",
     "--check-update",
     "--update",
+    "--plugin-installed",
     "--base-version",
     "--fetch-base",
     "--help",
@@ -75,6 +76,22 @@ describe("USAGE", () => {
     "-v",
   ])("mentions %s", (flag) => {
     expect(USAGE).toContain(flag);
+  });
+
+  it("documents --plugin-installed in the Updates group, after --update and before the next section", () => {
+    const line =
+      "  --plugin-installed      With --update: you installed the groundwork plugin, so also remove the unedited guard hooks and /customize copy it replaces";
+    expect(USAGE).toContain(line);
+    expect(USAGE.indexOf(line)).toBeGreaterThan(USAGE.indexOf("  --update "));
+    expect(USAGE.indexOf(line)).toBeLessThan(USAGE.search(/^Other/m));
+  });
+
+  it("names the skill /groundwork:customize everywhere, except the one phrase that names the old copy a project still holds", () => {
+    const rest = USAGE.replaceAll("/groundwork:customize", "").replace(
+      "and /customize copy it replaces",
+      "",
+    );
+    expect(rest).not.toContain("/customize");
   });
 
   it("does not leak the repo-internal templates/packs path", () => {
@@ -86,8 +103,8 @@ describe("USAGE", () => {
     expect(USAGE.replaceAll(/\s+/g, " ")).not.toContain("cannot be combined");
   });
 
-  it("is at most 40 lines", () => {
-    expect(USAGE.trimEnd().split("\n").length).toBeLessThanOrEqual(40);
+  it("is at most 41 lines", () => {
+    expect(USAGE.trimEnd().split("\n").length).toBeLessThanOrEqual(41);
   });
 
   it("includes at least 4 example command lines", () => {

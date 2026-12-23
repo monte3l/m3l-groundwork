@@ -130,19 +130,23 @@ export function countProjectCaps(
 
 /**
  * Counts every capped artifact category at `templateRoot`
- * (`templates/core`). The `skills` count adds 1 for the `/customize` skill,
- * which ships via the plugin copy rather than as a `templates/core` file --
- * see `plugin.ts`.
+ * (`templates/core`), as {@link countProjectCaps} does. Nothing is added for
+ * the `/customize` skill or the guard hooks: the groundwork plugin ships
+ * them, and the CLI copies neither into a project.
+ *
+ * @example
+ * ```ts
+ * const baseline = countBaselineCaps("/path/to/templates/core");
+ * console.log(`${String(baseline.skills)} skills`);
+ * ```
  */
 export function countBaselineCaps(templateRoot: string): CapCounts {
-  const raw = countProjectCaps(templateRoot);
-  return { ...raw, skills: raw.skills + 1 };
+  return countProjectCaps(templateRoot);
 }
 
 /**
  * Counts every capped artifact category under a pack's `files/` root --
- * the same shape as {@link countBaselineCaps} but without the `/customize`
- * adjustment, since a pack never ships that skill. Used to verify a pack's
+ * the same shape as {@link countBaselineCaps}. Used to verify a pack's
  * declared `budget` matches what its own file tree actually contains.
  * `packageScripts` is the pack's `wiring.packageScripts`, added to the
  * `scripts` count -- those are merged into the target's real `package.json`

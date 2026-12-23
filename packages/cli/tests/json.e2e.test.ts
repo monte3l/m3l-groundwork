@@ -84,12 +84,17 @@ function document(stdout: string): Doc {
   return parsed;
 }
 
-/** stderr holds the 2.0.0 notices block and nothing else. */
+/**
+ * stderr holds at most the upgrade notes block and nothing else. A fresh
+ * project has no guard or /customize copy, so the only note it can get is the
+ * Node 22 one, which depends on the Node running the test.
+ */
 function expectOnlyNoticesOnStderr(stderr: string): void {
-  expect(stderr.startsWith("Coming in 2.0.0:\n")).toBe(true);
-  expect(stderr).toContain("  - /customize becomes /groundwork:customize:");
+  expect(stderr).not.toContain("groundwork Claude Code plugin");
+  if (stderr === "") return;
+  expect(stderr.startsWith("Upgrade notes:\n")).toBe(true);
   for (const line of stderr.split("\n").filter((l) => l !== "")) {
-    expect(line === "Coming in 2.0.0:" || line.startsWith("  - ")).toBe(true);
+    expect(line === "Upgrade notes:" || line.startsWith("  - ")).toBe(true);
   }
 }
 

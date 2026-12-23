@@ -3,8 +3,8 @@
 
 /**
  * `runUpdate` and the move of `inject-decision-gate.mjs` from the baseline
- * (1.x, lock source `core`) to the harness-extras pack, together with the
- * baseline's new `guard-readonly-bash.mjs` registration.
+ * (1.x, lock source `core`) to the harness-extras pack. The guard hooks left
+ * the baseline for the groundwork plugin, so an update never adds one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -31,7 +31,6 @@ import {
   ADDED,
   changeLockFiles,
   currentCoreHashes,
-  forgetFile,
   historyWith,
   planEntry,
   readPlan,
@@ -108,23 +107,12 @@ const registrations = (settings: Settings, script: string): number =>
     .flatMap((group) => group.hooks)
     .filter((hook) => hook.args?.some((arg) => arg.endsWith(script))).length;
 
-/** The project's 1.x settings: the current ones, with the gate and without the guard. */
+/** The project's 1.x settings: the current ones, with the gate registered. */
 function writeOldSettings(): void {
   const current = JSON.parse(readText(project, SETTINGS)) as Settings;
-  const pre = current.hooks["PreToolUse"] ?? [];
   const old: Settings = {
     ...current,
-    hooks: {
-      ...current.hooks,
-      PreToolUse: pre.map((group) => ({
-        ...group,
-        hooks: group.hooks.filter(
-          (hook) =>
-            !hook.args?.some((arg) => arg.endsWith("guard-readonly-bash.mjs")),
-        ),
-      })),
-      UserPromptSubmit: [gateEntry],
-    },
+    hooks: { ...current.hooks, UserPromptSubmit: [gateEntry] },
   };
   simulateOlder(project, SETTINGS, `${JSON.stringify(old, null, 2)}\n`);
 }
@@ -132,7 +120,6 @@ function writeOldSettings(): void {
 function legacyCoreProject(): void {
   bootstrapFresh(project);
   seedLegacyFile(project, GATE, gateText);
-  forgetFile(project, GUARD);
   writeOldSettings();
 }
 
@@ -436,7 +423,7 @@ describe("runUpdate: the decision gate leaves the baseline", () => {
     expect(readText(project, GATE)).toBe(gateText);
   });
 
-  it("stages settings without the gate registration and with guard-readonly-bash", () => {
+  it("stages settings without the gate registration, and adds no guard registration", () => {
     legacyCoreProject();
     expect(
       registrations(
@@ -447,33 +434,53 @@ describe("runUpdate: the decision gate leaves the baseline", () => {
     run();
     const settings = stagedSettings();
     expect(registrations(settings, "inject-decision-gate.mjs")).toBe(0);
-    expect(registrations(settings, "guard-readonly-bash.mjs")).toBe(1);
+    expect(registrations(settings, "guard-readonly-bash.mjs")).toBe(0);
   });
 
-  it("plans guard-readonly-bash.mjs as an add when the project lacks it", () => {
+  it("never plans guard-readonly-bash.mjs as an add: the plugin runs the guards", () => {
     legacyCoreProject();
-    // The 1.0.0 release shipped no guard, so the history does not list it.
     const core = currentCoreHashes();
     delete core[GUARD];
     runUpdate(
       { targetDir: project, baseVersion: "1.0.0" },
       { history: historyWith(core), runningVersion: RUNNING },
     );
-    expect(planEntry(readPlan(project), GUARD).action).toBe("add");
+    expect(
+      readPlan(project).files.some(
+        (file) => file.path === GUARD && file.action === "add",
+      ),
+    ).toBe(false);
+    expect(existsSync(join(project, GUARD))).toBe(false);
   });
 
-  it("asks for review, skipped by default, when the 1.x copy was edited locally", () => {
+  it("keeps an edited 1.x copy, still registered, and never plans it as a delete", () => {
     legacyCoreProject();
     writeFileSync(join(project, GATE), `${gateText}// local\n`);
+    // An edited gate alone makes nothing actionable, so seed another upstream
+    // change to get a plan staged.
+    simulateOlder(project, TAKE, "older: true\n");
+    const before = readText(project, SETTINGS);
     run();
-    const entry = planEntry(readPlan(project), GATE);
-    expect(entry).toMatchObject({ action: "review", default: "skip" });
-    expect(JSON.stringify(entry)).toContain("changed locally");
+    const plan = readPlan(project);
+    expect(
+      plan.files.some((file) => file.path === GATE && file.action === "delete"),
+    ).toBe(false);
     const next = parseLock(readStaged(project, "lock-next.json"));
     expect(next.files.find((file) => file.path === GATE)).toMatchObject({
       source: "core",
       baseSha256: sha256(gateText),
     });
+    const staged = plan.files.find((file) => file.path === SETTINGS)?.staged;
+    const settingsText =
+      staged?.merged !== undefined || staged?.theirs !== undefined
+        ? JSON.stringify(stagedSettings())
+        : before;
+    expect(
+      registrations(
+        JSON.parse(settingsText) as Settings,
+        "inject-decision-gate.mjs",
+      ),
+    ).toBe(1);
     expect(readText(project, GATE)).toBe(`${gateText}// local\n`);
   });
 
@@ -494,9 +501,7 @@ describe("runUpdate: the decision gate leaves the baseline", () => {
       source: "pack:harness-extras",
       status: "installed",
     });
-    expect(next.files.find((file) => file.path === GUARD)).toMatchObject({
-      source: "core",
-    });
+    expect(next.files.some((file) => file.path === GUARD)).toBe(false);
     // A `current` settings entry stages nothing: the project's own file stands.
     const settingsEntry = plan.files.find((file) => file.path === SETTINGS);
     const staged = settingsEntry?.staged;

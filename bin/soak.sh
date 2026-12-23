@@ -121,7 +121,7 @@ fresh() { # name pack...
       esac
     fi ;;
   esac
-  left=$(grep -rIlE '__[A-Z][A-Z_]+__' "$d" --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=customize --exclude=pnpm-lock.yaml 2>/dev/null | head -3 | tr '\n' ' ')
+  left=$(grep -rIlE '__[A-Z][A-Z_]+__' "$d" --exclude-dir=node_modules --exclude-dir=.git --exclude=pnpm-lock.yaml 2>/dev/null | head -3 | tr '\n' ' ')
   staged=$(find "$d" -name '*.staged' -not -path '*/node_modules/*' | head -3 | tr '\n' ' ')
   if [ "$vrc" = 0 ] && [ -z "$left" ] && [ -z "$staged" ]; then
     row "fresh: $name" PASS "verify ok, $((SECONDS - t))s$note"
@@ -139,11 +139,11 @@ adopt() { # name git-url
   cli "$d" --adopt >"$WORK/logs/adopt-$name.cli.log" 2>&1; rc=$?
   modified=$(git -C "$d" status --porcelain | grep -vE '^\?\?' | head -3 | tr '\n' ' ')
   stray=$(git -C "$d" status --porcelain -uall | grep -E '^\?\?' | sed 's/^?? //' \
-    | grep -vE '^(\.groundwork/|\.claude/skills/customize/)' | head -3 | tr '\n' ' ')
+    | grep -vE '^\.groundwork/' | head -3 | tr '\n' ' ')
   inv=$(node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log("schema "+j.schemaVersion)}catch(e){console.log("BAD")}' "$d/.groundwork/inventory.json" 2>/dev/null)
   cli "$d" --adopt >"$WORK/logs/adopt-$name.rerun.log" 2>&1; rrc=$?
   if [ "$rc" = 0 ] && [ "$rrc" = 0 ] && [ -z "$modified" ] && [ -z "$stray" ] && [ "$inv" != BAD ]; then
-    row "adopt: $name" PASS "$inv, only .groundwork + customize skill written, rerun ok"
+    row "adopt: $name" PASS "$inv, only .groundwork written, rerun ok"
   else
     row "adopt: $name" FAIL "exit=$rc rerun=$rrc modified=[${modified}] stray=[${stray}] inv=$inv"
   fi

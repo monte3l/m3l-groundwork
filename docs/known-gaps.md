@@ -93,7 +93,10 @@
   `statusline` pack it already had: `harness-extras` (the compaction-handoff
   hooks and `guard-readonly-bash`) and `github` (`reviewing-dependabot-prs`,
   `triaging-scan-alerts`, `watching-pr-checks`). It kept every toolchain and
-  CI file as this repo's own, as the first pass did.
+  CI file as this repo's own, as the first pass did. The root keeps its own
+  copies of the guard hooks and of `/customize`, which 2.0.0 no longer writes
+  into projects: the guards must run here without the plugin, and a guard in the
+  plugin stands down where a project has and registers its own copy.
   What **does** already exist independently is `.claude/worktrees/**`,
   created ad hoc whenever a subagent runs with
   `isolation: "worktree"`: a full second checkout of this repo, uncommitted

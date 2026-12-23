@@ -5,8 +5,8 @@
  * `inspectCustomizeSkill(targetDir)` (`../src/plugin.js`): the read-only
  * verdict on `<targetDir>/.claude/skills/customize/` that `--add-pack`'s
  * closing `next:` line depends on. `current` is the project's copy being
- * byte-identical to this CLI's payload (installed here by the real
- * `installCustomizeSkill`, never hand-faked); `absent` is nothing there;
+ * byte-identical to this CLI's payload (written here from the real
+ * `readCustomizeSkillPayload`, never hand-faked); `absent` is nothing there;
  * `stale` is a copy that differs; `unusable` is a symlinked component or an
  * entry that cannot be read. It never writes, whatever it answers.
  */
@@ -34,8 +34,17 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, lstatSync: lstatSyncMock };
 });
 
-const { inspectCustomizeSkill, installCustomizeSkill } =
+const { inspectCustomizeSkill, readCustomizeSkillPayload } =
   await import("../src/plugin.js");
+
+/** Writes a project copy of the payload, as a 1.x CLI installed it (the CLI no longer does). */
+function installCustomizeSkill(dir: string): void {
+  const dest = join(dir, ".claude", "skills", "customize");
+  mkdirSync(dest, { recursive: true });
+  for (const file of readCustomizeSkillPayload()) {
+    writeFileSync(join(dest, file.name), file.bytes);
+  }
+}
 
 let lstatFailure: ((path: string) => unknown) | undefined;
 

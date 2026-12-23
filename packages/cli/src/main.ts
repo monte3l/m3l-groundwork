@@ -14,7 +14,7 @@
  * `survey/survey.ts`, `conflicts.ts`, and `report.ts`. Adopt mode never
  * touches a project file, including a pack's: it surveys every pack under
  * `templates/packs/` into the report, stages each as inert `.staged` copies
- * under `.groundwork/packs/`, and defers installation to `/customize`; see
+ * under `.groundwork/packs/`, and defers installation to `/groundwork:customize`; see
  * `runAdopt`.
  */
 import {
@@ -33,15 +33,14 @@ import type { CapCounts } from "./caps.js";
 import { countBaselineCaps, formatCapsSummary } from "./caps.js";
 import { assertSafeEmitDestinations, emitTemplate } from "./emit.js";
 import {
-  installCustomizeSkill,
-  installCustomizeSkillGuarded,
-} from "./plugin.js";
-import type { GuardedInstallResult, InstallPluginResult } from "./plugin.js";
-import {
   CLAUDE_DEST_SEGMENTS,
-  CUSTOMIZE_SKILL_FILE_NAMES,
-  plannedCustomizeSkillPaths,
+  CUSTOMIZE_SKILL_ENTRY_FILE,
 } from "./customize-paths.js";
+import {
+  CUSTOMIZE_COMMAND,
+  MARKETPLACE_ADD_COMMAND,
+  pluginInstallCommand,
+} from "./groundwork-plugin.js";
 import { gitInit, runInstall } from "./git.js";
 import { gradeHarness } from "./harness/grade.js";
 import { detectMode, resolveMode } from "./mode.js";
@@ -54,12 +53,9 @@ import {
   stageBaselineAdditions,
 } from "./baseline-stage.js";
 import {
-  assertDirectoryComponent,
-  assertNotDirectory,
   assertNotSymlink,
   endsWithRerunAdvice,
   FIX_AND_RERUN_ADVICE,
-  FRESH_SYMLINK_ADVICE,
 } from "./fs-guard.js";
 import {
   buildInventory,
@@ -86,15 +82,15 @@ import {
   buildTokens,
   isNpmPackageName,
 } from "./tokens.js";
-import { inspectPackInstallations } from "./pack-installation.js";
+import {
+  inspectPackInstallations,
+  readInstalledPacksLedger,
+} from "./pack-installation.js";
 import { errnoCode, isAbsentError } from "./survey/internal/read-guard.js";
 import type { ModeDetection } from "./mode.js";
 import { gradeToolchain } from "./toolchain/grade.js";
 import { paint } from "./term.js";
-import {
-  assertAdoptPlannedScope,
-  assertAdoptWriteScope,
-} from "./write-scope.js";
+import { assertAdoptWriteScope } from "./write-scope.js";
 import { CliUsageError, USAGE } from "./usage.js";
 import { runAddPack } from "./add-pack.js";
 import { runRegisterPack } from "./register-pack.js";
@@ -105,12 +101,9 @@ import { formatPackCatalog, formatPackStatus } from "./list-packs-format.js";
 import { packCatalogueJson, packStatusJson } from "./json-output.js";
 import { outputWidth } from "./text-layout.js";
 import { LOCK_FILE, readLock } from "./lock.js";
-import {
-  DECISION_GATE_HOOK_PATH,
-  formatV2Notices,
-  lockOwnedHookCopies,
-  v2Notices,
-} from "./v2-notices.js";
+import { DECISION_GATE_HOOK_PATH, GUARD_HOOKS } from "./plugin-copies.js";
+import { formatUpgradeNotes, upgradeNotes } from "./upgrade-notes.js";
+import type { UpgradeNoteFacts } from "./upgrade-notes.js";
 
 export { assertAdoptWriteScope } from "./write-scope.js";
 export { CliUsageError } from "./usage.js";
@@ -137,9 +130,11 @@ export interface CliOptions {
   registerPacks: string[];
   /** `--check-update`: report whether this CLI's templates differ from the project's release. */
   checkUpdate: boolean;
-  /** `--update`: stage an update under `.groundwork/update/` for `/customize update`. */
+  /** `--update`: stage an update under `.groundwork/update/` for `/groundwork:customize update`. */
   update: boolean;
-  /** `--record-update`: record the update `/customize update` applied, under `.groundwork/`. */
+  /** `--plugin-installed` (only with `--update`): the groundwork plugin is installed, so the update also removes the unedited guard hook and `/customize` copies it replaces. */
+  pluginInstalled: boolean;
+  /** `--record-update`: record the update `/groundwork:customize update` applied, under `.groundwork/`. */
   recordUpdate: boolean;
   /** The `--kept` paths, in order, de-duplicated; empty when not given. */
   kept: string[];
@@ -182,6 +177,7 @@ const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
   "--reinstall",
   "--check-update",
   "--update",
+  "--plugin-installed",
   "--record-update",
   "--fetch-base",
   "--verbose",
@@ -271,7 +267,9 @@ function packNamesOf(
  * Rejects what `--check-update` and `--update` cannot honor, as usage errors
  * (exit 2): the two together, either with any flag that installs, stages,
  * lists or names (naming both flags), `--base-version` or `--fetch-base`
- * without either, `--verbose` without `--check-update`, `--json` without
+ * without either, `--plugin-installed` without `--update` (with
+ * `--check-update` or `--record-update` too), `--verbose` without
+ * `--check-update`, `--json` without
  * `--list-packs` or `--check-update`, and a `--base-version` that is not a
  * plain `x.y.z`.
  */
@@ -280,6 +278,11 @@ function assertCheckUpdateUsage(tokenized: TokenizedArgv): void {
   const baseVersion = values.get("--base-version");
   const checkUpdate = flags.has("--check-update");
   const update = flags.has("--update");
+  if (flags.has("--plugin-installed") && !update) {
+    throw new CliUsageError(
+      "--plugin-installed only applies to --update -- add it, or drop --plugin-installed",
+    );
+  }
   if (!checkUpdate && !update) {
     if (baseVersion !== undefined) {
       throw new CliUsageError(
@@ -460,6 +463,7 @@ export function parseArgs(argv: string[]): CliOptions {
       registerPacks: [],
       checkUpdate: false,
       update: false,
+      pluginInstalled: false,
       recordUpdate: false,
       kept: [],
       skipped: [],
@@ -516,6 +520,7 @@ export function parseArgs(argv: string[]): CliOptions {
     registerPacks,
     checkUpdate,
     update: flags.has("--update"),
+    pluginInstalled: flags.has("--plugin-installed"),
     recordUpdate: flags.has("--record-update"),
     kept: [...new Set(repeatableValues.get("--kept") ?? [])],
     skipped: [...new Set(repeatableValues.get("--skipped") ?? [])],
@@ -559,23 +564,20 @@ function formatSetupBlock(
 }
 
 /**
- * Fresh mode's pre-flight over the `/customize` skill's own destination
- * (`.claude/skills/customize/`): each directory component must be missing
- * or a real directory, and no payload file name may be a directory. A
- * symlink AT a payload name passes -- the install replaces it rather than
- * writing through it. Nothing is written either way.
+ * Fresh mode's closing block: the groundwork plugin, not this CLI, ships the
+ * guard hooks and the `/customize` skill, so the last thing a fresh run
+ * prints is how to install it (at project scope) and run
+ * `/groundwork:customize`, and that no guard hook runs until then. Starts
+ * with a blank line.
  */
-function assertSafeSkillDestination(targetDir: string): void {
-  for (let depth = 1; depth <= CLAUDE_DEST_SEGMENTS.length; depth++) {
-    assertDirectoryComponent(
-      join(targetDir, ...CLAUDE_DEST_SEGMENTS.slice(0, depth)),
-      FRESH_SYMLINK_ADVICE,
-    );
-  }
-  const destDir = join(targetDir, ...CLAUDE_DEST_SEGMENTS);
-  for (const name of CUSTOMIZE_SKILL_FILE_NAMES) {
-    assertNotDirectory(join(destDir, name), FRESH_SYMLINK_ADVICE);
-  }
+function formatPluginNextSteps(targetDir: string): string {
+  return [
+    `\nnext, in ${targetDir}:`,
+    `  ${MARKETPLACE_ADD_COMMAND}`,
+    `  ${pluginInstallCommand("project")}`,
+    `then open it in Claude Code and run ${CUSTOMIZE_COMMAND}`,
+    "no guard hook runs in this project until the plugin is installed",
+  ].join("\n");
 }
 
 function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
@@ -603,12 +605,7 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
     tokens,
   );
 
-  // The /customize skill's destination too: its own install refuses a
-  // symlinked directory component or a directory at a payload name, but it
-  // runs only after the baseline is written -- too late to leave the target
-  // untouched.
-  assertSafeSkillDestination(options.targetDir);
-  // And the lock/base/ledger record written after the skill install.
+  // And the lock/base/ledger record written after the baseline and packs.
   assertSafeRecordDestination(options.targetDir);
 
   mkdirSync(options.targetDir, { recursive: true });
@@ -647,38 +644,20 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
 
   const { targetDir, skipInstall, projectName } = options;
 
-  // Built once, now that the project and its packs are on disk, and printed
-  // exactly once per run: at the very end on success, or just before the
-  // throw when git init / pnpm install fails -- a plain re-run of a
-  // non-empty target adopts it, and adopt mode never prints setupSteps. The
-  // /customize-skill failure below deliberately does not print it: its
-  // message says to re-run with --fresh --force, which prints it on success.
+  // The setup block and the plugin next steps, built once now that the
+  // project and its packs are on disk, and printed exactly once per run: at
+  // the very end on success, or just before the throw when git init / pnpm
+  // install fails -- the files exist, a plain re-run of a non-empty target
+  // adopts it, and adopt mode never prints setupSteps. The lock-record
+  // failure below deliberately prints neither: its message says to re-run
+  // with --fresh --force, which prints both on success.
   const setupBlock = formatSetupBlock(targetDir, packs);
-  const printSetupBlock = (): void => {
+  const printClosingBlocks = (): void => {
     if (setupBlock !== undefined) {
       console.log(paint(process.stdout, "warning", setupBlock));
     }
+    console.log(formatPluginNextSteps(targetDir));
   };
-
-  let pluginResult: InstallPluginResult;
-  try {
-    pluginResult = installCustomizeSkill(targetDir);
-  } catch (error) {
-    // The target is no longer empty, so a plain re-run would auto-detect
-    // adopt mode; only --fresh --force repeats this run. With
-    // --skip-install, pnpm install was never going to run, so don't claim
-    // the failure stopped it (same split as the git-init branch below).
-    const notRun = skipInstall ? "git init" : "git init / pnpm install";
-    throw new Error(
-      `the project was written to ${targetDir}, but the /customize skill install failed and ${notRun} did not run -- fix the cause, then re-run with --fresh --force (plus your original --name/--pack/--skip-install); a plain re-run adopts it`,
-      { cause: error },
-    );
-  }
-  console.log(
-    pluginResult.filesWritten.length === 0
-      ? "the /customize skill was already up to date"
-      : `installed the /customize skill (${pluginResult.filesWritten.length} files)`,
-  );
 
   let recorded: number;
   try {
@@ -686,18 +665,13 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
       targetDir,
       tokens,
       coreFiles: result.filesWritten,
-      // A no-op install wrote nothing because the payload on disk is already
-      // identical: record that payload (a missing file fails the record).
-      skillFiles:
-        pluginResult.filesWritten.length > 0
-          ? pluginResult.filesWritten
-          : CUSTOMIZE_SKILL_FILE_NAMES.map((name) =>
-              [...CLAUDE_DEST_SEGMENTS, name].join("/"),
-            ),
       packs: recordedPacks,
     });
   } catch (error) {
-    // Same retry shape as the skill-install failure above.
+    // The target is no longer empty, so a plain re-run would auto-detect
+    // adopt mode; only --fresh --force repeats this run. With
+    // --skip-install, pnpm install was never going to run, so don't claim
+    // the failure stopped it (same split as the git-init branch below).
     const notRun = skipInstall ? "git init" : "git init / pnpm install";
     throw new Error(
       `the project was written to ${targetDir}, but its lock/base record (.groundwork/groundwork.lock.json, .groundwork/base/) could not be written and ${notRun} did not run -- fix the cause, then re-run with --fresh --force (plus your original --name/--pack/--skip-install); a plain re-run adopts it`,
@@ -711,7 +685,7 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
   try {
     gitInit(targetDir);
   } catch (error) {
-    printSetupBlock();
+    printClosingBlocks();
     throw new Error(
       `git init failed, but the project was written to ${targetDir}; run \`git init\`${skipInstall ? "" : " and `pnpm install`"} there yourself`,
       { cause: error },
@@ -730,7 +704,7 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
           `\n${projectName} written to ${targetDir}, but dependencies are not installed`,
         ),
       );
-      printSetupBlock();
+      printClosingBlocks();
       throw new Error(
         `${describeInstallFailure(error)}; the project was written to ${targetDir} -- run \`pnpm install\` there yourself to finish`,
         { cause: error },
@@ -746,8 +720,8 @@ function runFresh(options: CliOptions, platform: NodeJS.Platform): void {
       `\n✓ ${projectName} is ready at ${targetDir}`,
     ),
   );
-  printSetupBlock();
-  printV2Notices(targetDir, true);
+  printClosingBlocks();
+  printUpgradeNotes(targetDir, false);
 }
 
 /**
@@ -809,12 +783,12 @@ function assertAdoptUsage(options: CliOptions): void {
   }
   if (options.force) {
     throw new CliUsageError(
-      "--force has no effect in adopt mode -- adopt mode never overwrites project files; run /customize to reconcile instead.",
+      "--force has no effect in adopt mode -- adopt mode never overwrites project files; run /groundwork:customize to reconcile instead.",
     );
   }
   if (options.packs.length > 0) {
     throw new CliUsageError(
-      `--pack has no effect in adopt mode -- every pack is surveyed automatically; run /customize to install one.`,
+      `--pack has no effect in adopt mode -- every pack is surveyed automatically; run /groundwork:customize to install one.`,
     );
   }
 }
@@ -943,60 +917,14 @@ function rethrowAfterPointOfNoReturn(
   throw removedStaleFilesError(cause, removed);
 }
 
-/**
- * The adopt-mode next step after a `.groundwork/customize/` fallback, chosen
- * by why it was taken: only an `"entry"` fallback has a project-local copy
- * of the skill to replace. Returned without a `Next: ` prefix and starting
- * lower-case; each caller adds its own framing. `undefined` -- which the installer never returns
- * alongside a `"groundwork"` location -- is a contract violation and throws
- * rather than guessing.
- */
-function groundworkNextStep(
-  cause: GuardedInstallResult["fallbackCause"],
-): string {
-  const staged =
-    "the current /customize skill is staged at .groundwork/customize/, but Claude Code does not load skills from there";
-  switch (cause) {
-    case "component":
-      return `${staged}, and no project-local .claude/skills/customize/ copy exists -- fix or replace the .claude path named above so .claude/skills/customize/ is a real directory, copy the staged skill there and then run /customize, or run the m3l-groundwork plugin's own /customize.`;
-    case "entry":
-      return `${staged} -- run the m3l-groundwork plugin's own /customize, or replace the project-local .claude/skills/customize/ copy with the staged one and then run /customize.`;
-    case undefined:
-      throw new Error(
-        'unhandled fallback cause: undefined (a "groundwork" install result must carry fallbackCause)',
-      );
-    default: {
-      const exhaustive: never = cause;
-      throw new Error(`unhandled fallback cause: ${String(exhaustive)}`);
-    }
-  }
-}
-
-/**
- * The report's `## Next step` text for a `"groundwork"` install result: the
- * fallback reason first, then {@link groundworkNextStep}'s sentence -- the
- * same order the console prints them in, which the `"component"` text's
- * "the .claude path named above" depends on. `renderReport` strips one
- * leading `Next: ` and upper-cases only the text's first character, so the
- * reason carries that prefix and the sentence after it is capitalized here.
- * A missing reason keeps the sentence alone rather than printing `undefined`.
- */
-function groundworkReportNextStep(result: GuardedInstallResult): string {
-  const sentence = groundworkNextStep(result.fallbackCause);
-  const reason = result.fallbackReason;
-  if (reason === undefined) {
-    return `Next: ${sentence}`;
-  }
-  const separator = /[.!?]$/.test(reason) ? " " : ". ";
-  return `Next: ${reason}${separator}${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
-}
+/** Adopt mode's closing line: install the groundwork plugin, which ships the skill, then run it. */
+const ADOPT_NEXT_STEP = `Next: install the groundwork plugin (${MARKETPLACE_ADD_COMMAND}, then ${pluginInstallCommand()}), open this project in Claude Code and run ${CUSTOMIZE_COMMAND}.`;
 
 /**
  * Surveys an already-established project and writes `.groundwork/` --
- * `inventory.json` and `adoption-report.md`. Never touches a project file:
- * the one addition is a purely-additive, collision-guarded copy of the
- * `/customize` skill (see `installCustomizeSkillGuarded`), so the report
- * can point straight at a working next step. Every pack under
+ * `inventory.json` and `adoption-report.md` -- and nothing outside it: never
+ * a project file, and no copy of the `/customize` skill, which the groundwork
+ * plugin ships. Every pack under
  * `templates/packs/` is surveyed (`main` rejects `--pack` in this mode, see
  * `assertAdoptUsage`) and staged, unapplied and inert, at
  * `.groundwork/packs/<name>/` -- its manifest as `pack.json.staged`, its
@@ -1016,14 +944,12 @@ function groundworkReportNextStep(result: GuardedInstallResult): string {
  * `loadPack` and surveyed (`planConflicts`, `observeWiring`); the pack
  * staging plan (`planPackStaging`) and the baseline staging plan
  * (`planBaselineStaging`) are each computed once, validated, and every path
- * they would write scope-checked; the `/customize` skill's planned install
- * paths (`plannedCustomizeSkillPaths`, a lexical check of its path
- * constants) are scope-checked; then `.groundwork/`, `.groundwork/packs`
+ * they would write scope-checked; then `.groundwork/`, `.groundwork/packs`
  * and `.groundwork/baseline` are each refused if they are a symlink. So an
  * invalid pack (a malformed manifest, a prototype-sensitive key in its
  * wiring, an unstageable file tree), an invalid baseline plan, an
- * out-of-scope staging or skill-install path, or a symlinked staging
- * directory throws with the previous `.groundwork/` untouched.
+ * out-of-scope staging path, or a symlinked staging directory throws with
+ * the previous `.groundwork/` untouched.
  *
  * **The point of no return** is the first deletion of a stale
  * `inventory.json`/`adoption-report.md`/`adoption-decisions.json`/
@@ -1031,12 +957,9 @@ function groundworkReportNextStep(result: GuardedInstallResult): string {
  * which of the four existed is
  * recorded just before. After the deletions, packs and the baseline are
  * staged from the plans already computed (their trees are not walked
- * again), the harness and toolchain are graded, the `/customize` skill is
- * installed and its writes scope-checked, `adoption-report.md` is written
- * (its `## Next step` leading with the same sentence the console prints
- * when the skill fell back to `.groundwork/customize/`),
- * and `inventory.json` is written last (atomically, via a temp file and
- * rename). A failure in any of those steps -- a failed deletion included --
+ * again), the harness and toolchain are graded, `adoption-report.md` is
+ * written, and `inventory.json` is written last (atomically, via a temp file
+ * and rename). A failure in any of those steps -- a failed deletion included --
  * is rethrown as an `Error` with the failure as `cause` and its message
  * embedded, naming only the previous files that existed and were actually
  * removed (and, when `adoption-decisions.json` or `customization-report.md`
@@ -1051,7 +974,8 @@ function groundworkReportNextStep(result: GuardedInstallResult): string {
  * If `inventory.json` fails to write, the just-written report is first
  * removed (best effort: a failed removal only warns, never masking the
  * write failure). Only console output follows `inventory.json`, so its
- * presence means every step of the run completed.
+ * presence means every step of the run completed. The last stdout line says
+ * to install the groundwork plugin and run `/groundwork:customize`.
  */
 function runAdopt(options: CliOptions, detection: ModeDetection): void {
   console.log(`adopt mode: ${detection.signal}`);
@@ -1117,15 +1041,6 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
     tokens,
   );
   assertAdoptWriteScope(options.targetDir, baselinePlan.paths);
-  // A constant drift guard only: it lexically checks paths built from
-  // customize-paths.ts's constants, so it can catch one of those constants
-  // being edited to escape the project, and nothing else -- it reads no
-  // filesystem state, so it cannot detect a symlink or any other runtime
-  // condition. The installer lstat-checks every directory component itself
-  // (and falls back to .groundwork/customize/ when one under .claude/ is a
-  // symlink or not a directory -- see fallbackReason below).
-  assertAdoptPlannedScope(options.targetDir, plannedCustomizeSkillPaths());
-
   // A symlinked .groundwork/ or staging directory would redirect a delete
   // or a write outside the project; refuse it before anything is deleted.
   // (Each stager repeats its own check; these make the refusal precede the
@@ -1142,8 +1057,6 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
   const removed: StaleFileName[] = [];
 
   let inventory: Inventory;
-  let pluginResult: GuardedInstallResult;
-  let nextStep: string;
   try {
     // The point of no return: the first deletion. A previous run's
     // inventory/report -- and the decisions and customization report
@@ -1193,37 +1106,12 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
       stagedPacks,
     });
 
-    // The /customize skill install runs before the two .groundwork/ files
-    // (the report's "wx" write below can still fail after it), so
-    // inventory.json's presence still means the install completed. Its
-    // planned paths were scope-checked before the deletions above.
-    pluginResult = installCustomizeSkillGuarded(options.targetDir);
-    // Deliberately no rollback if this throws: what the installer reports it
-    // wrote must sit inside the planned scope, so a failure here means the
-    // installer and customize-paths.ts drifted apart -- a programming error
-    // to surface loudly, not a runtime condition to recover from.
-    assertAdoptWriteScope(options.targetDir, pluginResult.filesWritten);
-    // Resolved before the report and inventory are written, so a contract
-    // violation in the result fails the run before inventory.json claims it
-    // completed.
-    // The fresh copy is staged where Claude Code never loads a skill from,
-    // so the generic next step would be false there; the report then names
-    // the fallback reason and the same sentence the console prints, in the
-    // console's order. Otherwise the report keeps its own generic sentence.
-    const isGroundwork = pluginResult.location === "groundwork";
-    nextStep = isGroundwork
-      ? `Next: ${groundworkNextStep(pluginResult.fallbackCause)}`
-      : "Next: open this project in Claude Code and run /customize.";
-    const reportNextStep: string | undefined = isGroundwork
-      ? groundworkReportNextStep(pluginResult)
-      : undefined;
-
     // The report next, inventory.json last (written atomically): nothing
     // that can fail follows it, so its presence means the run completed.
     mkdirSync(groundworkDir, { recursive: true });
     // "wx": the path was removed above, so anything there now (a symlink
     // raced in mid-run) makes the write fail instead of being followed.
-    writeFileSync(reportPath, renderReport(inventory, reportNextStep), {
+    writeFileSync(reportPath, renderReport(inventory), {
       flag: "wx",
     });
   } catch (cause) {
@@ -1251,27 +1139,13 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
   console.log(`wrote ${relative(options.targetDir, reportPath)}`);
   if (stagedBaselineFiles.length > 0) {
     console.log(
-      `staged ${stagedBaselineFiles.length} baseline file(s) at ${stagedBaselineDir}/ for /customize`,
+      `staged ${stagedBaselineFiles.length} baseline file(s) at ${stagedBaselineDir}/ for ${CUSTOMIZE_COMMAND}`,
     );
   }
   if (stagedPacks.length > 0) {
     console.log(
-      `staged ${stagedPacks.length} pack(s) at ${STAGED_PACKS_DIR}/ for /customize`,
+      `staged ${stagedPacks.length} pack(s) at ${STAGED_PACKS_DIR}/ for ${CUSTOMIZE_COMMAND}`,
     );
-  }
-  if (pluginResult.location === "already-present") {
-    console.log("the /customize skill was already up to date");
-  } else {
-    const where =
-      pluginResult.location === "claude"
-        ? ".claude/skills/customize/"
-        : ".groundwork/customize/";
-    console.log(
-      `installed the /customize skill into ${where} (${pluginResult.filesWritten.length} files)`,
-    );
-    if (pluginResult.fallbackReason !== undefined) {
-      console.log(`  ${pluginResult.fallbackReason}`);
-    }
   }
 
   console.log(
@@ -1281,44 +1155,90 @@ function runAdopt(options: CliOptions, detection: ModeDetection): void {
       `\n✓ adoption report ready at ${reportPath}`,
     ),
   );
-  console.log(nextStep);
-  printV2Notices(
-    options.targetDir,
-    stagedBaselineFiles.some((file) => file.path.startsWith(".claude/hooks/")),
-  );
+  console.log(ADOPT_NEXT_STEP);
+  printUpgradeNotes(options.targetDir, false);
+}
+
+/** The lock path of each guard hook a 1.x baseline installed as a copy. */
+const GUARD_HOOK_PATHS: ReadonlySet<string> = new Set(
+  GUARD_HOOKS.map((name) => `.claude/hooks/${name}`),
+);
+/** The lock path of a 1.x copy of the `/customize` skill's entry file. */
+const SKILL_ENTRY_PATH = [
+  ...CLAUDE_DEST_SEGMENTS,
+  CUSTOMIZE_SKILL_ENTRY_FILE,
+].join("/");
+
+/**
+ * The facts {@link upgradeNotes} decides from, read from the project's lock
+ * (and, for the decision gate, its installed-packs ledger): how many guard
+ * hooks it records as installed core copies, whether it records the
+ * `/customize` skill's `SKILL.md` as installed, and whether it records the
+ * decision gate as an installed core copy with harness-extras not in the
+ * ledger. An absent lock counts nothing; an unusable one (`readLock`'s
+ * `note`) counts nothing and warns with that note, once: `--update` and
+ * `--check-update` refuse such a lock before they finish, so only a mode
+ * that does not read the lock (adopt, `--add-pack`) gets here with it. The
+ * run has already succeeded by now, so a lock or ledger read that throws
+ * only warns (one line naming the cause) and counts nothing, never turning a
+ * finished run into a failure.
+ */
+function upgradeNoteFacts(
+  targetDir: string,
+  pluginInstalled: boolean,
+): UpgradeNoteFacts {
+  let guardCopies = 0;
+  let skillCopy = false;
+  let gateCopy = false;
+  try {
+    const read = readLock(targetDir);
+    if ("note" in read) console.warn(`warning: ${read.note}`);
+    const installed =
+      "lock" in read
+        ? read.lock.files.filter((file) => file.status === "installed")
+        : [];
+    guardCopies = installed.filter(
+      (file) => file.source === "core" && GUARD_HOOK_PATHS.has(file.path),
+    ).length;
+    skillCopy = installed.some((file) => file.path === SKILL_ENTRY_PATH);
+    gateCopy = installed.some(
+      (file) => file.source === "core" && file.path === DECISION_GATE_HOOK_PATH,
+    );
+  } catch (error) {
+    console.warn(
+      `warning: could not read ${LOCK_FILE} for the upgrade notes (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
+  let decisionGate = false;
+  if (gateCopy) {
+    try {
+      decisionGate =
+        !readInstalledPacksLedger(targetDir).names.includes("harness-extras");
+    } catch (error) {
+      console.warn(
+        `warning: could not read the installed-packs ledger for the upgrade notes (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+  }
+  return {
+    guardCopies,
+    skillCopy,
+    pluginInstalled,
+    decisionGate,
+    nodeVersion: process.versions.node,
+  };
 }
 
 /**
- * Prints the "Coming in 2.0.0:" block ({@link formatV2Notices}) on stderr,
- * so a `--json` stdout stays one document. Called only at the end of a run
- * that succeeded: every such run points the user at /customize, and
- * `installsHookCopies` says whether this one wrote or staged hook copies.
- * The hook count comes from the project's lock, and the decision gate notice
- * prints only when the lock records that hook
- * ({@link DECISION_GATE_HOOK_PATH}) as an installed core file, never because
- * the run writes or stages it (the baseline no longer ships it). An absent or
- * unreadable lock counts none. The run has already succeeded by now, so a
- * lock read that throws only warns (one line naming the cause) and the block
- * still prints, never turning a finished run into a failure.
+ * Prints the "Upgrade notes:" block ({@link formatUpgradeNotes}) on stderr,
+ * so a `--json` stdout stays one document, or nothing when no note applies.
+ * Called only at the end of a run that succeeded; `pluginInstalled` is
+ * `--update --plugin-installed`'s flag, false for every other mode. The
+ * facts come from {@link upgradeNoteFacts}.
  */
-function printV2Notices(targetDir: string, installsHookCopies: boolean): void {
-  let owned: readonly string[] = [];
-  try {
-    const read = readLock(targetDir);
-    owned = "lock" in read ? lockOwnedHookCopies(read.lock) : [];
-  } catch (error) {
-    console.warn(
-      `warning: could not read ${LOCK_FILE} for the 2.0.0 notices (${error instanceof Error ? error.message : String(error)})`,
-    );
-  }
-  const block = formatV2Notices(
-    v2Notices({
-      customize: true,
-      installsHookCopies,
-      lockOwnedHookCopies: owned.length,
-      decisionGate: owned.includes(DECISION_GATE_HOOK_PATH),
-      nodeVersion: process.versions.node,
-    }),
+function printUpgradeNotes(targetDir: string, pluginInstalled: boolean): void {
+  const block = formatUpgradeNotes(
+    upgradeNotes(upgradeNoteFacts(targetDir, pluginInstalled)),
   );
   if (block !== undefined) {
     console.warn(paint(process.stderr, "warning", block));
@@ -1381,8 +1301,8 @@ function listPackStatus(targetDir: string, json: boolean): void {
  * With `--json`, both `--list-packs` forms and `--check-update` print one
  * JSON document instead (`json-output.ts`); `--help` and `--version` still
  * print their text. Fresh, adopt, `--add-pack`, `--check-update` and
- * `--update` end a successful run with the "Coming in 2.0.0:" notices on
- * stderr ({@link formatV2Notices}); no other mode and no failing run prints
+ * `--update` end a successful run with the upgrade notes on stderr
+ * ({@link formatUpgradeNotes}); no other mode and no failing run prints
  * them.
  */
 export function main(
@@ -1427,7 +1347,7 @@ export function main(
       verbose: options.verbose,
       json: options.json,
     });
-    printV2Notices(options.targetDir, false);
+    printUpgradeNotes(options.targetDir, false);
     return code;
   }
 
@@ -1438,8 +1358,9 @@ export function main(
       targetDir: options.targetDir,
       baseVersion: options.baseVersion,
       fetchBase: options.fetchBase,
+      pluginInstalled: options.pluginInstalled,
     });
-    printV2Notices(options.targetDir, false);
+    printUpgradeNotes(options.targetDir, options.pluginInstalled);
     return code;
   }
 
@@ -1462,7 +1383,7 @@ export function main(
   if (options.addPacks.length > 0) {
     // Staging only: never through mode detection, never a fresh or adopt run.
     runAddPack(options);
-    printV2Notices(options.targetDir, false);
+    printUpgradeNotes(options.targetDir, false);
     return undefined;
   }
 

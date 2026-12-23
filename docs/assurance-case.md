@@ -104,7 +104,8 @@ dependency -- there isn't one (`packages/cli/package.json`'s
   requires to inspect the repository's branch-protection and permission
   settings, plus `security-events: write` to upload SARIF results.
 - **Fail-safe defaults.** Adopt mode's default action is to write nothing
-  but `.groundwork/` and a guarded, additive `/customize` copy; a fresh-mode
+  but `.groundwork/`; an update keeps a project's guard hooks until the owner
+  confirms the plugin that replaces them; a fresh-mode
   run records what it installed (a lock, a base snapshot, a pack ledger) under
   `.groundwork/`, after refusing a symlinked `.groundwork` before any write; a
   fresh-mode collision with an existing directory is a hard error unless `--force` is
@@ -138,8 +139,7 @@ dependency -- there isn't one (`packages/cli/package.json`'s
   files under `.groundwork/packs/` (inert `.staged` copies too, `pack.json`
   included). Both staging directories are written to a temp sibling and
   swapped in by rename, never half-written, and both refuse to run if
-  `.groundwork` or a staging directory is a symlink. The one other write is
-  a guarded, additive `/customize` copy -- there is no code path by
+  `.groundwork` or a staging directory is a symlink. There is no code path by
   which surveying an arbitrary, untrusted project can reach the same
   unrestricted file-writing fresh mode uses, so a defect in one mode's
   write logic can't leak into the other's trust domain.
@@ -218,31 +218,19 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
   (`write-scope.ts`) resolve each path with `realpathSync` on its longest
   existing prefix (`resolveRealPath` in `fs-guard.ts`) before comparing it with
   the root, and `assertAdoptWriteScope` builds its allowed roots on the real
-  `targetDir`. A `.groundwork` or `.claude/skills` that is a symlink out of the
-  project, a symlinked directory below either root, and a dangling link or loop
+  `targetDir`. A `.groundwork` that is a symlink out of the
+  project, a symlinked directory below it, and a dangling link or loop
   on a destination path are all refused with an `AssertionError`. The
   survey's reads in `survey-harness.ts` apply the same test to each file and
-  directory they read (see the survey entry below). Three limits remain. The
+  directory they read (see the survey entry below). Two limits remain. The
   per-destination `assert.ok` that `emitTemplate` makes while planning stays
   lexical on purpose: it exists to stop a token substituted into a path
   segment from walking out of the target, and a symlinked component is refused
-  right after by fresh mode's `lstat` pre-flight, with a clearer message. The
-  pre-run drift guard over the `/customize` install's planned paths
-  (`assertAdoptPlannedScope`) is lexical too, since a symlinked `.claude` is a
-  case the install answers by falling back to `.groundwork/customize/`; what the
-  install then wrote is checked with the real-path form. And containment of a
+  right after by fresh mode's `lstat` pre-flight, with a clearer message. Containment of a
   directory that is itself the root is taken as given by `isPathContained`
   (`isRealPathContained` takes a root built on a real base).
-  The staging writers and the `/customize`
-  skill copy (`plugin.ts`) add an `lstat`
-  refusal on `.groundwork` and the staging directories (`fs-guard.ts`); the
-  skill copy never writes through a symlinked or non-directory component
-  under `.claude` and instead installs into `.groundwork/customize/`, and in
-  adopt mode never removes or replaces an entry the project owns under
-  `.claude/skills/customize/`. It replaces files, by an atomic rename of a staged copy (see "The
-  skill install swaps file by file" below), only in the
-  CLI-owned `.groundwork/customize/` and, in fresh mode under `--force`, in
-  `.claude/skills/customize/`. There is,
+  The staging writers add an `lstat`
+  refusal on `.groundwork` and the staging directories (`fs-guard.ts`). There is,
   however, a time-of-check-to-time-of-use gap between those `lstat` and
   `realpathSync` checks and the later `rmSync` calls and writes: a local
   attacker able to swap a directory for a symlink in that window is outside
@@ -259,58 +247,6 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
   there is a time-of-check-to-time-of-use gap between this pre-flight and the
   writes, and a local attacker who can swap a component for a symlink in that
   window is outside the threat model.
-- **The skill install swaps file by file, not the directory at once.** What
-  it guarantees: no payload file is ever missing or partly written, at any
-  step. Content goes to a temporary file in the same directory, is flushed
-  with `fsync`, and is renamed over the destination, and `rename(2)` replaces
-  an existing file atomically, so a reader finds no point at which it is
-  missing ([rename(2)](https://man7.org/linux/man-pages/man2/rename.2.html);
-  Node's `fs.renameSync` is that call, see
-  [`fs.rename`](https://nodejs.org/docs/latest-v24.x/api/fs.html)). Every new
-  file is staged, with a saved copy of each entry it will replace (a hard
-  link to it, else a byte copy), before the first rename; a failure while
-  staging has replaced nothing, and a failure on a rename puts every earlier
-  file back by renaming its saved copy, byte-for-byte and with its mode. In
-  adopt mode's project-owned `.claude/skills/customize/` each missing file is
-  created by hard-linking its flushed temporary file, so it appears whole or
-  not at all and an entry that appeared meanwhile makes the install fail
-  without being touched. The replacing locations hold an exclusive
-  `.install.lock`, so a second run is refused instead of rolling the first
-  one back. What remains, stated exactly:
-  - **The files change one after another, not together.** Between the first
-    and the last rename (a few renames, `SKILL.md` last) a reader can see
-    some files at the new version and others at the old one, each complete.
-    Closing that needs an atomic exchange of two directories, which Node does
-    not expose (no `renameat2` `RENAME_EXCHANGE`), and renaming a directory
-    over a non-empty one fails (`ENOTEMPTY`), so a directory swap would
-    reintroduce a window in which the skill is missing.
-  - **A killed run (SIGKILL, power loss) mid-swap** leaves the same mixture,
-    its `.install.lock` and its temporary files. Every file is still
-    complete. A re-run refuses, naming the lock, rather than guess that the
-    owner is gone; once the lock is deleted by hand it finishes the install
-    and sweeps the leftovers. In the project-owned adopt location a killed
-    run can leave a `.<name>.new-*.tmp` file, which nothing sweeps. The
-    tests simulate a death by failing every later filesystem call, so no
-    cleanup or undo runs; they do not kill a real process.
-  - **Durability is per file.** Content is flushed before each rename, but
-    the directory is not, so after a power loss a rename may be undone: each
-    file is then the old or the new one, never empty. This follows from the flush-then-rename order, which the tests
-    check; a power loss itself is not tested.
-  - **Windows** (adopt mode only; fresh mode refuses it): libuv renames with
-    `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)`
-    ([`fs.c`](https://github.com/libuv/libuv/blob/v1.x/src/win/fs.c)), and
-    Microsoft does not document that replacement as atomic, or promise it
-    succeeds while a reader holds the file open. The install fails closed in
-    that case (that file is not replaced and the earlier ones are put back),
-    but the "never missing" claim is made for POSIX only.
-  - **A filesystem without hard links** (some network and removable
-    filesystems) makes the additive adopt install fail closed with a message
-    saying so, rather than fall back to a write that could be seen
-    truncated. The replacing locations fall back to copying.
-  - **A previous file that can be neither hard-linked nor read** refuses a
-    replacing install before anything is replaced: it could not be put back.
-  - Failures of the checks before the swap (the `lstat` pre-flight) keep the
-    time-of-check-to-time-of-use limit described above.
 - **The adopt survey follows a symlink that stays inside the project** (for
   example `survey-harness.ts` reading a skill's `SKILL.md` that links to
   another project file), but no longer one that leaves it: `survey-harness.ts`
@@ -324,9 +260,6 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
   `ELOOP`, `EISDIR`), is recorded in `undetermined` with its error code and
   the run continues; any other read error stops the run with the path and
   cause.
-  An unreadable `.claude` directory (permission denied) still stops adopt mode
-  in the `/customize` skill install, which reports the path and cause; making
-  that install fall back to `.groundwork/customize/` is not done here.
   The harness and toolchain grades are computed from a separate read whose
   directory walks skip a directory they cannot list, so a file in such a
   directory is not graded even though the survey lists it as undetermined. In
@@ -354,9 +287,17 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
   cloud session with several repositories do not apply a repository's
   `.claude/settings.json` hooks
   ([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
-  so there hub-and-spoke is a rule with no guard. The groundwork plugin's copies
-  of the guards load wherever the plugin is enabled
+  so there hub-and-spoke is a rule with no guard.
+- **A bootstrapped project has no guard until the groundwork plugin is
+  installed.** The guards ship in the plugin, which runs wherever it is
+  installed and enabled
   ([hook locations](https://code.claude.com/docs/en/hooks#hook-locations)).
+  Naming it in a project's `enabledPlugins` does not install it, and a cloud
+  session does not add a marketplace a repository declares
+  ([plugins for your organization](https://code.claude.com/docs/en/plugins/org)).
+  The CLI prints the install command and says that no guard runs until then. It
+  cannot check the plugin: `--plugin-installed` is the owner's word, and an
+  update without it removes no guard.
 - **The hub-and-spoke and branch guards can be overridden by an installed
   Claude Code mod, or by managed settings.** A mod that handles `tool.check`
   can approve a call a project `PreToolUse` hook blocked, unless managed

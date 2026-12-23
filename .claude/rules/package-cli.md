@@ -24,9 +24,18 @@ paths:
   fail.
 - **Cap numbers live in `src/caps.ts` only.** `report.ts` and `main.ts` read
   them from there.
-- **Adopt mode never writes a project file.** It writes under
-  `.groundwork/` plus the guarded `/customize` copy. `adopt.e2e.test.ts` is
+- **Adopt mode never writes a project file.** It writes only under
+  `.groundwork/`. `adopt.e2e.test.ts` is
   the test of that guarantee: do not weaken it.
+- **The CLI copies no guard hook and no `/customize` skill** (2.0.0): the
+  groundwork plugin ships both. A 1.x project still has its own copies, and
+  `plugin-copies.ts` decides which an update keeps. Without
+  `--plugin-installed` all of them stay. With it, only an unedited copy the lock
+  records as the baseline's goes, together with its `settings.json` entry; an
+  edited one, a guard a pack owns, and one that another project script uses,
+  stays. A script the CLI cannot read keeps them all. Never let an update delete a hook
+  that stays registered: a missing hook file with `onFailure: "block"` blocks
+  every matching tool call.
 - **`--update` stages, it never applies.** It writes only under
   `.groundwork/update/`: every planned path passes `assertUpdateWriteScope`
   and `.groundwork` / `.groundwork/update` are `lstat`-refused before the first
@@ -34,7 +43,7 @@ paths:
   failed write leaves the previous copy exactly as it was. The text merge runs
   `git merge-file` on temporary files in the system temp directory, never in the
   project; a merge with conflicts is staged with markers and never applied.
-  `/customize update` (`update.md`, listed in `CUSTOMIZE_SKILL_STEP_FILE_NAMES`)
+  `/groundwork:customize update` (`update.md`, listed in `CUSTOMIZE_SKILL_STEP_FILE_NAMES`)
   is what applies it, so any new file the skill reads from the staging
   directory must be in the plan's `staged.files` list with a hash, and a
   change to the plan's shape needs the same change in `update.md`.
@@ -69,11 +78,11 @@ paths:
   `.groundwork/add-pack/<name>/`; every refusal is a `CliUsageError` raised
   before the first write. `CliUsageError` and `USAGE` live in `usage.ts` so
   `main.ts` can import `add-pack.ts` with no runtime cycle (`add-pack.ts`
-  imports only the `CliOptions` type from `main.ts`). `/customize add-pack`
-  is what installs, so every step file of the skill, `add-pack.md` and
+  imports only the `CliOptions` type from `main.ts`). `/groundwork:customize add-pack`
+  is what installs. Every step file of the skill, `add-pack.md` and
   `pack-install.md` included, must be in `customize-paths.ts`'s
-  `CUSTOMIZE_SKILL_STEP_FILE_NAMES`, or the CLI's copy of the skill ships
-  without it.
+  `CUSTOMIZE_SKILL_STEP_FILE_NAMES`, or an update leaves it out when it
+  refreshes or removes a 1.x project's own copy.
 - **`packages/cli/README.md` is generated from the root `README.md`.** Never
   hand-edit it: change the root README and run `node bin/build-npm-readme.mjs`
   (the `npm-readme` verify step fails on drift). Keep `package.json`'s

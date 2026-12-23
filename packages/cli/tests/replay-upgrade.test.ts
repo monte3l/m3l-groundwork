@@ -107,6 +107,16 @@ interface ReplayUpgradeLib {
     ops: Op[];
     tree: Tree;
   }): Finding[];
+  checkPluginCopies(input: {
+    repo: string;
+    command: string;
+    settings: { invalid?: string; hooks?: object } | undefined;
+    before: Tree;
+    tree: Tree;
+    confirmed: boolean;
+    lockless: boolean;
+    packs: string[];
+  }): Finding[];
 }
 
 const lib = (await import(
@@ -984,6 +994,214 @@ describe("checkUntouchedPlan", () => {
       expect(
         check([other], { lockSha256: null, packs: ["extra"] }),
       ).toHaveLength(1);
+    });
+  });
+});
+
+describe("checkPluginCopies", () => {
+  const GUARD = ".claude/hooks/guard-secret-writes.mjs";
+  const SKILL = ".claude/skills/customize/SKILL.md";
+  const POST_EDIT = ".claude/hooks/post-edit-verify.mjs";
+
+  /** Settings that register each hook file the way the baseline does. */
+  const registering = (...files: string[]) => ({
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Write",
+          hooks: files.map((file) => ({
+            type: "command",
+            command: "node",
+            args: [`\${CLAUDE_PROJECT_DIR}/${file}`],
+          })),
+        },
+      ],
+    },
+  });
+
+  const asMap = (files: Record<string, string>): Map<string, string> =>
+    new Map(Object.entries(files));
+
+  const run = (
+    over: Partial<Parameters<ReplayUpgradeLib["checkPluginCopies"]>[0]> = {},
+  ): Finding[] =>
+    lib.checkPluginCopies({
+      repo,
+      command,
+      settings: registering(POST_EDIT),
+      before: { [POST_EDIT]: A },
+      tree: { [POST_EDIT]: A },
+      confirmed: false,
+      lockless: false,
+      packs: [],
+      ...over,
+    });
+
+  it("reports nothing for a consistent project", () => {
+    expect(run()).toEqual([]);
+  });
+
+  it("reports a G3 finding carrying the repo and command for a registered hook missing on disk", () => {
+    const found = run({ settings: registering(POST_EDIT, GUARD) });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      property: "G3",
+      repo,
+      command,
+    });
+    expect(found[0]?.message).toContain(GUARD);
+    expect(found[0]?.message).toContain("not on disk");
+  });
+
+  it("finds a hook named in a command string as well as in args", () => {
+    const found = run({
+      settings: {
+        hooks: {
+          Stop: [{ hooks: [{ type: "command", command: `node ${GUARD}` }] }],
+        },
+      },
+    });
+    expect(found.map((f) => f.message).join("\n")).toContain(GUARD);
+  });
+
+  it("accepts a registered hook that is on disk, as a Map tree too", () => {
+    expect(
+      run({
+        settings: registering(POST_EDIT, GUARD),
+        before: asMap({ [POST_EDIT]: A, [GUARD]: B }),
+        tree: asMap({ [POST_EDIT]: A, [GUARD]: B }),
+      }),
+    ).toEqual([]);
+  });
+
+  it("reports missing settings", () => {
+    const found = run({ settings: undefined });
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain(".claude/settings.json");
+    expect(found[0]?.message).toContain("missing");
+  });
+
+  it("reports invalid settings with the reason", () => {
+    const found = run({ settings: { invalid: "Unexpected token }" } });
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toContain("Unexpected token }");
+  });
+
+  describe("without confirmation", () => {
+    it.each([
+      ["a guard", GUARD],
+      ["a /customize file", SKILL],
+    ])("reports %s that was there before and is gone", (_label, path) => {
+      const found = run({
+        before: { [POST_EDIT]: A, [path]: B },
+        tree: { [POST_EDIT]: A },
+      });
+      expect(found).toHaveLength(1);
+      expect(found[0]?.message).toContain(path);
+      expect(found[0]?.message).toContain("nobody confirmed the plugin");
+    });
+
+    it("reports a lost guard when before and tree are Maps", () => {
+      const found = run({
+        before: asMap({ [POST_EDIT]: A, [GUARD]: B }),
+        tree: asMap({ [POST_EDIT]: A }),
+      });
+      expect(found).toHaveLength(1);
+      expect(found[0]?.message).toContain(GUARD);
+    });
+
+    it("ignores a guard the project never had and a lost file that is not a plugin copy", () => {
+      expect(
+        run({
+          before: { [POST_EDIT]: A, "src/x.ts": B },
+          tree: {},
+          settings: { hooks: {} },
+        }),
+      ).toEqual([]);
+    });
+
+    it("accepts a project that kept every copy", () => {
+      expect(
+        run({
+          before: { [POST_EDIT]: A, [GUARD]: B, [SKILL]: C },
+          tree: { [POST_EDIT]: A, [GUARD]: B, [SKILL]: C },
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  describe("with the plugin confirmed", () => {
+    it.each([
+      ["a guard", GUARD],
+      ["a /customize file", SKILL],
+    ])("reports %s that is still there", (_label, path) => {
+      const found = run({
+        confirmed: true,
+        before: { [POST_EDIT]: A, [path]: B },
+        tree: { [POST_EDIT]: A, [path]: B },
+      });
+      expect(found).toHaveLength(1);
+      expect(found[0]?.message).toContain(path);
+      expect(found[0]?.message).toContain("plugin is confirmed");
+    });
+
+    it("reports a leftover copy in a Map tree", () => {
+      const found = run({
+        confirmed: true,
+        tree: asMap({ [POST_EDIT]: A, [GUARD]: B }),
+      });
+      expect(found).toHaveLength(1);
+    });
+
+    it("accepts a bare project that lost every copy and keeps post-edit-verify", () => {
+      expect(
+        run({
+          confirmed: true,
+          before: { [POST_EDIT]: A, [GUARD]: B, [SKILL]: C },
+          tree: { [POST_EDIT]: A },
+        }),
+      ).toEqual([]);
+    });
+
+    it("does not report a lost guard as missing, because losing it is the point", () => {
+      expect(
+        run({
+          confirmed: true,
+          before: { [GUARD]: B },
+          tree: { [POST_EDIT]: A },
+        }),
+      ).toEqual([]);
+    });
+
+    it("exempts a lockless project, whose copies have no record to remove", () => {
+      expect(
+        run({
+          confirmed: true,
+          lockless: true,
+          tree: { [POST_EDIT]: A, [GUARD]: B, [SKILL]: C },
+        }),
+      ).toEqual([]);
+    });
+
+    it("exempts a project with packs, one of which may own a guard", () => {
+      expect(
+        run({
+          confirmed: true,
+          packs: ["harness-extras"],
+          tree: { [POST_EDIT]: A, [GUARD]: B },
+        }),
+      ).toEqual([]);
+    });
+
+    it("still reports a registered hook missing from disk, even for an exempt project", () => {
+      const found = run({
+        confirmed: true,
+        lockless: true,
+        settings: registering(GUARD),
+        tree: { [POST_EDIT]: A },
+      });
+      expect(found).toHaveLength(1);
+      expect(found[0]?.message).toContain("not on disk");
     });
   });
 });

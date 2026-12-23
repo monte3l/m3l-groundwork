@@ -35,11 +35,39 @@ describe("bootstrap end-to-end", () => {
 
       expect(existsSync(join(targetDir, "package.json"))).toBe(true);
       expect(existsSync(join(targetDir, ".git"))).toBe(true);
+      // The groundwork plugin ships /customize and the guards: a fresh project
+      // holds no copy of either, names the plugin, and registers only
+      // post-edit-verify.
       expect(
-        existsSync(
-          join(targetDir, ".claude", "skills", "customize", "SKILL.md"),
+        existsSync(join(targetDir, ".claude", "skills", "customize")),
+      ).toBe(false);
+      expect(
+        readdirSync(join(targetDir, ".claude", "hooks")).filter((f) =>
+          f.startsWith("guard-"),
         ),
-      ).toBe(true);
+      ).toEqual([]);
+      const settings = JSON.parse(
+        readFileSync(join(targetDir, ".claude", "settings.json"), "utf8"),
+      ) as {
+        enabledPlugins: Record<string, boolean>;
+        extraKnownMarketplaces: Record<string, unknown>;
+        hooks: Record<string, { hooks: { args?: string[] }[] }[]>;
+      };
+      expect(settings.enabledPlugins["groundwork@monte3l"]).toBe(true);
+      expect(settings.extraKnownMarketplaces["monte3l"]).toEqual({
+        source: { source: "github", repo: "monte3l/m3l-plugins" },
+      });
+      expect(Object.keys(settings.hooks)).toEqual(["PostToolUse"]);
+      // Only the script paths: the args also carry flags such as --phase=fast.
+      const registered = new Set(
+        Object.values(settings.hooks)
+          .flat()
+          .flatMap((entry) => entry.hooks.flatMap((h) => h.args ?? []))
+          .filter((arg) => arg.endsWith(".mjs")),
+      );
+      expect([...registered]).toEqual([
+        "${CLAUDE_PROJECT_DIR}/.claude/hooks/post-edit-verify.mjs",
+      ]);
 
       // A warm pnpm store makes this fast and avoids registry flakiness in
       // a constrained network environment; the store itself still needs to
@@ -106,7 +134,7 @@ describe("bootstrap end-to-end", () => {
         "core",
       );
       const sources = new Set(lock.files.map((f) => f.source));
-      expect(sources).toContain("skill");
+      expect(sources).not.toContain("skill");
       expect(sources).toContain("pack:quality");
       expect(sources).toContain("pack:statusline");
       for (const f of lock.files) {
@@ -165,6 +193,123 @@ describe("bootstrap end-to-end", () => {
     } finally {
       rmSync(targetDir, { recursive: true, force: true });
     }
+  });
+
+  // The guards run from the groundwork plugin, not from the project. Run the
+  // plugin's own hook files against a bootstrapped project the way Claude Code
+  // does: the payload on stdin, CLAUDE_PLUGIN_ROOT and CLAUDE_PROJECT_DIR set.
+  describe("the plugin's guards in a bootstrapped project", () => {
+    const pluginRoot = join(here, "..", "..", "plugin");
+
+    function runHook(
+      hook: string,
+      projectDir: string,
+      toolInput: Record<string, string>,
+      toolName = "Write",
+    ): { status: number | null; stderr: string } {
+      const result = spawnSync("node", [join(pluginRoot, "hooks", hook)], {
+        cwd: projectDir,
+        encoding: "utf8",
+        input: JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name: toolName,
+          tool_input: toolInput,
+          cwd: projectDir,
+        }),
+        env: {
+          ...process.env,
+          CLAUDE_PLUGIN_ROOT: pluginRoot,
+          CLAUDE_PROJECT_DIR: projectDir,
+        },
+      });
+      return { status: result.status, stderr: result.stderr };
+    }
+
+    it("blocks and allows through guard-secret-writes, guard-protected-paths and guard-branch-isolation", () => {
+      const targetDir = mkdtempSync(
+        join(tmpdir(), "m3l-groundwork-guards-e2e-"),
+      );
+      try {
+        execFileSync(
+          "node",
+          [binPath, targetDir, "--name", "guards-e2e", "--skip-install"],
+          { stdio: "pipe" },
+        );
+        // Built from parts at run time: no secret-shaped literal in this file.
+        const awsKey = ["AKIA", "IOSFODNN7", "EXAMPLE"].join("");
+
+        // guard-secret-writes
+        const secretFile = join(targetDir, ".env");
+        const dotenv = runHook("guard-secret-writes.mjs", targetDir, {
+          file_path: secretFile,
+          content: "SOME_SETTING=1\n",
+        });
+        expect(dotenv.status, dotenv.stderr).toBe(2);
+        const shaped = runHook("guard-secret-writes.mjs", targetDir, {
+          file_path: join(targetDir, "notes.txt"),
+          content: `aws_access_key_id = ${awsKey}\n`,
+        });
+        expect(shaped.status, shaped.stderr).toBe(2);
+        const benign = runHook("guard-secret-writes.mjs", targetDir, {
+          file_path: join(targetDir, "notes.txt"),
+          content: "just some notes\n",
+        });
+        expect(benign.status, benign.stderr).toBe(0);
+
+        // guard-protected-paths: generated output is off limits.
+        const generated = runHook("guard-protected-paths.mjs", targetDir, {
+          file_path: join(targetDir, "dist", "index.js"),
+          content: "x\n",
+        });
+        expect(generated.status, generated.stderr).toBe(2);
+        const source = runHook("guard-protected-paths.mjs", targetDir, {
+          file_path: join(targetDir, "notes.txt"),
+          content: "x\n",
+        });
+        expect(source.status, source.stderr).toBe(0);
+
+        // guard-branch-isolation: a src/ write is refused on main only.
+        const srcFile = join(targetDir, "src", "index.ts");
+        // The guard reads `git rev-parse --abbrev-ref HEAD`, which needs a commit.
+        const git = (...args: string[]): void => {
+          execFileSync("git", args, { cwd: targetDir, stdio: "pipe" });
+        };
+        git("add", "-A");
+        git(
+          "-c",
+          "commit.gpgsign=false",
+          "-c",
+          "user.name=e2e",
+          "-c",
+          "user.email=e2e@example.invalid",
+          "-c",
+          "core.hooksPath=/dev/null",
+          "commit",
+          "-q",
+          "-m",
+          "init",
+        );
+        git("branch", "-M", "main");
+        const onMain = runHook("guard-branch-isolation.mjs", targetDir, {
+          file_path: srcFile,
+          content: "export {};\n",
+        });
+        expect(onMain.status, onMain.stderr).toBe(2);
+        const docsOnMain = runHook("guard-branch-isolation.mjs", targetDir, {
+          file_path: join(targetDir, "notes.txt"),
+          content: "x\n",
+        });
+        expect(docsOnMain.status, docsOnMain.stderr).toBe(0);
+        git("checkout", "-q", "-b", "feat/guards-e2e");
+        const onFeature = runHook("guard-branch-isolation.mjs", targetDir, {
+          file_path: srcFile,
+          content: "export {};\n",
+        });
+        expect(onFeature.status, onFeature.stderr).toBe(0);
+      } finally {
+        rmSync(targetDir, { recursive: true, force: true });
+      }
+    });
   });
 
   // Regression guard for the .groundwork/base/**.base copies: the licensing

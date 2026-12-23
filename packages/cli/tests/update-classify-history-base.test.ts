@@ -7,7 +7,13 @@
  * token-applied, is recovered offline before `--fetch-base` or a bare hash.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyProject, resolveBaseBytes } from "../src/update-classify.js";
@@ -15,6 +21,7 @@ import { changeLockFiles } from "./update-fixtures.js";
 import type { UpdateFileEntry } from "../src/update-classify.js";
 import type { FetchedBase } from "../src/fetch-base.js";
 import { buildTheirsTree } from "../src/theirs-tree.js";
+import { planPluginCopies } from "../src/plugin-copies.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import {
   EMPTY_HISTORY,
@@ -69,12 +76,41 @@ describe("classifyProject: base recovered from the template history", () => {
     return { version: "1.0.0", core, packs: new Map() };
   }
 
+  /**
+   * The theirs tree of a real unconfirmed update: the baseline no longer
+   * emits the guards, so one the project holds is laid out from the plugin's
+   * payload as a kept copy, with the source the plugin rules give it.
+   */
+  function theirsTree(
+    lock: Parameters<typeof planPluginCopies>[0]["lock"],
+    keptCopies: boolean,
+  ): ReturnType<typeof buildTheirsTree> {
+    return buildTheirsTree({
+      tokens: TOKENS,
+      packNames: [],
+      ...(keptCopies
+        ? {
+            copies: planPluginCopies({
+              targetDir: project,
+              lock,
+              ledger: [],
+              confirmed: false,
+            }),
+          }
+        : {}),
+    });
+  }
+
   function classify(
     history: TemplateHistory,
     overrides: Partial<Parameters<typeof classifyProject>[0]> = {},
+    keptCopies = false,
   ): ReturnType<typeof classifyProject> {
     const lock = readLockOrThrow(project);
-    const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
+    const theirs = theirsTree(
+      "lock" in overrides ? overrides.lock : lock,
+      keptCopies,
+    );
     try {
       return classifyProject({
         targetDir: project,
@@ -339,9 +375,17 @@ describe("classifyProject: base recovered from the template history", () => {
       changeLockFiles(project, (files) =>
         files.filter((file) => file.path !== MOVED),
       );
-      if (text === undefined) rmSync(join(project, MOVED));
-      else writeFileSync(join(project, MOVED), text);
+      if (text !== undefined) {
+        mkdirSync(join(project, ".claude", "hooks"), { recursive: true });
+        writeFileSync(join(project, MOVED), text);
+      }
     }
+
+    /** classify() with the kept copy laid out in the theirs tree. */
+    const classifyMoved = (
+      history: TemplateHistory,
+      overrides: Partial<Parameters<typeof classifyProject>[0]> = FROM_1_0_0,
+    ): ReturnType<typeof classifyProject> => classify(history, overrides, true);
 
     const movedEntry = (
       result: ReturnType<typeof classifyProject>,
@@ -355,7 +399,7 @@ describe("classifyProject: base recovered from the template history", () => {
       "takes upstream for an unedited copy: the pack's hash is the base, %s",
       (_name, history) => {
         movedProject(OLD);
-        expect(movedEntry(classify(history, FROM_1_0_0))).toMatchObject({
+        expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
           action: "take",
           default: "apply",
           baseFrom: "history",
@@ -369,7 +413,7 @@ describe("classifyProject: base recovered from the template history", () => {
       movedProject(OLD);
       expect(
         movedEntry(
-          classify(HASH_ONLY, {
+          classifyMoved(HASH_ONLY, {
             lock: undefined,
             baseVersion: "1.0.0",
             fetchedBase: undefined,
@@ -384,7 +428,7 @@ describe("classifyProject: base recovered from the template history", () => {
 
     it("asks for review, skipped by default, when the copy was edited (hash-only base)", () => {
       movedProject(`${OLD}// mine\n`);
-      const entry = movedEntry(classify(HASH_ONLY, FROM_1_0_0));
+      const entry = movedEntry(classifyMoved(HASH_ONLY, FROM_1_0_0));
       expect(entry).toMatchObject({ action: "review", default: "skip" });
       expect(entry?.reason).toMatch(
         /both sides changed it, and only the base's hash is known/u,
@@ -392,8 +436,19 @@ describe("classifyProject: base recovered from the template history", () => {
     });
 
     it("still plans an add when the project lacks the file", () => {
-      movedProject(undefined);
-      expect(movedEntry(classify(HASH_ONLY, FROM_1_0_0))).toMatchObject({
+      // A kept guard copy the project lacks is never laid out in the theirs
+      // tree, so the add is shown on a path the baseline itself emits.
+      const ABSENT = "lefthook.yml";
+      bootstrapFresh(project);
+      changeLockFiles(project, (files) =>
+        files.filter((file) => file.path !== ABSENT),
+      );
+      rmSync(join(project, ABSENT));
+      const result = classify(
+        historyOfPacks({ "harness-extras": { [ABSENT]: sha256(OLD) } }),
+        FROM_1_0_0,
+      );
+      expect(result.entries.find((e) => e.path === ABSENT)).toMatchObject({
         action: "add",
         source: "core",
       });
@@ -402,7 +457,7 @@ describe("classifyProject: base recovered from the template history", () => {
     it("behaves as before when no pack of the base release records the path", () => {
       movedProject(OLD);
       const entry = movedEntry(
-        classify(
+        classifyMoved(
           historyOfPacks({
             "harness-extras": { "other/file.txt": sha256(OLD) },
           }),
@@ -426,7 +481,7 @@ describe("classifyProject: base recovered from the template history", () => {
         },
         blobs: {},
       };
-      const entry = movedEntry(classify(history, FROM_1_0_0));
+      const entry = movedEntry(classifyMoved(history, FROM_1_0_0));
       expect(entry).toMatchObject({ action: "review", default: "skip" });
     });
 
@@ -436,7 +491,7 @@ describe("classifyProject: base recovered from the template history", () => {
         "aaa-pack": { [MOVED]: sha256(OTHER) },
         "zzz-pack": { [MOVED]: sha256(OLD) },
       });
-      expect(movedEntry(classify(history, FROM_1_0_0))).toMatchObject({
+      expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
         action: "take",
         baseSha256: sha256(OLD),
       });
@@ -448,7 +503,7 @@ describe("classifyProject: base recovered from the template history", () => {
         "zzz-pack": { [MOVED]: sha256(OLD) },
         "aaa-pack": { [MOVED]: sha256(OTHER) },
       });
-      expect(movedEntry(classify(history, FROM_1_0_0))).toMatchObject({
+      expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
         action: "review",
         baseSha256: sha256(OTHER),
       });
@@ -457,7 +512,7 @@ describe("classifyProject: base recovered from the template history", () => {
     describe("resolveBaseBytes agrees with classifyProject", () => {
       function baseBytes(history: TemplateHistory): Uint8Array | undefined {
         const lock = readLockOrThrow(project);
-        const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
+        const theirs = theirsTree(lock, true);
         try {
           return resolveBaseBytes(
             {

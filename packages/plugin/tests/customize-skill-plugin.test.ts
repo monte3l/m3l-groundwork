@@ -204,7 +204,9 @@ describe("step-3-round-1.md -- plugin offer split capacity", () => {
     expect(step3).toContain("entries 1-4, 5-7, and 8 to the last entry");
     expect(step3).toContain("8-11");
     expect(step3).toContain("offer every entry it returns (ten, or eleven");
-    expect(step3).toContain("for any entry.");
+    expect(step3).toContain(
+      "1-4, 5-7, and 8 to the last entry, so 8-10 or 8-11",
+    );
     expect(step3).not.toContain("all ten");
     expect(step3).not.toContain("for any of the ten");
   });

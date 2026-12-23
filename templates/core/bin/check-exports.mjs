@@ -11,7 +11,7 @@
  * -- e.g. that an ESM import doesn't quietly get pointed at CommonJS-shaped
  * types. Skips cleanly (exit 0, one warning) when the target has no
  * `exports` field -- a project that isn't published doesn't need this gate,
- * and `/customize` removes the step entirely for non-library project kinds
+ * and `/groundwork:customize` removes the step entirely for non-library project kinds
  * rather than leaving a permanently-skipped one behind. attw resolves types
  * with the TypeScript it bundles, not the project's own, so its verdict
  * follows that resolver.
@@ -79,7 +79,7 @@ try {
         "--pack",
         tarballPath,
         // This project is ESM-only by design (no CommonJS -- see
-        // guard-no-commonjs.mjs); attw's default node16-from-CJS check
+        // CLAUDE.md, "Forbidden Patterns"); attw's default node16-from-CJS check
         // flags exactly the interop this package intentionally doesn't
         // support. Ignoring this one rule (`--ignore-rules`) is a narrow
         // suppression of that known interop gap, not of a real problem. attw's

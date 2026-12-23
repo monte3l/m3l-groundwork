@@ -1,12 +1,12 @@
 // Single source of truth for the guarded source/test path shape used by the
-// Claude hook layer to prevent hub-authored or branch-isolation writes into
-// source and test trees. Shared by:
-//   - .claude/hooks/guard-branch-isolation.mjs  (blocks writes while HEAD is main)
-//   - .claude/hooks/guard-hub-src-writes.mjs    (blocks hub writes on any branch)
-//   - .claude/hooks/post-edit-verify.mjs        (decides whether to run the gate)
+// Claude hook layer. Used by:
+//   - .claude/hooks/post-edit-verify.mjs, to decide whether to run the gate
+//   - the worktrees pack's hooks, where that pack is installed
+//   - the groundwork plugin's guard-branch-isolation.mjs and
+//     guard-hub-src-writes.mjs, from the plugin's own identical copy
 //
-// Keeping the regex in one place means neither guard can silently diverge
-// from the other when the protected glob set evolves.
+// Do not delete it as unused: post-edit-verify.mjs imports it. One pattern
+// means the hooks cannot disagree about what counts as a source or test file.
 
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";

@@ -24,7 +24,10 @@ import {
   projectNameOf,
   readInstalledPacksLedger,
 } from "./pack-installation.js";
+import type { LedgerEntry } from "./pack-installation.js";
 import { packsRootDir } from "./packs.js";
+import { planPluginCopies } from "./plugin-copies.js";
+import { CUSTOMIZE_COMMAND } from "./groundwork-plugin.js";
 import type { ReportNote } from "./report-notes.js";
 import type { TemplateHistory } from "./template-history.js";
 import { paint } from "./term.js";
@@ -166,6 +169,7 @@ function updatePreview(
     readonly runningVersion: string;
     readonly coreDir: string;
     readonly packNames: readonly string[];
+    readonly ledger: readonly LedgerEntry[];
     readonly packVersions: Readonly<Record<string, string>>;
     readonly packDropped: Readonly<Record<string, readonly string[]>>;
     readonly outdatedPacks: number;
@@ -185,10 +189,19 @@ function updatePreview(
   const { tokens } = input;
   let theirs: ReturnType<typeof buildTheirsTree>;
   try {
+    // What an update without --plugin-installed would do: every guard and
+    // /customize copy the project has stays.
+    const copies = planPluginCopies({
+      targetDir,
+      lock: input.lock,
+      ledger: input.ledger,
+      confirmed: false,
+    });
     theirs = deps.buildTheirs({
       tokens,
       packNames: input.packNames,
       coreDir: input.coreDir,
+      copies,
     });
   } catch (error) {
     notes.push(`update preview skipped: ${messageOf(error)}`);
@@ -457,7 +470,7 @@ function nextSection(
     "",
     "Next",
     `  ${command}`,
-    "  then run /customize update in Claude Code",
+    `  then run ${CUSTOMIZE_COMMAND} update in Claude Code (/customize update until the groundwork plugin is installed)`,
   ];
 }
 
@@ -751,6 +764,7 @@ function buildReport(
           runningVersion,
           coreDir,
           packNames: ledger.names,
+          ledger: ledger.entries,
           packVersions,
           packDropped: ledgerPackDropped(ledger.entries),
           tokens,

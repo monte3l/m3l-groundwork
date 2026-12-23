@@ -15,7 +15,7 @@ paths:
 
 Hub-and-spoke: the hub plans and dispatches, and never writes `src/`/test
 code itself — enforced by `guard-hub-src-writes.mjs` and
-`disallowedTools: Agent` on every spoke, where the project's hooks load (see
+`disallowedTools: Agent` on every spoke, where the `groundwork` plugin runs (see
 "Guard limits" below). For a piece of work with a clear contract (a
 documented behavior, an interface to satisfy):
 
@@ -49,14 +49,18 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
 [sub-agents](https://code.claude.com/docs/en/sub-agents) and
 [agent teams](https://code.claude.com/docs/en/agent-teams).
 
-- **The guards run only where the project's hooks load.** That is a local
-  session started in the project folder, or a cloud session with only this
-  repository. A project's cloud threads and a cloud session with several
-  repositories skip `.claude/settings.json` hooks
-  ([settings in cloud sessions](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)),
-  so there hub-and-spoke is a rule with no guard. A plugin's copy of a
-  guard runs wherever the plugin is enabled
+- **The guards run only where the `groundwork` plugin does.** A plugin's hooks
+  run wherever it is installed and enabled
   ([hook locations](https://code.claude.com/docs/en/hooks#hook-locations)).
+  `enabledPlugins` in `.claude/settings.json` names the plugin but does not
+  install it, and a cloud session does not add a marketplace that a repository
+  declares
+  ([plugins for your organization](https://code.claude.com/docs/en/plugins/org)).
+  Without the plugin, hub-and-spoke is a rule with no guard.
+- **A guard needs the project to opt in.** It does nothing in a repository that
+  has neither `.groundwork/groundwork.lock.json` nor `groundwork@monte3l` set to
+  `true` under `enabledPlugins` in `.claude/settings.json`, and nothing where the
+  project's settings register its own copy of the same hook.
 - **The `Bash` screen is conservative.** A Monitor command reaches the hook as
   `Bash` (probed on Claude Code 2.1.318). `guard-hub-src-writes.mjs` blocks
   redirects, `tee`, `sed -i`, `cp`/`mv` into a guarded path, an interpreter
@@ -74,10 +78,11 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   mean only managed hooks run and only managed permission rules apply. The
   file lives outside any working tree, so nothing here can detect it. On a
   machine you don't control, run `/status` and read its "Setting sources"
-  line: if `guard-hub-src-writes.mjs` and `guard-branch-isolation.mjs` aren't
-  running, treat hub-and-spoke as an unenforced checklist.
-- **An installed mod sits below managed settings and above project hooks.**
-  Project `PreToolUse` hooks run only after the last mod calls `next`, so a mod
+  line for a managed source, and check that `/plugin` lists `groundwork` as
+  enabled. If a managed policy allows only managed hooks, or the plugin is not
+  enabled, treat hub-and-spoke as an unenforced checklist.
+- **An installed mod sits below managed settings and above other hooks.**
+  `PreToolUse` hooks run only after the last mod calls `next`, so a mod
   that answers `tool.call` without it stops them running. A mod's `tool.check`
   answers after the hooks: with managed settings or a Team or Enterprise
   `/login` a call a `PreToolUse` hook blocked stays blocked, and with neither
@@ -108,9 +113,7 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   cannot work out the outgoing range it lets the push go, because the remote's
   signed-commit rule is the authoritative layer. It runs git only in the
   project's own repository, its worktrees and `CLAUDE_PROJECT_DIR`, so a push
-  aimed at another repository goes unvetted. It and `bin/lib/signed-range.mjs`
-  are one unit: with the helper missing or older, a command that looks like a
-  `git push` is blocked and every other command passes. These guards are
+  aimed at another repository goes unvetted. These guards are
   local, best-effort checks and not a security boundary: a command built at
   run time (a variable, a sourced script) or a secret split over several lines
   gets past them, and the remote's signed-commit rule, secret scanning and the
@@ -123,8 +126,8 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   such as `pnpm install` rewriting the lock file, or a linked worktree, where
   `.git` is a file.
 - **Overriding the guard deliberately.** Run the command yourself with the `!`
-  prefix at the Claude Code prompt, or edit the hook's registration in
-  `.claude/settings.json`. Hub-and-spoke is a convention backed by a guard that
+  prefix at the Claude Code prompt, or turn the plugin off with
+  `claude plugin disable groundwork@monte3l`. Hub-and-spoke is a convention backed by a guard that
   raises the bar, not a proof.
 
 ## Dispatch sizing
@@ -209,8 +212,9 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
 - **A hook that visibly fails to fire may be an Enterprise-managed override,
   not a bug in the hook.** If `guard-hub-src-writes.mjs`/
   `guard-branch-isolation.mjs` let a top-level `src/`/`tests/` write through
-  unblocked, check `/status`'s "Setting sources" line for a managed source
-  before debugging the hook script itself -- a managed `allowManagedHooksOnly`
+  unblocked, check that `/plugin` lists `groundwork` as enabled, then
+  `/status`'s "Setting sources" line for a managed source, before debugging the
+  hook script itself -- a managed `allowManagedHooksOnly`
   policy (see "Managed settings outrank every project file" above) means only managed hooks
   run, with no repo-visible signal that it's active.
 - **A templated dispatch prompt needs a per-target assumption check, not

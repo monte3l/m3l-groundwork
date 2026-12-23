@@ -121,6 +121,8 @@ describe("github pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
       expect(

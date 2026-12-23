@@ -26,9 +26,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
 const hookSource = join(
   repoRoot,
-  "templates/core/.claude/hooks/guard-readonly-bash.mjs",
+  "packages/plugin/hooks/guard-readonly-bash.mjs",
 );
-const coreHooksLib = join(repoRoot, "templates/core/.claude/hooks/lib");
+const coreHooksLib = join(repoRoot, "packages/plugin/hooks/lib");
 
 export interface GuardVerdict {
   blocked: boolean;

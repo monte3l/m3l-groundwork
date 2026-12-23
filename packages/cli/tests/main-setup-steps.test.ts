@@ -3,7 +3,7 @@
 
 /**
  * Fresh mode's consolidated "pack setup required" block (the `setupSteps`
- * pack manifest field). git.js and plugin.js are mocked as in
+ * pack manifest field). git.js is mocked as in
  * main-run.test.ts; packs.js wraps the real `loadPack`, injecting fixture
  * `setupSteps` for the names in `injectedSteps` so multi-pack ordering is
  * reachable (the real packs root cannot be injected into `main()`, and only
@@ -11,31 +11,13 @@
  * manifests pass through untouched.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { CUSTOMIZE_SKILL_FILE_NAMES } from "../src/customize-paths.js";
+import { join } from "node:path";
 import type * as PacksModule from "../src/packs.js";
-import type { InstallPluginResult } from "../src/plugin.js";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-
-/** Behaves like the real installer: really writes every payload file. */
-function installRealisticSkill(dir: string): InstallPluginResult {
-  for (const name of CUSTOMIZE_SKILL_FILE_NAMES) {
-    const abs = join(dir, ".claude", "skills", "customize", name);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, `payload ${name}\n`);
-  }
-  return {
-    filesWritten: CUSTOMIZE_SKILL_FILE_NAMES.map((name) =>
-      join(".claude", "skills", "customize", name),
-    ),
-  };
-}
-
-const installCustomizeSkillMock = vi.fn(installRealisticSkill);
 
 const { injectedSteps } = vi.hoisted(() => ({
   injectedSteps: new Map<string, string[]>(),
@@ -44,10 +26,6 @@ const { injectedSteps } = vi.hoisted(() => ({
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: vi.fn(),
 }));
 vi.mock("../src/packs.js", async (importOriginal) => {
   const actual = await importOriginal<typeof PacksModule>();
@@ -80,15 +58,35 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 
 describe("fresh mode: pack setupSteps block", () => {
   let targetDir: string;
+  /** Everything printed before the plugin install block. */
   let lines: string[];
+  /** The plugin install block ("next, in <dir>:" to the end), or [] when none was printed. */
+  let pluginBlock: string[];
+
+  /** Splits the output at the plugin install block, which closes a successful run. */
+  function splitOutput(all: string[]): void {
+    const at = all.findIndex((line) => line.startsWith("next, in "));
+    lines = at < 0 ? all : all.slice(0, at);
+    pluginBlock = at < 0 ? [] : all.slice(at);
+  }
+
+  const expectedPluginBlock = (): string[] => [
+    `next, in ${targetDir}:`,
+    "  claude plugin marketplace add monte3l/m3l-plugins",
+    "  claude plugin install groundwork@monte3l --scope project",
+    "then open it in Claude Code and run /groundwork:customize",
+    "no guard hook runs in this project until the plugin is installed",
+  ];
 
   /** Every console.log call, ANSI-stripped, split into physical lines. */
   function runFresh(args: string[]): void {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
     main([targetDir, ...args]);
-    lines = logSpy.mock.calls
-      .flatMap((call) => String(call[0]).replace(ANSI, "").split("\n"))
-      .filter((line) => line.length > 0);
+    splitOutput(
+      logSpy.mock.calls
+        .flatMap((call) => String(call[0]).replace(ANSI, "").split("\n"))
+        .filter((line) => line.length > 0),
+    );
   }
 
   /** Like runFresh, but for a run that must throw; returns the thrown error. */
@@ -100,9 +98,11 @@ describe("fresh mode: pack setupSteps block", () => {
     } catch (error) {
       thrown = error;
     }
-    lines = logSpy.mock.calls
-      .flatMap((call) => String(call[0]).replace(ANSI, "").split("\n"))
-      .filter((line) => line.length > 0);
+    splitOutput(
+      logSpy.mock.calls
+        .flatMap((call) => String(call[0]).replace(ANSI, "").split("\n"))
+        .filter((line) => line.length > 0),
+    );
     return thrown;
   }
 
@@ -116,8 +116,6 @@ describe("fresh mode: pack setupSteps block", () => {
     targetDir = join(mkdtempSync(join(tmpdir(), "main-setup-")), "proj");
     gitInitMock.mockReset();
     runInstallMock.mockReset();
-    installCustomizeSkillMock.mockReset();
-    installCustomizeSkillMock.mockImplementation(installRealisticSkill);
     injectedSteps.clear();
   });
 
@@ -153,18 +151,20 @@ describe("fresh mode: pack setupSteps block", () => {
     );
   });
 
-  it("prints nothing extra when the installed pack declares no setupSteps: the ready line is the last output", () => {
+  it("prints nothing extra when the installed pack declares no setupSteps: only the plugin install block follows the ready line", () => {
     runFresh(["--skip-install", "--pack", "harness-extras"]);
 
     expect(readyIndex()).toBe(lines.length - 1);
     expect(lines.some((line) => line.includes("pnpm verify"))).toBe(false);
+    expect(pluginBlock).toEqual(expectedPluginBlock());
   });
 
-  it("prints nothing extra when no --pack is given", () => {
+  it("prints nothing extra when no --pack is given: only the plugin install block follows the ready line", () => {
     runFresh(["--skip-install"]);
 
     expect(readyIndex()).toBe(lines.length - 1);
     expect(lines.some((line) => line.includes("pnpm verify"))).toBe(false);
+    expect(pluginBlock).toEqual(expectedPluginBlock());
   });
 
   it("does not mention a pack without setupSteps installed beside one that has them", () => {
@@ -328,16 +328,37 @@ describe("fresh mode: pack setupSteps block", () => {
       expect(headingCount()).toBe(0);
     });
 
-    it("does not print the block when the /customize skill install fails (its message says to re-run)", () => {
-      installCustomizeSkillMock.mockImplementation(() => {
-        throw new Error("skill exploded");
+    it("prints the plugin install block after the pack setup block, never before it", () => {
+      runFresh(["--skip-install", "--pack", "publishing"]);
+
+      expect(lines.at(-1)).toBe("  pnpm add -D @changesets/cli");
+      expect(pluginBlock).toEqual(expectedPluginBlock());
+    });
+
+    it("prints the setup block and the plugin install block once each, before the error, when git init fails", () => {
+      gitInitMock.mockImplementation(() => {
+        throw new Error("git exploded");
       });
 
       const thrown = runFreshFailing(["--pack", "publishing"]);
 
-      expect((thrown as Error).message).toContain("--fresh --force");
-      expect(headingCount()).toBe(0);
-      expect(lines).not.toContain("  pnpm add -D @changesets/cli");
+      expect(thrown).toBeInstanceOf(Error);
+      expect(headingCount()).toBe(1);
+      expect(lines).toContain("  pnpm add -D @changesets/cli");
+      expect(pluginBlock).toEqual(expectedPluginBlock());
+    });
+
+    it("prints the setup block and the plugin install block once each, before the error, when the package install fails", () => {
+      runInstallMock.mockImplementation(() => {
+        throw new Error("pnpm exploded");
+      });
+
+      const thrown = runFreshFailing(["--pack", "publishing"]);
+
+      expect(thrown).toBeInstanceOf(Error);
+      expect(headingCount()).toBe(1);
+      expect(lines).toContain("  pnpm add -D @changesets/cli");
+      expect(pluginBlock).toEqual(expectedPluginBlock());
     });
   });
 });

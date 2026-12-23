@@ -3,10 +3,14 @@
 
 /**
  * A guard hook stands down only when it runs from a plugin (`CLAUDE_PLUGIN_ROOT`
- * set and the hook inside it) in a repository with no groundwork lock, or one
- * whose settings register the project's own copy of the same hook. A project's
- * own copy never stands down. Each hook is run as a child process, by path,
- * from both layouts; `templates/**` is outside vitest discovery.
+ * set and the hook inside it) in a repository with no groundwork lock, or when
+ * the project has its own copy: `.claude/hooks/<name>` exists in ONE directory
+ * whose settings.json or settings.local.json registers it for the event and
+ * tool. That directory is `CLAUDE_PROJECT_DIR` when set, else the git worktree
+ * the payload's cwd is in; the main checkout does not count from a linked
+ * worktree. A project's own copy never stands down. Each hook is run as a
+ * child process, by path, from both layouts; `templates/**` is outside vitest
+ * discovery.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -26,16 +30,12 @@ import { afterEach, describe, expect, it, test } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
-const coreHooks = join(repoRoot, "templates", "core", ".claude", "hooks");
+// The guards live in the plugin (`packages/plugin/hooks`), whose `lib/` also
+// holds the push guard's `signed-range.mjs`; `templates/core` no longer emits
+// them.
+const coreHooks = join(repoRoot, "packages", "plugin", "hooks");
 const hookContextPath = join(coreHooks, "lib", "hook-context.mjs");
-const signedRangePath = join(
-  repoRoot,
-  "templates",
-  "core",
-  "bin",
-  "lib",
-  "signed-range.mjs",
-);
+const signedRangePath = join(coreHooks, "lib", "signed-range.mjs");
 const agentRosterPath = join(coreHooks, "lib", "agent-roster.mjs");
 
 // Built by concatenation so this file does not trip the write guards that
@@ -349,6 +349,7 @@ describe("a plugin's copy of a guard hook", () => {
       const base = makeTmp();
       const repo = makeRepo(base, {
         lock: true,
+        projectHooks: true,
         settings: execSettings(hook.name, toolOf(hook)),
       });
       const plugin = makePlugin(base);
@@ -368,6 +369,7 @@ describe("a plugin's copy of a guard hook", () => {
       const base = makeTmp();
       const repo = makeRepo(base, {
         lock: true,
+        projectHooks: true,
         settings: shellSettings(hook.name, toolOf(hook)),
       });
       const plugin = makePlugin(base);
@@ -387,6 +389,7 @@ describe("a plugin's copy of a guard hook", () => {
       const base = makeTmp();
       const repo = makeRepo(base, {
         lock: true,
+        projectHooks: true,
         settings: execSettings("guard-something-else.mjs"),
       });
       const plugin = makePlugin(base);
@@ -402,7 +405,7 @@ describe("a plugin's copy of a guard hook", () => {
 
   it("stands down when settings.local.json registers its own copy", () => {
     const base = makeTmp();
-    const repo = makeRepo(base, { lock: true });
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
     writeFileSync(
       join(repo, ".claude", "settings.local.json"),
       JSON.stringify(shellSettings(NO_COMMONJS.name)),
@@ -421,6 +424,7 @@ describe("a plugin's copy of a guard hook", () => {
     const base = makeTmp();
     const repo = makeRepo(base, {
       lock: true,
+      projectHooks: true,
       settings: { note: `.claude/hooks/${NO_COMMONJS.name}`, hooks: {} },
     });
     const plugin = makePlugin(base);
@@ -431,6 +435,107 @@ describe("a plugin's copy of a guard hook", () => {
       plugin,
     );
     expect(out.status).toBe(2);
+  });
+});
+
+describe("a plugin's copy stands down only for a copy present and registered in one directory", () => {
+  test.each(HOOK_CASES)(
+    "%s blocks when settings register its own copy but the hook file is missing",
+    (_n, hook) => {
+      const base = makeTmp();
+      const repo = makeRepo(base, {
+        lock: true,
+        settings: execSettings(hook.name, toolOf(hook)),
+      });
+      const plugin = makePlugin(base);
+      const out = run(
+        pluginHook(plugin, hook),
+        hook.payload(repo),
+        repo,
+        plugin,
+      );
+      expect(out.status).toBe(2);
+    },
+  );
+
+  const registered = execSettings(HUB_WRITES.name, "Write|Edit");
+
+  /** A main checkout and a linked worktree of it, both with the lock. */
+  function checkouts(): { repo: string; worktree: string; plugin: string } {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true });
+    const worktree = join(repo, ".claude", "worktrees", "w");
+    mkdirSync(join(repo, ".claude", "worktrees"), { recursive: true });
+    git(repo, "worktree", "add", "-q", worktree, "-b", "feat/x");
+    return { repo, worktree, plugin: makePlugin(base) };
+  }
+
+  /** The hook file and a registration for it, in `dir`. */
+  function giveCopy(dir: string): void {
+    installHooks(join(dir, ".claude", "hooks"));
+    writeFileSync(
+      join(dir, ".claude", "settings.json"),
+      JSON.stringify(registered),
+    );
+  }
+
+  function runFromWorktree(
+    fixture: { worktree: string; plugin: string },
+    env: NodeJS.ProcessEnv,
+  ): number | null {
+    return run(
+      pluginHook(fixture.plugin, HUB_WRITES),
+      HUB_WRITES.payload(fixture.worktree),
+      fixture.worktree,
+      fixture.plugin,
+      env,
+    ).status;
+  }
+
+  it("blocks in a linked worktree with no copy, though the main checkout has both, with CLAUDE_PROJECT_DIR set to the worktree", () => {
+    const fixture = checkouts();
+    giveCopy(fixture.repo);
+    expect(
+      runFromWorktree(fixture, { CLAUDE_PROJECT_DIR: fixture.worktree }),
+    ).toBe(2);
+  });
+
+  it("blocks in a linked worktree with no copy, though the main checkout has both, with CLAUDE_PROJECT_DIR unset", () => {
+    const fixture = checkouts();
+    giveCopy(fixture.repo);
+    expect(runFromWorktree(fixture, {})).toBe(2);
+  });
+
+  it("blocks when CLAUDE_PROJECT_DIR is a main checkout with no copy, though the worktree the cwd is in has file and registration", () => {
+    const fixture = checkouts();
+    giveCopy(fixture.worktree);
+    expect(runFromWorktree(fixture, { CLAUDE_PROJECT_DIR: fixture.repo })).toBe(
+      2,
+    );
+  });
+
+  it("stands down when CLAUDE_PROJECT_DIR is a main checkout with file and registration, though the worktree has neither", () => {
+    const fixture = checkouts();
+    giveCopy(fixture.repo);
+    expect(runFromWorktree(fixture, { CLAUDE_PROJECT_DIR: fixture.repo })).toBe(
+      0,
+    );
+  });
+
+  it("stands down when settings.local.json is a symlink to a file that registers the copy", () => {
+    const base = makeTmp();
+    const repo = makeRepo(base, { lock: true, projectHooks: true });
+    const target = join(base, "shared-settings.json");
+    writeFileSync(target, JSON.stringify(registered));
+    symlinkSync(target, join(repo, ".claude", "settings.local.json"));
+    const plugin = makePlugin(base);
+    const out = run(
+      pluginHook(plugin, HUB_WRITES),
+      HUB_WRITES.payload(repo),
+      repo,
+      plugin,
+    );
+    expect(out.status).toBe(0);
   });
 });
 
@@ -763,7 +868,7 @@ describe("a plugin's copy matches the registered entry's event and tool", () => 
     payload: (repo: string) => Record<string, unknown>,
   ): number | null {
     const base = makeTmp();
-    const repo = makeRepo(base, { lock: true, settings });
+    const repo = makeRepo(base, { lock: true, projectHooks: true, settings });
     const plugin = makePlugin(base);
     return run(pluginHook(plugin, HUB_WRITES), payload(repo), repo, plugin)
       .status;
@@ -804,6 +909,7 @@ describe("registration matching is on whole path segments", () => {
     const base = makeTmp();
     const repo = makeRepo(base, {
       lock: true,
+      projectHooks: true,
       settings: {
         hooks: {
           PreToolUse: [
@@ -1043,6 +1149,8 @@ describe("hook-context", async () => {
         lock: true,
         settings: execSettings("g.mjs", "Write"),
       });
+      mkdirSync(join(repo, ".claude", "hooks"), { recursive: true });
+      writeFileSync(join(repo, ".claude", "hooks", "g.mjs"), "// own copy\n");
       const hookUrl = pathToFileURL(
         join(base, "plugin", "hooks", "g.mjs"),
       ).href;

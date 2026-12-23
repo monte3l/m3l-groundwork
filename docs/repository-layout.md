@@ -31,7 +31,9 @@ packages/cli/          Phase A: the offline bootstrapper CLI
                           pack.e2e.test.ts -- the published tarball, run
                           from outside the repo)
 
-packages/plugin/        Phase B: the /customize skill
+packages/plugin/        Phase B: the groundwork Claude Code plugin
+  hooks/                  the nine guard hooks, their lib/ and hooks.json: the
+                          one source of the guards projects run
   skills/customize/       SKILL.md (Step 0 is the adopt-mode reconcile step),
                           its step files, and copies of the four src/ map
                           modules written by bin/sync-plugin-skill.mjs

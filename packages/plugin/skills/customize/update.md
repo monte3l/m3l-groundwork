@@ -26,6 +26,13 @@ paths relative to `.groundwork/update/`). The actions: `take`, `add`,
 `merge`, `delete` and `rename` change a file; `conflict` and `review` need
 the owner; `current`, `keep` and `skip` leave it alone.
 
+`plan.plugin` says what the update does with the copies the groundwork plugin
+replaces, the guard hooks and this skill's own project copy: `confirmed` is
+whether `--update` ran with `--plugin-installed`, `removes` lists the hook files
+the update deletes (`hooks`) and whether it deletes the project's `/customize`
+copy (`skill`), and `keeps` lists what stays, each with its reason. A plan from
+a 1.x CLI has no `plugin` field: then skip every step below that reads it.
+
 1. **Locate the plan.** Require `.groundwork/update/plan.json`. When it is
    missing, tell the user to run `npx @monte3l/groundwork . --update` first,
    and stop.
@@ -87,9 +94,25 @@ the owner; `current`, `keep` and `skip` leave it alone.
    each removed item's `removable` flag, each changed item's `applies` flag
    and, when a flag is false, its `reason`), `plan.migrations` (each entry's
    `id`, the `since` version, and its `renames` (`from`, `to`) and
-   `removedWiring` (`pack`, `item`)), `plan.skill.status` and every
+   `removedWiring` (`pack`, `item`)), `plan.skill.status`, `plan.plugin` and every
    `plan.undetermined` note. When the user needs to compare a file, read both the project file
    and the staged one.
+
+   When `plan.plugin.confirmed` is `false` and `plan.plugin.keeps` holds a
+   hook or a `skill` reason, ask one question here: "Is the groundwork plugin
+   installed for everyone who works on this project?" Say why it matters: the
+   update keeps the project's guard hooks until then, because without the plugin
+   no guard would run. Never answer it yourself: `enabledPlugins` in
+   `.claude/settings.json` only names the plugin, and running this skill as
+   `/groundwork:customize` proves the install for this user alone. On yes, stop
+   with nothing applied and give the user the command that stages the removal:
+   `npx @monte3l/groundwork@<plan.cliVersion> . --update --plugin-installed`,
+   then `/groundwork:customize update`. On no, or when the question is
+   dismissed, carry on: every copy stays and is updated like any other file.
+   Give the two install commands for later:
+   `claude plugin marketplace add monte3l/m3l-plugins`, then
+   `claude plugin install groundwork@monte3l --scope project`.
+
 5. **Check it is safe to apply.** The project must be a git worktree:
    `git rev-parse --is-inside-work-tree` must print `true`, or stop. Run
    `git status --porcelain -z --` over the touched paths: every path an
@@ -119,10 +142,22 @@ the owner; `current`, `keep` and `skip` leave it alone.
    drop each removed item that `plan.packs[].wiring.removed[].removable`
    marks true, only when the user confirms that removal. An item whose flag
    is false is not offered: it stays as the project has it, and the report
-   gives its `reason`. Nothing is written to a project
+   gives its `reason`.
+
+   When `plan.plugin.removes.hooks` is not empty, those `delete` entries and
+   the `.claude/settings.json` entry are one set too, asked once: settings that
+   still name a deleted hook block every call that hook guarded. The bulk
+   "apply the defaults" answer covers the set. When the user does not want it,
+   stop with nothing applied, and have them run
+   `npx @monte3l/groundwork . --update` without `--plugin-installed`: that plan
+   keeps the hooks and still offers the rest. When `plan.plugin.removes.skill` is
+   true, ask once for the whole `.claude/skills/customize/` set as well.
+
+   Nothing is written to a project
    file before this. A text conflict is staged with `<<<<<<<`, `|||||||`,
    `=======` and `>>>>>>>` markers: never write a file that still contains
    conflict markers, whatever the user chose.
+
 7. **Branch before you apply.** Create the branch
    `groundwork/update-<base>-to-<cli>` (`plan.base.version` and
    `plan.cliVersion`) with `git switch -c`, before the first apply. If the
@@ -144,7 +179,22 @@ the owner; `current`, `keep` and `skip` leave it alone.
    `merged/<path>.staged`; `delete` removes the file; `rename` moves the file
    to `renamedTo`, writing theirs there unless the user kept yours; a
    `review` entry whose `theirsSha256` is `null` and that the user took
-   groundwork's on is deleted. Then
+   groundwork's on is deleted.
+
+   **Removing the guard hooks has a fixed order,** when
+   `plan.plugin.removes.hooks` is not empty. Write `.claude/settings.json`
+   first, read it back and check that no entry names a file in that list. Only
+   then delete those files, all in one command and in the order the plan lists
+   them (the hooks, then the helpers they import). While the settings are not
+   applied, delete none of them. If a call is still blocked by a hook whose file
+   is gone, the session runs on its old settings: have the user restart Claude
+   Code and carry on from the check below. The plugin's guards take over as soon
+   as the project's own entries are gone. Delete the
+   `.claude/skills/customize/` files the plan marks `delete` at the very end of
+   this step, and only those: any other file in that directory is the project's
+   own.
+
+   Then
    update each outdated pack by reading and following
    [`pack-install.md`](pack-install.md) in full, its "Update an installed
    pack" section, with the staging root `.groundwork/update/packs/<name>/`,
@@ -153,7 +203,8 @@ the owner; `current`, `keep` and `skip` leave it alone.
    entries in `plan.files`, and its `removedWiring` items are removals in
    the pack's wiring diff. Refresh `.claude/skills/customize/` last, and
    only when the project already keeps a copy there (`plan.skill.status`
-   `current` or `stale`; write nothing when it is `absent`, and leave an
+   `current` or `stale`; write nothing when it is `absent` or when
+   `plan.plugin.removes.skill` is true, and leave an
    `unusable` one alone and say why): write each
    `customize/<name>.staged` to `.claude/skills/customize/<name>`, touching
    the payload names only, never another file in that directory, with
@@ -210,7 +261,10 @@ the owner; `current`, `keep` and `skip` leave it alone.
 11. **Report, briefly,** and offer a commit: what was applied, kept, skipped
     and resolved, each pack's wiring applied and skipped, the gate's result,
     the `setupSteps` still to run, and that a Claude Code restart may be
-    needed before new hooks take effect. Offer to stage the update with
+    needed before new hooks take effect. When the update removed the guard
+    hooks, say that they now run only where the `groundwork` plugin is
+    installed, so every contributor installs it once and a cloud session has
+    none, and name each copy `plan.plugin.keeps` lists with its reason. Offer to stage the update with
     `git add -- <touched>` only: the full set step 5 listed (every written,
     deleted or renamed path, both ends of a rename including its
     `renamedTo`, the `.claude/skills/customize/` payload files and the

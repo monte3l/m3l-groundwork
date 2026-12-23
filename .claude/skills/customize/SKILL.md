@@ -19,6 +19,9 @@ description: >-
 
 # customize
 
+`/customize` here is short for `/groundwork:customize`, the name to give the
+user. Only a 1.x project copy in `.claude/skills/` answers to `/customize`.
+
 The baseline this project was bootstrapped or adopted with is universal and
 frozen at publish time. This skill runs in three rounds, and the ordering is
 the whole design:
@@ -145,7 +148,7 @@ revise a pack decision made before the interview ran.
 Read `kind-facet-map.ts`, alongside this file in the same skill
 directory — a small, pure, unit-tested module (its canonical, tested source
 lives in the m3l-groundwork repo at `packages/plugin/src/kind-facet-map.ts`;
-this is a verbatim copy, placed here by the bootstrapper or the plugin
+this is a verbatim copy, placed here by the plugin
 build, so the skill is self-contained). Its `planFacets(answers)` function is the kind-to-facet
 table: the same five answers always produce the same facet-emphasis plan
 for both sweeps. You do not need to run it as code — it's short enough to
@@ -275,6 +278,11 @@ declined, plus any prerequisite named against an enabled plugin
 (e.g. `typescript-language-server` on `PATH`, or the Python version a
 plugin's `prerequisites` names) as a follow-up the
 user still has to satisfy.
+
+Say that the guards run only where the `groundwork` plugin is installed, so each
+contributor installs it once (`claude plugin marketplace add
+monte3l/m3l-plugins`, then `claude plugin install groundwork@monte3l`). In adopt
+mode, say whether they were turned on.
 
 When the status line theme question was asked (Step 3 Round 1), report the
 answer: whether `env.GROUNDWORK_STATUSLINE_THEME` was set to `m3l-design`, or

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `guard-secret-writes.mjs` (the copy `templates/core` emits; the root copy is
- * pinned identical by `org-guard-starters.test.ts`) must block `source`, `eval`
+ * `guard-secret-writes.mjs` (the plugin's copy in `packages/plugin/hooks`; the
+ * root copy is pinned identical by `org-guard-starters.test.ts`) must block `source`, `eval`
  * and `.` only when the word is the shell builtin, in command position, and not
  * when it is a path or an argument (tracker: M3L-348).
  */
@@ -18,9 +18,8 @@ const hook = join(
   "..",
   "..",
   "..",
-  "templates",
-  "core",
-  ".claude",
+  "packages",
+  "plugin",
   "hooks",
   "guard-secret-writes.mjs",
 );

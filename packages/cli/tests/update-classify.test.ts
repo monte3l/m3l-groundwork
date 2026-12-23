@@ -152,7 +152,7 @@ describe("classifyFile", () => {
     },
   );
 
-  it("2: declined with no base and no theirs is skip", () => {
+  it("2: declined with no base, no theirs and no ours is current, because the file is gone from both sides", () => {
     expect(
       classifyFile(
         input({
@@ -160,6 +160,19 @@ describe("classifyFile", () => {
           base: NONE,
           theirs: undefined,
           ours: undefined,
+        }),
+      ).action,
+    ).toBe("current");
+  });
+
+  it("2: declined with no base and no theirs, but ours present, is still skip", () => {
+    expect(
+      classifyFile(
+        input({
+          status: "declined",
+          base: NONE,
+          theirs: undefined,
+          ours: enc("mine"),
         }),
       ).action,
     ).toBe("skip");
