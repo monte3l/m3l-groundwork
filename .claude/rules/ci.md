@@ -66,7 +66,7 @@ paths:
   PR and labels a major for a person. Keep it as the template has it.
 - **A documentation-only pull request skips the work of `e2e`, `e2e-macos`,
   `node-current`, `node-previous-lts` and `node-lts-2`, and nothing else.** Docs-only means every changed path
-  is under `docs/` or is a root-level `*.md`. Each of the three jobs runs
+  is under `docs/` or is a root-level `*.md`. Each of these jobs runs
   `bin/ci-docs-only.mjs` as a `scope` step straight after checkout, with
   `continue-on-error: true`, and gates everything after it (pnpm and Node
   setup, install, build, test) on `steps.scope.outputs.docs_only != 'true'`.

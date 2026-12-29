@@ -153,6 +153,31 @@ describe("model-pin-currency -- accepts Fable 5.2 and keeps Fable 5.1", () => {
   });
 });
 
+describe("model-pin-currency -- accepts Opus and Sonnet 5.6 and keeps 5.5", () => {
+  it.each([
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+  ])("produces no finding for an agent pinned to %s", (id) => {
+    writeAgentPinnedTo(id);
+
+    expect(modelPinFindings(gradeHarness(root))).toEqual([]);
+    expect(modelPinFindings(emitted.gradeHarness(root))).toEqual([]);
+  });
+
+  it("lists the Opus and Sonnet 5.6 and 5.5 ids in CURRENT_MODELS", () => {
+    expect(CURRENT_MODELS).toEqual(
+      expect.arrayContaining([
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+      ]),
+    );
+  });
+});
+
 describe("model-pin-currency -- limited-availability ids are not current", () => {
   it("flags claude-mythos-5-2 and leaves it out of CURRENT_MODELS", () => {
     writeAgentPinnedTo("claude-mythos-5-2");

@@ -103,7 +103,7 @@ if (isEntryPoint()) {
       `Blocked: CommonJS construct(s) found (this project is ESM only):\n` +
         hits.map((h) => `  - ${h}`).join("\n") +
         `\nUse ESM equivalents: import/export, import.meta.dirname and ` +
-        `import.meta.filename (stable on Node 24+) in place of __dirname and ` +
+        `import.meta.filename (stable from Node 22.16) in place of __dirname and ` +
         `__filename, or fileURLToPath(import.meta.url).\n`,
     );
     process.exit(2);
