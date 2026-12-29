@@ -189,6 +189,44 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
     expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
   });
 
+  // The TypeScript stripper drops a trailing comma while scanning, never
+  // inside a string literal; the twin used to regex over the whole text.
+  it.each([
+    ["the property counterexample", '",}'],
+    ["the shrunk variant", '\\",}'],
+  ])(
+    "produce identical grades when settings.json is malformed: %s",
+    (_name, content) => {
+      write(".claude/settings.json", content);
+
+      const ts = gradeHarness(root);
+      expect(ts.findings.map((f) => f.ruleId)).toContain("settings-parses");
+      expect(plain(emitted.gradeHarness(root))).toEqual(plain(ts));
+    },
+  );
+
+  it.each([",]", ",}"])(
+    "keep a hook command string containing %s intact on both sides",
+    (tail) => {
+      const command = `echo a${tail}`;
+      write(
+        ".claude/settings.json",
+        JSON.stringify({
+          hooks: { PreToolUse: [{ hooks: [{ type: "command", command }] }] },
+        }),
+      );
+
+      const ts = gradeHarness(root);
+      const finding = ts.findings.find((f) => f.ruleId === "hook-timeout");
+      expect(finding?.message).toContain(command);
+      const twin = plain(emitted.gradeHarness(root)) as typeof ts;
+      expect(
+        twin.findings.find((f) => f.ruleId === "hook-timeout")?.message,
+      ).toContain(command);
+      expect(twin).toEqual(plain(ts));
+    },
+  );
+
   it("exercises every rule id both graders declare, at least once", () => {
     const dirA = mkdtempSync(join(tmpdir(), "harness-parity-coverage-a-"));
     const dirB = mkdtempSync(join(tmpdir(), "harness-parity-coverage-b-"));
