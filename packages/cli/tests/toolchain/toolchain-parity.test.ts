@@ -283,6 +283,60 @@ describe("the TypeScript grader and its emitted .mjs twin", () => {
     expect(twin).toEqual(plain(gradeToolchain(root)));
   });
 
+  // The TypeScript stripper drops a trailing comma while scanning, never
+  // inside a string literal. The twin used to do it afterwards with a regex
+  // over the whole text, which also edited string contents.
+  it.each([
+    ["the pinned property counterexample", '",}'],
+    ["the shrunk variant with a leading backslash", '\\",}'],
+  ])(
+    "produce identical grades for a malformed tsconfig.base.json: %s",
+    (_name, base) => {
+      write("tsconfig.json", "{oops");
+      write("tsconfig.base.json", base);
+
+      const ts = gradeToolchain(root);
+      expect(
+        ts.findings.some((f) =>
+          JSON.stringify(f).includes("tsconfig.base.json"),
+        ),
+      ).toBe(true);
+      expect(plain(emitted.gradeToolchain(root))).toEqual(plain(ts));
+    },
+  );
+
+  it.each(["./a,].json", "./a,}.json"])(
+    "keep a string value containing %s intact on both sides",
+    (specifier) => {
+      write("tsconfig.json", JSON.stringify({ extends: specifier }));
+
+      const ts = gradeToolchain(root);
+      const finding = ts.findings.find(
+        (f) => f.ruleId === "tsconfig-extends-resolves",
+      );
+      expect(finding?.message).toContain(specifier);
+      const twin = plain(emitted.gradeToolchain(root)) as {
+        findings: { ruleId: string; message: string }[];
+      };
+      expect(
+        twin.findings.find((f) => f.ruleId === "tsconfig-extends-resolves")
+          ?.message,
+      ).toContain(specifier);
+      expect(twin).toEqual(plain(ts));
+    },
+  );
+
+  it("still parses a real trailing comma followed by a comment on both sides", () => {
+    write(
+      "tsconfig.json",
+      '{ "compilerOptions": { "strict": true, /* why */ }, // end\n}',
+    );
+
+    const ts = gradeToolchain(root);
+    expect(JSON.stringify(ts)).not.toContain("does not parse");
+    expect(plain(emitted.gradeToolchain(root))).toEqual(plain(ts));
+  });
+
   it("produce identical grades for a shared-config ESLint project on an array extends", () => {
     writeSharedConfigProject();
     expect(plain(emitted.gradeToolchain(root))).toEqual(
