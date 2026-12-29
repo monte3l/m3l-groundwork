@@ -14,9 +14,8 @@ paths:
 ## The loop
 
 Hub-and-spoke: the hub plans and dispatches, and never writes `src/`/test
-code itself — enforced by `guard-hub-src-writes.mjs` and
-`disallowedTools: Agent` on every spoke, where the project's hooks load (see
-"Guard limits" below). For a piece of work with a clear contract (a
+code itself; `guard-hub-src-writes.mjs` blocks it where the project's hooks
+load (see "Guard limits" below). For a piece of work with a clear contract (a
 documented behavior, an interface to satisfy):
 
 1. `test-author` writes failing tests from the contract (RED) and confirms

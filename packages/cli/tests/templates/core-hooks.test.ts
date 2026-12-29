@@ -875,5 +875,8 @@ describe.each([
     expect(stderr).toContain("import.meta.dirname");
     expect(stderr).toContain("import.meta.filename");
     expect(stderr).toContain("fileURLToPath(import.meta.url)");
+    // The project floor is Node 22.13; the APIs are stable from 22.16.
+    expect(stderr).toContain("22.16");
+    expect(stderr).not.toContain("Node 24+");
   });
 });

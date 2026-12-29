@@ -14,9 +14,8 @@ paths:
 ## The loop
 
 Hub-and-spoke: the hub plans and dispatches, and never writes `src/`/test
-code itself — enforced by `guard-hub-src-writes.mjs` and
-`disallowedTools: Agent` on every spoke. The guard holds only where this
-repo's hooks load (`.claude/rules/hub-and-spoke.md`); elsewhere it is a
+code itself; `guard-hub-src-writes.mjs` blocks it. The guard holds only where
+this repo's hooks load (`.claude/rules/hub-and-spoke.md`); elsewhere it is a
 rule with no guard. For a piece of work with a clear contract (a documented
 behavior, an interface to satisfy):
 
