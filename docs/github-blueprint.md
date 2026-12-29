@@ -63,29 +63,34 @@ live state that can change, the cell gives the read-only command instead.
 
 ### `main` ruleset (L3)
 
-| Setting                    | Value                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Target                     | `~DEFAULT_BRANCH`, enforcement `active`                                                                      |
-| Bypass actors              | None, so nobody can push, force-push or delete `main`                                                        |
-| Rules                      | `deletion`, `non_fast_forward`, `required_signatures`                                                        |
-| Pull request               | 1 approval from a code owner, last push approved by someone else, threads resolved, stale reviews dismissed  |
-| Required status checks     | `verify`, `Dependency Review`, `CodeQL` and `Gitleaks`, each pinned to its producing app by `integration_id` |
-| Up-to-date branch required | Yes (`strict_required_status_checks_policy: true`)                                                           |
+| Setting                    | Value                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target                     | `~DEFAULT_BRANCH`, enforcement `active`                                                                                                                                   |
+| Bypass actors              | None, so nobody can push, force-push or delete `main`                                                                                                                     |
+| Rules                      | `deletion`, `non_fast_forward`, `required_signatures`                                                                                                                     |
+| Pull request               | 1 approval from someone with write access who is not the author, last push approved by someone else, threads resolved, stale reviews dismissed. Code-owner review is off  |
+| Required status checks     | `verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off` and `Commit lint`, each pinned to its producing app by `integration_id`. This repository also requires `Replay` |
+| Code scanning              | No new CodeQL alert of error severity or of high or critical security severity                                                                                            |
+| Merge queue                | Squashes each PR and tests it on top of `main`                                                                                                                            |
+| Up-to-date branch required | No (`strict_required_status_checks_policy: false`), because the merge queue does that job                                                                                 |
 
-Why these choices: approvals are 1 because a second owner reviews every PR;
-with a single maintainer the value has to be 0, since nobody can approve
-their own PR and a requirement would force a standing bypass. Rebase-merge is excluded because GitHub cannot sign the
-rewritten commits. `strict` is on so two PRs that each pass cannot combine
-into a broken `main`; the cost is a re-run and a re-approval per open PR
-after each merge. `CLAUDE.md`'s "Git Workflow" has the full reasoning.
+Why these choices: approvals are 1 because an owner's PR needs the other owner,
+and the auto-merge App approves a patch or minor Dependabot update; with a
+single maintainer the value has to be 0, since nobody can approve their own PR
+and a requirement would force a standing bypass. Rebase-merge is excluded
+because GitHub cannot sign the rewritten commits. The merge queue keeps two PRs
+that each pass from combining into a broken `main`, without a re-run and a
+re-approval per open PR after each merge. CodeQL is a code-scanning rule and not
+a required check, because its default setup never reports on a merge-queue
+commit. [`.claude/rules/git-workflow.md`](../.claude/rules/git-workflow.md) has
+the full reasoning.
 
-GitHub can import and export a ruleset as JSON
-([managing rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)),
+GitHub can import and export a ruleset as JSON ([managing
+rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)),
 and [`github/ruleset-recipes`](https://github.com/github/ruleset-recipes)
-publishes importable examples. The `integration_id` values are GitHub's own
-apps (15368 is GitHub Actions, 57789 is code scanning), so they are the same
-in every organization. A check produced by a different app needs that app's
-id instead.
+publishes importable examples. The `integration_id` value is GitHub's own app
+(15368 is GitHub Actions), so it is the same in every organization. A check
+produced by a different app needs that app's id instead.
 
 ### Environments (L3)
 
@@ -136,10 +141,10 @@ files that only name a license. The action is beta, so `ScanCode` is not a
 required check. license-eye and ORT are not used: they overlap `reuse lint` and
 `dependency-review`, and the repository ships no runtime dependencies.
 
-`CODEOWNERS` is enforced: `.github/CODEOWNERS` names both org owners, and
-`require_code_owner_review` is on, so a PR needs an approval from one of them
-other than its author. Not
-present, by choice or not yet: `SUPPORT.md`, `FUNDING.yml`, and a
+`.github/CODEOWNERS` names both org owners, so GitHub asks both to review every
+PR. It is not enforced: `require_code_owner_review` is off, because the
+Dependabot auto-merge App cannot be a code owner and its approval must count.
+Not present, by choice or not yet: `SUPPORT.md`, `FUNDING.yml`, and a
 `.github/release.yml` release-notes config.
 
 ## Applying the blueprint to a new repository

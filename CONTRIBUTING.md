@@ -301,15 +301,21 @@ can push directly to `main` (see [`CLAUDE.md`](CLAUDE.md#git-workflow)).
 > newcomers" below) -- GitHub will refuse to create the PR otherwise.
 
 Branch off `main`, keep the PR focused, and make sure CI's `verify`
-aggregator, Dependency Review, CodeQL, and Gitleaks are all green before
-asking for a merge -- `Scorecard` also runs, but isn't a required check.
+aggregator, Dependency Review, CodeQL, Gitleaks, DCO sign-off and Commit lint
+are all green before asking for a merge -- `Scorecard` also runs, but isn't a
+required check. `Replay` is required too, but it does its work in the merge
+queue and on the release pull request. A pull request merges through the
+queue, which tests it on top of `main`, so your branch need not be up to date.
 
 ## Code review
 
-Every pull request is reviewed by the maintainer before merging, with the
-repository's review agents run over the diff first. There is no automated
-PR-review workflow at the moment: it was removed until Anthropic fixes the
-Claude Code Action's silent no-post bug. What review checks:
+Every pull request needs one approval from someone with write access who is
+not its author, so an owner's pull request needs the other owner. A patch or
+minor Dependabot update is approved by the auto-merge App instead. The
+repository's review agents are run over the diff first, but they do not replace
+a person. There is no automated PR-review workflow at the moment: it was removed
+until Anthropic fixes the Claude Code Action's silent no-post bug. What review
+checks:
 
 - **Correctness**: the change does what it says, and new functionality or a
   bug fix comes with tests (see "Scope of a PR" below).
@@ -325,10 +331,10 @@ Claude Code Action's silent no-post bug. What review checks:
   a signed commit (see "Before opening a PR" above).
 
 A PR merges once every required CI check is green and every review thread is
-resolved, and one person other than the author has approved it. This
-project is honest that it does not yet meet the badge's `two_person_review`
-criterion, which counts changes and most of the history predates the
-approval rule -- see [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor).
+resolved, and it has the approval described above. This project is honest that
+it does not yet meet the badge's `two_person_review` criterion, which counts
+changes and most of the history predates the approval rule -- see
+[`GOVERNANCE.md`](GOVERNANCE.md#bus-factor).
 
 ## Small tasks for newcomers
 

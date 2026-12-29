@@ -75,13 +75,14 @@ The detail behind each of these, and the other accepted gaps, is in
 [`docs/known-gaps.md`](docs/known-gaps.md).
 
 - **Growing the bus factor past 1 needs the second owner, not code.** See
-  [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor). The second org owner already
-  approves and merges every pull request, and the `main` ruleset requires it,
-  so `two_person_review` closes on its own as reviewed changes outnumber older
-  ones. `bus_factor` needs the second owner to take on release and
-  security-response duties (and npm access, which no one else holds). The
-  organization stays at two members, so `contributors_unassociated` is an
-  accepted limit. No committed timeline. See
+  [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor). The `main` ruleset requires one
+  approval from someone other than the author, so the second org owner already
+  approves the maintainer's pull requests (the auto-merge App approves patch and
+  minor Dependabot updates), and `two_person_review` closes on its own as
+  reviewed changes outnumber older ones. `bus_factor` needs the second owner to
+  take on release and security-response duties (and npm access, which no one
+  else holds). The organization stays at two members, so
+  `contributors_unassociated` is an accepted limit. No committed timeline. See
   [`GOVERNANCE.md`](GOVERNANCE.md#gold-level-criteria-this-project-does-not-meet).
   (tracker: M3L-288)
 - **Adopt mode's post-merge cap counts are an estimate.** They assume no name

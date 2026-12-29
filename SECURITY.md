@@ -108,7 +108,7 @@ enforced today.
 | Dependency Review (`dependency-review.yml`), a required check on `main` | Every pull request          | Fails the PR if it adds or updates a dependency with a high or critical known vulnerability, or with a license outside the allow-list in that file                                                                                                    |
 | `pnpm audit` (`security-audit.yml`)                                     | Daily, and on demand        | Opens one issue when the lockfile has a high or critical advisory, which catches one published after a merge                                                                                                                                          |
 | `pnpm audit` and `npm audit` (the `pack` job in `release.yml`)          | Every release               | Fails the release before anything is built or published, for the root lockfile and for the release-tools lockfile the publish job installs from                                                                                                       |
-| CodeQL default setup; its `CodeQL` check is required on `main`          | Every push and pull request | Fails the PR on a new alert of error severity or critical or high security severity, which is GitHub's default threshold                                                                                                                              |
+| CodeQL default setup; the `main` ruleset requires its result            | Every push and pull request | Fails the PR on a new alert of error severity or critical or high security severity, which is GitHub's default threshold                                                                                                                              |
 | Dependabot (`dependabot.yml`)                                           | Weekly                      | Opens update PRs for the GitHub Actions, the release-tools and deploy-tools lockfiles, and the publishing pack's own lockfile. Root npm updates are off on purpose: the CLI has no runtime dependencies, and the checks above cover the root lockfile |
 
 ### Remediation thresholds
@@ -284,9 +284,10 @@ gh attestation verify <path-to-downloaded-tarball> \
 ```
 
 Each GitHub Release carries the tarball and a `<tarball>.sigstore.json`
-bundle of the same attestation. A release published before the bundle was
-attached has only the tarball; verify it with the first `gh attestation
-verify` command above.
+bundle of the same attestation. The bundle shows which workflow built the
+files, which GitHub's own attestation of an immutable release does not. A
+release published before the bundle was attached has only the tarball; verify it
+with the first `gh attestation verify` command above.
 
 Releases published after 1.0.2 also carry a CycloneDX software bill of
 materials, `<tarball>.cdx.json`, attested against the tarball (its own
@@ -383,18 +384,20 @@ rather than defects -- don't re-open these by "fixing" them into a
 standing bypass that undermines the design:
 
 - **Branch-Protection** (8, from `required approving review count is 1`):
-  Scorecard's top tier asks for two approvals. With two org owners, a PR has
-  exactly one person who is not its author, so requiring two would make
-  every merge impossible without a standing bypass, which the empty
-  `bypass_actors` list exists to prevent. Every other protection it checks is
-  on: one approval from a code owner (`.github/CODEOWNERS`), approval of the
-  last push, stale-review dismissal, an up-to-date branch, required checks
-  and no force-push or deletion. See [`CLAUDE.md`](CLAUDE.md#git-workflow),
-  "Three choices are deliberate, not defaults."
-- **Signed-Releases** (8): Scorecard scores a Sigstore bundle attached to a
-  release as `*.sigstore.json` (8) and an in-toto `*.intoto.jsonl` (10).
-  Each release carries the first, which is what the file is. It is not
-  renamed to get the second score.
+  the next tier asks for two approvals and a code-owner review. The
+  organization has two members, so a PR has one reviewer who is not its author,
+  and requiring two would block every merge unless a standing bypass existed.
+  The `main` ruleset has an empty bypass list on purpose. Code-owner review is
+  off because the Dependabot auto-merge App cannot be a code owner, and its
+  approval must count for a patch or minor update. The ruleset does require one
+  approval, approval of the last push, stale-review dismissal, resolved review
+  threads, the required checks, no new CodeQL alert of error severity or of
+  high or critical security severity, and signed commits, and it blocks
+  force-pushes and deletion. A branch need not be up to date itself: a merge
+  queue tests each PR on top of `main`, which Scorecard counts as the same
+  protection. The reasons are in
+  [`.claude/rules/git-workflow.md`](.claude/rules/git-workflow.md), "Three
+  choices are deliberate, not defaults".
 - **Token-Permissions** (still 10, with a warning at `release.yml`'s
   `publish` job): that job holds `contents: write` because it uploads the
   tarball, bundle and SBOM to the draft GitHub Release. It cannot be
