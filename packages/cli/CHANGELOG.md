@@ -1,5 +1,13 @@
 # @monte3l/groundwork
 
+## [1.11.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.11.1...@monte3l/groundwork@1.11.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** Bump minimatch ([#603](https://github.com/monte3l/m3l-groundwork/issues/603)) ([26d038e](https://github.com/monte3l/m3l-groundwork/commit/26d038e02934b258be72ad4348f1df4d9574023c))
+* **packs:** mark a draft ready before asking about the merge ([#606](https://github.com/monte3l/m3l-groundwork/issues/606)) ([96b6848](https://github.com/monte3l/m3l-groundwork/commit/96b6848604886b9ac311efc5ac764bd9cec4fac5))
+
 ## [1.11.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.11.0...@monte3l/groundwork@1.11.1) (2026-12-30)
 
 
