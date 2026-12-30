@@ -9,12 +9,15 @@ paths:
 
 > Split verbatim from `.claude/rules/releases.md` so it loads only when you edit the files it governs.
 
-**Two release signals exist only for OpenSSF Scorecard's parsers.**
-Signed-Releases scores release **assets** named `*.sigstore.json` (8) or
-`*.intoto.jsonl` (10) and never reads GitHub's attestation store, so the
-bundle is uploaded as an asset. Name it `.sigstore.json`: it is a Sigstore
-bundle, and `.intoto.jsonl` would claim a format it is not. Packaging only
-recognises an npm publish job that has `actions/setup-node` with
+**Two release signals are read by OpenSSF Scorecard's parsers.**
+Signed-Releases scores an immutable release 10, and without that a release
+**asset** named `*.sigstore.json` 8 or `*.intoto.jsonl` 10. Immutable releases
+are on here, so the score no longer depends on the bundle. It is still
+uploaded as an asset because it shows which workflow built the files, which
+GitHub's own attestation of an immutable release does not. Name it
+`.sigstore.json`: it is a Sigstore bundle, and `.intoto.jsonl` would claim a
+format it is not. Packaging only recognises an npm publish job that has
+`actions/setup-node` with
 `registry-url: https://registry.npmjs.org` **and** a step running
 `npm ... publish`, so the `publish` job sets that `registry-url`. It is safe
 because `bin/npm-stage-publish.mjs` never reads `.npmrc` or `NODE_AUTH_TOKEN`:
