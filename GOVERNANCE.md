@@ -25,13 +25,14 @@ this project does not meet" below) rather than an aspirational one.
 
 - **Day-to-day changes** (bug fixes, docs, dependency bumps, most features)
   are decided by the maintainer, who proposes them as a pull request.
-  The branch ruleset requires one approval from someone other than the
-  author, besides its required checks (see
-  [`CLAUDE.md`](CLAUDE.md#git-workflow)). The two org owners approve each
-  other's pull requests, and the empty `bypass_actors` list means no one
-  can skip that. If one owner is unavailable, the other cannot merge their
-  own pull request until the ruleset is switched to `disabled` and back,
-  which GitHub logs.
+  The `main` ruleset requires one approval from someone with write access who
+  is not the author, besides its required checks (see
+  [`CLAUDE.md`](CLAUDE.md#git-workflow)), so an owner's pull request needs the
+  other owner. A patch or minor Dependabot update is approved by the auto-merge
+  App instead. The empty `bypass_actors` list means no one can skip the
+  approval. If one owner is unavailable, the other cannot merge their own pull
+  request until the ruleset is switched to `disabled` and back, which GitHub
+  logs.
 - **Larger or breaking changes** (anything that touches the public API
   frozen in the README's ["Versioning policy"](README.md#versioning-policy),
   a change to `templates/core`'s caps, or a new `templates/packs/` pack) should
@@ -196,8 +197,9 @@ honestly today, no matter how the project is otherwise run. Each is recorded as 
   non-trivial contribution to date is from the maintainer.
 - **`two_person_review` (MUST, requiring at least 50% of changes reviewed by
   someone other than the author before release).** The ruleset now requires
-  one approval from a person other than the author, so every new change
-  meets this. The criterion counts changes, though: of the 369 pull requests
+  one approval from someone other than the author, so every new change meets
+  this except a patch or minor Dependabot update, which the auto-merge App
+  approves. The criterion counts changes, though: of the 369 pull requests
   merged since 2026-09-18, 192 (52%) carry such an approval, and all 88
   merged since 2026-11-18 do. It stays **Unmet** because the window the
   criterion counts over has not been checked against this history, and
@@ -216,8 +218,10 @@ These three do not close the same way, and the second owner becoming an
 active co-maintainer closes only two of them.
 
 - **`two_person_review`** closes with time. The ruleset requires one approval
-  from a code owner other than the author, so every new change is reviewed, and
-  the criterion clears once the owners have checked the window it counts over.
+  from someone with write access who is not the author, so a person reviews
+  every new change except a patch or minor Dependabot update, which the
+  auto-merge App approves, and the criterion clears once the owners have checked
+  the window it counts over.
 - **`bus_factor`** closes when the second owner can run the project without
   the maintainer: npm package-maintainer access, driving a release end to end,
   and authoring changes. Review access alone does not do it.
