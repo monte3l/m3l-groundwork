@@ -5,14 +5,16 @@ paths:
   - ".github/workflows/reuse.yml"
   - ".github/workflows/workflow-lint.yml"
   - ".github/workflows/gitleaks.yml"
+  - ".github/workflows/secret-scan.yml"
   - ".github/workflows/security-audit.yml"
   - ".github/workflows/dependency-review.yml"
   - ".github/dependency-review-config.yml"
   - ".gitleaks.toml"
+  - ".betterleaks.toml"
   - "osv-scanner.toml"
 ---
 
-# Security scan workflow rules (Scorecard, OSV-Scanner, REUSE, Gitleaks, audit)
+# Security scan workflow rules (Scorecard, OSV-Scanner, REUSE, Gitleaks, Betterleaks, audit)
 
 > Split out of `.claude/rules/ci.md` so it loads only when you edit the
 > scanning workflows or their config. The rules that hold for every workflow
@@ -61,6 +63,14 @@ paths:
   sha256 digests, and a path containing a word like `api` or `secret` next to
   a digest reads as a key. Do not widen it, and expect any new generated file
   that pairs names with digests to need the same scoped entry.
+- `secret-scan.yml` runs Betterleaks beside Gitleaks and is not a required
+  check. It is a copy of the org's `workflow-templates/secret-scan.yml`, so
+  change it there. A pull request scans only its own commits, so scan the full
+  history by hand before changing a filter. Dependabot does not track
+  `BETTERLEAKS_VERSION` and `BETTERLEAKS_SHA256`: bump them by hand, together.
+  `.betterleaks.toml` repeats the `template-history.json` exception of
+  `.gitleaks.toml`, only for a value that is a bare sha256, and allows one
+  design-token name by digest. Keep the two files in step.
 - `security-audit.yml` runs `pnpm audit --audit-level=high` daily (and on
   dispatch) and opens one `security`-labelled issue if it fails. Root
   Dependabot has npm updates off on purpose and Dependency Review only sees
