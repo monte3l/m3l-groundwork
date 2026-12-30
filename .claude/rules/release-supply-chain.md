@@ -9,12 +9,15 @@ paths:
 
 > Split verbatim from `.claude/rules/releases.md` so it loads only when you edit the files it governs.
 
-**Two release signals exist only for OpenSSF Scorecard's parsers.**
-Signed-Releases scores release **assets** named `*.sigstore.json` (8) or
-`*.intoto.jsonl` (10) and never reads GitHub's attestation store, so the
-bundle is uploaded as an asset. Name it `.sigstore.json`: it is a Sigstore
-bundle, and `.intoto.jsonl` would claim a format it is not. Packaging only
-recognises an npm publish job that has `actions/setup-node` with
+**Two release signals are read by OpenSSF Scorecard's parsers.**
+Signed-Releases scores an immutable release 10, and without that a release
+**asset** named `*.sigstore.json` 8 or `*.intoto.jsonl` 10. Immutable releases
+are on here, so the score no longer depends on the bundle. It is still
+uploaded as an asset because it shows which workflow built the files, which
+GitHub's own attestation of an immutable release does not. Name it
+`.sigstore.json`: it is a Sigstore bundle, and `.intoto.jsonl` would claim a
+format it is not. Packaging only recognises an npm publish job that has
+`actions/setup-node` with
 `registry-url: https://registry.npmjs.org` **and** a step running
 `npm ... publish`, so the `publish` job sets that `registry-url`. It is safe
 because `bin/npm-stage-publish.mjs` never reads `.npmrc` or `NODE_AUTH_TOKEN`:
@@ -100,11 +103,14 @@ The schema forbids an empty `statements` list (`minItems: 1`) and unknown keys,
 so edit with care. If the package ever ships a dependency, or a statement stops
 being true, change its status; do not leave it standing.
 
-**Backfilling the bundle onto an older release.** Scorecard averages the last
-five releases, so a release published before the bundle was attached scores
-as unsigned until it rolls off. For a release whose tarball was attested,
-the maintainer can attach the bundle by hand. Read the tarball's own digest
-from the release asset, never from a local rebuild:
+**Backfilling the bundle onto an older release.** This works only on a release
+that is not immutable, because GitHub locks the assets of an immutable one when
+it is published. Every release from 1.1.0 on is immutable, so one that went out
+without its bundle stays that way and the fix is a new version. The only
+releases left that have an attested tarball and no bundle are `1.0.0-rc.3` to
+`1.0.0-rc.6`. Scorecard reads only the last five releases, so adding theirs does
+not change the score. The maintainer can attach it by hand. Read the tarball's
+own digest from the release asset, never from a local rebuild:
 
 ```bash
 gh release download "@monte3l/groundwork@<version>" --repo monte3l/m3l-groundwork \
@@ -121,4 +127,4 @@ gh release upload "@monte3l/groundwork@<version>" \
 ```
 
 Only upload after `gh attestation verify` passes. A release with no
-attestation is left alone and rolls off as new releases ship.
+attestation is left alone.

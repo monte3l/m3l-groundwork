@@ -409,8 +409,9 @@ jobs:
           sbom-path: release-assets/monte3l-groundwork-${{ needs.prepare.outputs.version }}.tgz.cdx.json
       # The assets go on the draft BEFORE it is published, because an immutable
       # release locks them at publish. The Sigstore bundle is an asset because
-      # OpenSSF Scorecard's Signed-Releases check only looks at release assets
-      # (`*.sigstore.json` scores 8), never at GitHub's attestation store.
+      # it shows which workflow built the files, which GitHub's own attestation
+      # of an immutable release does not. OpenSSF Scorecard's Signed-Releases
+      # check scores the immutable release itself (10), not only the bundle (8).
       # Verify it with `gh attestation verify <tgz> --bundle <tgz>.sigstore.json
       # -R <repo>`. The SBOM attestation's own bundle is deliberately not
       # uploaded: it would sit beside the provenance `.sigstore.json` and blur
@@ -586,10 +587,11 @@ jobs:
             exit 0
           fi
 
-          # Cut the branch from main's current head, not the release commit: the
-          # ruleset needs the branch up to date, and main may have moved during
-          # a long, approval-gated release run. The file depends only on the
-          # tags, so the base commit does not change its content.
+          # Cut the branch from main's current head, not the release commit: main
+          # may have moved during a long, approval-gated release run. The ruleset
+          # does not need the branch up to date, because the merge queue tests it
+          # on top of main, but a current base avoids a needless conflict. The
+          # file depends only on the tags, so the base does not change its content.
           if ! gh api "repos/$REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
             base_sha="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
             gh api -X POST "repos/$REPO/git/refs" \
