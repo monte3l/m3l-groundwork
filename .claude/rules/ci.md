@@ -60,7 +60,8 @@ paths:
   green PRs from the queue. `verify` accepts that one skip, and only in
   `merge_group`; any other skip, cancel or failure still fails it. `Commit lint`, `Dependency Review` and
   `Gitleaks` pass at once, because the queue takes a pull request only after
-  they passed on it. `dependabot-automerge.yml` is the org template
+  they passed on it; `Secret scan` does the same, though it is not required.
+  `dependabot-automerge.yml` is the org template
   (monte3l/.github `workflow-templates/`), pinned to the shared
   `dependabot-merge.yml`: it approves and queues a patch or minor Dependabot
   PR and labels a major for a person. Keep it as the template has it.
@@ -130,7 +131,8 @@ paths:
   maintenance and closes the "a compromised upstream tag" class of
   supply-chain risk a floating `@v7` doesn't.
   The scanning workflows (`scorecard.yml`, `supply-chain.yml`, `reuse.yml`,
-  `workflow-lint.yml`, `gitleaks.yml`, `security-audit.yml`) are in
+  `workflow-lint.yml`, `gitleaks.yml`, `secret-scan.yml`,
+  `security-audit.yml`) are in
   `.claude/rules/ci-security-scans.md`.
 - There is no docs workflow: this repo stopped publishing a docs site
   (M3L-298). The docs checks run in the `build` lane as `node bin/check.mjs`

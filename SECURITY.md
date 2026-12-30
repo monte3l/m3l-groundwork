@@ -207,6 +207,8 @@ no secret for them is listed or needed.
   goes in a file, a repository variable or a log.
 - Secret scanning and push protection are on for this repository, and gitleaks
   scans every push and pull request and runs weekly (`.gitleaks.toml`).
+  Betterleaks runs beside it in `secret-scan.yml` (`.betterleaks.toml`) and
+  needs no secret. Gitleaks is the required check of the two.
 
 ### Accessing
 
@@ -453,6 +455,12 @@ response above.
 | `pnpm audit` (`security-audit.yml`)                                       | The pnpm lockfile, against the npm audit database; registry signatures; deprecated packages; engines                                                         | Daily                                                    | The run, and an issue labelled `security` on failure                                                                      |
 | `trustPolicy: no-downgrade` (`pnpm-workspace.yaml`)                       | A package that lost provenance or trusted publishing since an earlier release                                                                                | Every install                                            | The install                                                                                                               |
 | OpenSSF Scorecard (`scorecard.yml`)                                       | This repository's own practices                                                                                                                              | Weekly                                                   | The README badge and the [Scorecard viewer](https://securityscorecards.dev/viewer/?uri=github.com/monte3l/m3l-groundwork) |
+
+The Betterleaks scanner comes from no lockfile, so none of these checks sees
+it: `secret-scan.yml` downloads its release archive and checks it against a
+SHA-256 written in the workflow before it unpacks it. The job holds
+read-only permissions and no secrets. Dependabot does not read that pin, so it
+is moved by hand, version and digest together.
 
 Every exemption names a package, and the ones in `osv-scanner.toml` give a
 reason and an expiry date, after which the finding comes back. The matching

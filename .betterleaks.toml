@@ -1,0 +1,23 @@
+# Two false alarms of the default rules, each allowed only in its own file:
+#
+# - template-history.json maps template paths to sha256 digests. A path with a
+#   word like "api" or "secret" in it, next to a digest, matches generic-api-key.
+#   Only that rule is skipped there, and only for a value that is a bare sha256.
+# - design-tokens.mjs and its vendored original hold the name of a design-token
+#   extension. The digest is the finding's `match.fingerprint`, so the text is
+#   not repeated here.
+filter = '''
+(
+    attributes["path"] == "packages/cli/data/template-history.json" &&
+    finding["rule_id"] == "generic-api-key" &&
+    finding["secret"] matches "^[0-9a-f]{64}$"
+)
+||
+(
+    attributes["path"] in ["bin/lib/design-tokens.mjs", "design/source/lib/design-tokens.mjs"] &&
+    crypto.sha256(finding["secret"]) == "18619aadebaafe462cd9db5eb381031ebe4b521aef3639df6f8760b874b030e8"
+)
+'''
+
+[extend]
+useDefault = true

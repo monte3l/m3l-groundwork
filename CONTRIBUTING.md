@@ -302,9 +302,9 @@ can push directly to `main` (see [`CLAUDE.md`](CLAUDE.md#git-workflow)).
 
 Branch off `main`, keep the PR focused, and make sure CI's `verify`
 aggregator, Dependency Review, CodeQL, Gitleaks, DCO sign-off and Commit lint
-are all green before asking for a merge -- `Scorecard` also runs, but isn't a
-required check. `Replay` is required too, but it does its work in the merge
-queue and on the release pull request. A pull request merges through the
+are all green before asking for a merge -- `Secret scan` (Betterleaks) and
+`Scorecard` also run, but aren't required checks. `Replay` is required too, but
+it does its work in the merge queue and on the release pull request. A pull request merges through the
 queue, which tests it on top of `main`, so your branch need not be up to date.
 
 ## Code review
