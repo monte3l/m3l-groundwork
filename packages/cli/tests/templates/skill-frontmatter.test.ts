@@ -378,3 +378,36 @@ describe("github skills with disallowed-tools explain the restriction", () => {
     expect(body).toMatch(/fresh request/iu);
   });
 });
+
+describe("github/watching-pr-checks draft handling", () => {
+  const { body } = split(find("github", "watching-pr-checks").content);
+  const section = (from: string, to: string): string =>
+    body.slice(body.indexOf(from), body.indexOf(to));
+
+  it("step 1 reads isDraft", () => {
+    expect(section("### 1", "### 2")).toContain(
+      "gh pr view --json number,headRefName,state,isDraft",
+    );
+  });
+
+  it("3a stops on a kept draft, then marks ready, repeats step 2, then merges", () => {
+    const step = section("### 3a", "### 3b");
+    const order = [
+      step.search(/keep\s+the\s+PR\s+a\s+draft/u),
+      step.indexOf("gh pr ready <number>"),
+      step.search(/repeat\s+step\s+2\s+once/u),
+      step.indexOf("gh pr merge <number>"),
+    ];
+    for (const index of order) {
+      expect(index).toBeGreaterThanOrEqual(0);
+    }
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  it("root copy matches the pack copy", () => {
+    expect(rootCopy("watching-pr-checks")).toBe(
+      find("github", "watching-pr-checks").content,
+    );
+  });
+});
