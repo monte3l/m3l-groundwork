@@ -1,5 +1,15 @@
 # @monte3l/groundwork
 
+## [1.11.1](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.11.0...@monte3l/groundwork@1.11.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** Bump the minor-and-patch group across 2 directories with 8 updates ([#592](https://github.com/monte3l/m3l-groundwork/issues/592)) ([6ad08b4](https://github.com/monte3l/m3l-groundwork/commit/6ad08b454260a51d3bcc1208cfd18976d436f0b0))
+* **harness:** bring the harness up to current guidance ([#595](https://github.com/monte3l/m3l-groundwork/issues/595)) ([e981079](https://github.com/monte3l/m3l-groundwork/commit/e981079c64de8b67789bec523c053ba303250b39))
+* **packs:** measure context left against the compact window ([#597](https://github.com/monte3l/m3l-groundwork/issues/597)) ([30c6957](https://github.com/monte3l/m3l-groundwork/commit/30c6957a7663f25c084d1b640738e17141482f60))
+* **templates:** keep commas inside strings when grading ([#598](https://github.com/monte3l/m3l-groundwork/issues/598)) ([3abfaeb](https://github.com/monte3l/m3l-groundwork/commit/3abfaeb04383a1bf60af77644ce6e9f6ba4967ba))
+
 ## [1.11.0](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.10.0...@monte3l/groundwork@1.11.0) (2026-12-22)
 
 
