@@ -224,7 +224,7 @@
   "input_validation_status": "Met",
   "input_validation_justification": "`parseArgs` allowlist-validates `--pack` and `--name` and rejects an invalid value with a usage error before any filesystem access.",
   "hardening_status": "Met",
-  "hardening_justification": "https://github.com/monte3l/m3l-groundwork/blob/main/.github/workflows/release.yml -- every workflow resets permissions to the minimum needed per job, `persist-credentials: false` on every checkout, every Action pinned by SHA, and npm publishing gated behind a required-reviewer environment plus 2FA-gated staged publish.",
+  "hardening_justification": "https://github.com/monte3l/m3l-groundwork/blob/main/.github/workflows/release.yml -- every workflow resets permissions to the minimum needed per job, `persist-credentials: false` on every checkout in this repository's workflow files, every Action pinned by SHA, and npm publishing gated behind a required-reviewer environment plus 2FA-gated staged publish.",
   "assurance_case_status": "Met",
   "assurance_case_justification": "https://github.com/monte3l/m3l-groundwork/blob/main/docs/assurance-case.md.",
   "contributors_unassociated_status": "Unmet",
@@ -336,7 +336,7 @@
   "osps_vm_04_01_status": "Met",
   "osps_vm_04_01_justification": "SECURITY.md publishes advisories after a fix; docs/security-review.md lists dependency advisories publicly. No GHSA has been needed so far.",
   "osps_ac_04_02_status": "Met",
-  "osps_ac_04_02_justification": "Permissions are set per job, never inherited from a broad default (default workflow permissions are read; top-level permissions are read or empty). Each write scope sits in the job that needs it, with the reason in the file: publish in release.yml, scorecard.yml, security-audit.yml and labeler.yml.",
+  "osps_ac_04_02_justification": "Permissions are set per job, never inherited from a broad default (default workflow permissions are read; top-level permissions are read or empty). Each write scope sits in the job that needs it, with the reason in the file: contents in the publish and finalize jobs of release.yml, and id-token and attestations in publish; security-events and id-token in scorecard.yml; security-events in supply-chain.yml; issues in security-audit.yml; pull-requests in labeler.yml; and actions in release-queue.yml.",
   "osps_br_02_02_status": "Met",
   "osps_br_02_02_justification": "Each release is a version-named tag and GitHub Release, and its assets carry the version in their names: monte3l-groundwork-<version>.tgz and its .sigstore.json bundle. The release workflow adds an SBOM (.cdx.json) from the next release.",
   "osps_br_07_02_status": "Met",
@@ -376,9 +376,9 @@
   "osps_vm_06_02_status": "Met",
   "osps_vm_06_02_justification": "CodeQL default setup analyzes every push and PR, and the main ruleset's code-scanning rule blocks a PR with a new alert of error severity or critical or high security severity.",
   "osps_br_01_03_status": "Met",
-  "osps_br_01_03_justification": "PR-triggered workflows (ci, dependency-review, gitleaks, secret-scan, labeler) hold no publish credentials. The only secret they read is GITLEAKS_LICENSE, a scanner license key. PRs are collaborators-only.",
+  "osps_br_01_03_justification": "PRs are collaborators-only, a PR from a fork gets a read-only token and no secrets, and no workflow uses pull_request_target. failure-notice.yml is the one workflow_run: it has no checkout and no action, and skips a run from a fork. No PR-triggered workflow holds a publish credential. Two name a secret: gitleaks.yml the Gitleaks license, and dependabot-automerge.yml the Dependabot App keys, which only a run that Dependabot starts can read and which it uses without checking out code. Two PR jobs have a write permission: labeler.yml has pull-requests: write and checks out no code, and supply-chain.yml has security-events: write to upload its results and only scans the files of the PR.",
   "osps_do_07_01_status": "Met",
   "osps_do_07_01_justification": "https://github.com/monte3l/m3l-groundwork/blob/main/CONTRIBUTING.md#setup -- clone, `pnpm install`, `pnpm prepare`.",
   "osps_br_01_04_status": "Met",
-  "osps_br_01_04_justification": "Collaborator input reaches a shell only through env vars: soak.yml passes inputs.version as SOAK_VERSION, which bin/soak.sh rejects unless it matches [0-9A-Za-z.+-]; environments.yml passes a boolean dry_run through env. No workflow takes a comment or other free text into a shell."
+  "osps_br_01_04_justification": "Collaborator input reaches a shell only through env vars: soak.yml passes inputs.version as SOAK_VERSION, which bin/soak.sh rejects unless it matches [0-9A-Za-z.+-]; environments.yml passes a boolean dry_run through env; commit-lint.yml passes the PR title and replay.yml the branch name through env. No run: block interpolates a title, a branch name or a comment."
 }

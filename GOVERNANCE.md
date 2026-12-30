@@ -139,11 +139,14 @@ depends on, concretely:
 
 - **GitHub org ownership** -- controls the `main` branch ruleset, repo
   secrets (`release` environment: `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`;
-  `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`; org:
-  `GITLEAKS_LICENSE`), the `release`
-  environment's reviewer list, and the two GitHub App installations
+  `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`;
+  `slack-alerts` environment: `SLACK_ALERTS_WEBHOOK_URL`, not set yet; org:
+  `GITLEAKS_LICENSE`; org Dependabot secrets: `DEPENDABOT_APP_CLIENT_ID`,
+  `DEPENDABOT_APP_PRIVATE_KEY`), the `release`
+  environment's reviewer list, and the three GitHub App installations
   (the release workflow's `prepare`, `finalize` and `record-history` jobs,
-  and the environment-cleanup workflow -- see `docs/environment-janitor.md`). A second org owner
+  the environment-cleanup workflow -- see `docs/environment-janitor.md` -- and
+  the Dependabot auto-merge workflow). A second org owner
   already holds this independently -- see "Roles" above.
 - **npm package ownership** on `@monte3l/groundwork`, plus the account
   holding 2FA for `npm stage approve`. Unlike GitHub, this is not
