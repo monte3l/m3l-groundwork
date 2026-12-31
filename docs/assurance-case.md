@@ -42,12 +42,9 @@ states.
   environment, limited to `main`.
   `DEPENDABOT_APP_CLIENT_ID`/`DEPENDABOT_APP_PRIVATE_KEY` (the Dependabot
   auto-merge GitHub App) are organization Dependabot secrets, which only a run
-  that Dependabot starts can read. `GITLEAKS_LICENSE` is an organization secret
-  still shared with this repository. No workflow here uses it any more, but
-  until it is deleted, anyone with write access can read it from a workflow on
-  a branch, before any review. The full list is in `SECURITY.md`,
-  "Inventory". Also in scope: the `main`
-  branch ruleset and the `release` environment's approval gate.
+  that Dependabot starts can read. No organization Actions secret is shared with
+  this repository. The full list is in `SECURITY.md`, "Inventory". Also in
+  scope: the `main` branch ruleset and the `release` environment's approval gate.
 - The maintainer's development machine and GPG signing key.
 
 **Actors and threats considered:**
