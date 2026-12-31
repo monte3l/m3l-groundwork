@@ -301,6 +301,34 @@ out once `eslint-plugin-tsdoc` moves off `~8.56`. The baseline `templates/core`
 carries the same override (see `.claude/rules/baseline-core.md`), so a new
 project does not lock the vulnerable version.
 
+## Advisories in glob 14 (release-tools lockfiles)
+
+**Dated 2026-12-31.** The OSV scan opened eight alerts against four advisories,
+published 2026-12-30 and 2026-12-31. Each one is raised for `tools/release` and
+for the `publishing` pack's copy.
+
+| Advisory            | Package     | Severity | Patched in 14.x | Patched in 15.x | Alerts   |
+| ------------------- | ----------- | -------- | --------------- | --------------- | -------- |
+| GHSA-hp5p-9wvv-f553 | glob 14.0.7 | medium   | 14.0.8          | 15.0.1          | #45, #44 |
+| GHSA-c2rc-mfgr-7g6v | glob 14.0.7 | medium   | 14.0.9          | 15.0.3          | #43, #42 |
+| GHSA-ph72-6qx5-m2gq | glob 14.0.7 | medium   | none            | 15.0.5          | #41, #40 |
+| GHSA-w4g8-mp59-hhc3 | glob 14.0.7 | low      | none            | 15.0.14         | #39, #38 |
+
+**Reachability.** No. All four concern glob's `ignore` handling, and neither
+package that uses glob here passes `ignore`. `cacache` calls it only in `rm` and
+`verify`, and `@npmcli/package-json` only in normalization steps that the
+staging path does not run.
+
+**Fixed with an override.** `cacache` 21.0.2 and `@npmcli/package-json` 8.0.1
+are the latest releases and still ask for glob `^14.0.3`, so no in-range bump
+fixes all four. Both `package.json` files carry an override to `glob ^15.0.14`,
+and both lockfiles resolve 15.0.20. glob 15 removes the stream functions, which
+neither package calls. Checked on 2026-12-31: a clean `npm ci --ignore-scripts`
+installs in `tools/release`, and `npm audit` reports 0 in both directories.
+`cacache.verify`, `rm.all`, `@npmcli/package-json`'s `prepare` and a staged
+publish to a local stub registry gave equivalent results on 14.0.7 and 15.0.20.
+Drop the override once both packages require glob 15.0.14 or later.
+
 ## Next review
 
 Done at GA (leaving the `rc` prerelease series, 2026-10-14): `pnpm audit` and
