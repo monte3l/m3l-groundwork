@@ -143,7 +143,7 @@ enforced today.
 
 [`docs/m3l-groundwork.openvex.json`](docs/m3l-groundwork.openvex.json) is an
 [OpenVEX](https://openvex.dev) document stating which published advisories do
-**not** affect the package, and why. It holds 13 statements, one for each
+**not** affect the package, and why. It holds 19 statements, one for each
 advisory recorded in [`docs/security-review.md`](docs/security-review.md) (the
 release-tools lockfiles and the docs deploy tooling). Each is `not_affected`
 with the justification `component_not_present` for versions 1.0.0, 1.0.1 and
