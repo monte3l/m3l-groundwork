@@ -70,7 +70,7 @@ live state that can change, the cell gives the read-only command instead.
 | Rules                      | `deletion`, `non_fast_forward`, `required_signatures`                                                                                                                        |
 | Pull request               | 1 approval from someone with write access who is not the author, last push approved by someone else, threads resolved, stale reviews dismissed. Code-owner review is off     |
 | Required status checks     | `verify`, `Dependency Review`, `Secret scan`, `DCO sign-off` and `Commit lint`, each pinned to its producing app by `integration_id`. This repository also requires `Replay` |
-| Code scanning              | No new CodeQL alert of error severity or of high or critical security severity                                                                                               |
+| Code scanning              | No new CodeQL alert of error severity or of high or critical security severity. GitHub does not apply this rule to a Dependabot PR                                           |
 | Merge queue                | Squashes each PR and tests it on top of `main`                                                                                                                               |
 | Up-to-date branch required | No (`strict_required_status_checks_policy: false`), because the merge queue does that job                                                                                    |
 
@@ -94,10 +94,11 @@ produced by a different app needs that app's id instead.
 
 ### Environments (L3)
 
-| Environment   | Protection                                                                                                   | Holds                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `release`     | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/release` | `RELEASE_APP_*` secrets (npm trusted publishing uses OIDC) |
-| `env-janitor` | `main` only                                                                                                  | `JANITOR_APP_*` secrets                                    |
+| Environment    | Protection                                                                                                   | Holds                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `release`      | Two required reviewers, `main` only, read it with `gh api repos/monte3l/m3l-groundwork/environments/release` | `RELEASE_APP_*` secrets (npm trusted publishing uses OIDC) |
+| `env-janitor`  | `main` only                                                                                                  | `JANITOR_APP_*` secrets                                    |
+| `slack-alerts` | `main` only                                                                                                  | `SLACK_ALERTS_WEBHOOK_URL`                                 |
 
 ### Actions and security (L3, L4)
 
@@ -115,8 +116,9 @@ produced by a different app needs that app's id instead.
 
 Every action in every workflow is pinned by commit SHA with a version
 comment, every job has a `timeout-minutes`, and top-level `permissions` are
-either `{}` or read-only (`contents: read` in `ci`, `dependency-review` and
-`labeler`; `read-all` in `scorecard`), then widened per job. `dependabot.yml`
+either `{}` or read-only (`contents: read` in `ci`, `commit-lint`,
+`dependency-review`, `labeler`, `reuse`, `scancode` and `workflow-lint`;
+`read-all` in `scorecard`), then widened per job. `dependabot.yml`
 covers `github-actions` and three pinned-tool npm directories
 (`tools/release`,
 `templates/packs/publishing/files/tools/release` and
