@@ -49,6 +49,17 @@ describe("bootstrap end-to-end", () => {
         stdio: "inherit",
       });
 
+      // `prepare` installed the git hooks, and running it again is a no-op.
+      for (const hook of ["pre-commit", "commit-msg", "pre-push"]) {
+        expect(existsSync(join(targetDir, ".git", "hooks", hook))).toBe(true);
+      }
+      const again = spawnSync("pnpm", ["run", "prepare"], {
+        cwd: targetDir,
+        encoding: "utf8",
+      });
+      expect(again.status).toBe(0);
+      expect(again.stdout).toContain("already current");
+
       // The emitted project's own gate, not a re-derivation of it here --
       // if this passes, the baseline genuinely works standalone.
       execFileSync("pnpm", ["verify"], { cwd: targetDir, stdio: "inherit" });
