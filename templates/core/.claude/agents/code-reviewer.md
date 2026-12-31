@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Read-only reviewer for this project's source changes. Applies the four-part quality checklist and SOLID checks to a diff. Use after writing or changing source code, before commit.
+description: Read-only reviewer for this project's source changes. Applies the quality checklist and SOLID checks to a diff. Use after writing or changing source code, before commit.
 tools: Read, Grep, Glob, Bash
 disallowedTools: Agent
 model: claude-opus-5-5
@@ -32,7 +32,7 @@ honest gap lets the hub re-dispatch a scoped reviewer; a reconstructed opinion
 on something you did not read is worse than silence, because the hub will act
 on it.
 
-## Four-part checklist
+## Quality checklist
 
 1. **Structure & organization** — one responsibility per unit; decompose
    multi-purpose functions; no dead code.
@@ -139,7 +139,7 @@ verdict.
 
 **Scope discipline.** A reviewer told to find gaps will always find some —
 resist it. Reserve **Must-fix** for issues that break correctness or violate a
-stated project invariant (the four-part checklist, SOLID, or the
+stated project invariant (the quality checklist, SOLID, or the
 `exports`/ESM/`any` rules above); route preference and stylistic items to
 **Nits** as explicitly optional. Don't manufacture findings to justify the
 pass: if the implementation is sound, say so plainly and let the Must-fix list

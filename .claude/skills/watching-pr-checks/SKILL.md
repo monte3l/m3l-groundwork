@@ -1,12 +1,12 @@
 ---
 name: watching-pr-checks
 description: >-
-  Checks a pull request's CI status via gh pr checks: reports ready-to-merge
-  and asks before merging on green, or reads the real failing job log and
-  hands off to /triaging-ci on red -- never guesses at a failure from the
-  check name alone. Use for /watching-pr-checks, "check this PR's status",
-  "is this PR ready to merge", "did CI pass on my PR". GitHub stance: gh
-  CLI.
+  Checks a pull request's CI status via gh pr checks: on green, marks a draft
+  ready for review, reports ready-to-merge and asks before merging; on red,
+  reads the real failing job log and hands off to /triaging-ci -- never
+  guesses at a failure from the check name alone. Use for
+  /watching-pr-checks, "check this PR's status", "is this PR ready to merge",
+  "did CI pass on my PR". GitHub stance: gh CLI.
 allowed-tools: Bash(gh pr view *) Bash(gh pr checks *) Bash(gh run view *)
 disallowed-tools: Write, Edit, NotebookEdit
 ---
@@ -16,7 +16,7 @@ say, rather than assuming green or guessing at a failure. This is a
 single check, not a polling loop -- if checks are still running, report
 that plainly and let the user decide whether to ask again later or wait.
 
-**Write and Edit are unavailable while this skill is active** (its `disallowed-tools`): it only reads check status. A fix for a red check belongs in a fresh request or a spoke after `/triaging-ci`, not in this run.
+**Write and Edit are unavailable while this skill is active** (its `disallowed-tools`): it reads check status and changes no file. A fix for a red check belongs in a fresh request or a spoke after `/triaging-ci`, not in this run.
 
 ## Steps
 
@@ -26,8 +26,11 @@ If the user gave an explicit PR number or URL, use it. Otherwise, resolve
 the PR for the current branch:
 
 ```bash
-gh pr view --json number,headRefName,state
+gh pr view --json number,headRefName,state,isDraft
 ```
+
+With an explicit number or URL, pass it to the same command: step 3a needs
+`isDraft`.
 
 If there is no PR for the current branch, or its `state` isn't `OPEN` (a
 merged or closed PR still resolves by branch name), say so and stop --
@@ -51,6 +54,20 @@ field) is the ready-made summary each check reduces to: `pass`, `fail`,
   until the repository has CI wired up for this PR.
 
 ### 3a — All green
+
+If `isDraft` is false, go straight to the report below. If it is true and the
+user asked to keep the PR a draft, report that the checks passed and stop:
+there is no merge to ask about yet. Otherwise mark the draft ready for review
+first, without waiting to be asked, because a draft cannot be merged and looks
+unfinished to its reviewer:
+
+```bash
+gh pr ready <number>
+```
+
+If the user declines that command, treat the PR as a draft to keep. Once it
+succeeds, repeat step 2 once, because leaving draft can start new checks, and
+continue from its result.
 
 Report the PR is ready to merge, name every check that passed, and ask the
 user before merging -- never merge without that confirmation, even when

@@ -354,6 +354,137 @@ describe("renderStatusLine", () => {
   });
 });
 
+// The payload percentages are measured against the auto-compact window on newer
+// Claude Code versions, while context_window_size stays the model's full window.
+// No field carries the auto-compact window, so the row derives it from
+// total_input_tokens and used_percentage.
+function contextRow(contextWindow: Record<string, unknown>): string {
+  const out = statusline.renderStatusLine(
+    { context_window: contextWindow },
+    { COLUMNS: "200" },
+  );
+  return out.replace(ANSI, "").split("\n")[2] ?? "";
+}
+
+describe("context row with an auto-compact window below the full window", () => {
+  it.each([
+    {
+      name: "half of a 400k auto-compact window",
+      cw: {
+        total_input_tokens: 200000,
+        context_window_size: 1000000,
+        used_percentage: 50,
+        remaining_percentage: 50,
+      },
+      has: ["50%", "200k/~400k", "~200k left"],
+      lacks: ["500k left", "/1000k", "/compact"],
+    },
+    {
+      name: "near the limit",
+      cw: {
+        total_input_tokens: 360000,
+        context_window_size: 1000000,
+        used_percentage: 90,
+        remaining_percentage: 10,
+      },
+      has: ["360k/~400k", "~40k left", "/compact now"],
+      lacks: [],
+    },
+    {
+      name: "a rounded percentage does not make the estimate jitter",
+      cw: {
+        total_input_tokens: 201000,
+        context_window_size: 1000000,
+        used_percentage: 50,
+        remaining_percentage: 50,
+      },
+      has: ["201k/~400k", "~201k left"],
+      lacks: [],
+    },
+    {
+      name: "over the limit",
+      cw: {
+        total_input_tokens: 450000,
+        context_window_size: 1000000,
+        used_percentage: 100,
+        remaining_percentage: 0,
+      },
+      has: ["~0 left", "/compact now"],
+      lacks: ["/1000k"],
+    },
+    {
+      name: "used_percentage absent",
+      cw: {
+        total_input_tokens: 200000,
+        context_window_size: 1000000,
+        remaining_percentage: 50,
+      },
+      has: ["200k/~400k", "~200k left"],
+      lacks: [],
+    },
+    {
+      name: "a zero share does not divide by zero",
+      cw: {
+        total_input_tokens: 1000,
+        context_window_size: 1000000,
+        used_percentage: 0,
+        remaining_percentage: 100,
+      },
+      has: ["1k/1000k", "~1000k left"],
+      lacks: [],
+    },
+  ])("$name", ({ cw, has, lacks }) => {
+    const row = contextRow(cw);
+    for (const text of has) expect(row).toContain(text);
+    for (const text of lacks) expect(row).not.toContain(text);
+  });
+
+  it("measures against the full window for an older version or auto-compact off", () => {
+    const row = contextRow({
+      total_input_tokens: 200000,
+      context_window_size: 1000000,
+      used_percentage: 20,
+      remaining_percentage: 80,
+    });
+    expect(row).toContain("200k/1000k");
+    expect(row).toContain("~800k left");
+    expect(row).not.toContain("~1000k");
+  });
+
+  it("does not mistake a rounded percentage for a smaller window", () => {
+    const row = contextRow({
+      total_input_tokens: 15500,
+      context_window_size: 200000,
+      used_percentage: 8,
+      remaining_percentage: 92,
+    });
+    expect(row).toContain("15.5k/200k");
+    expect(row).toContain("~184k left");
+  });
+
+  it("falls back to the percentage when total_input_tokens is absent", () => {
+    const row = contextRow({
+      context_window_size: 1000000,
+      used_percentage: 20,
+      remaining_percentage: 80,
+    });
+    expect(row).toContain("~800k left");
+  });
+
+  it("shows no estimate right after /compact", () => {
+    const row = contextRow({
+      total_input_tokens: 0,
+      context_window_size: 1000000,
+      used_percentage: null,
+      remaining_percentage: null,
+    });
+    expect(row).toContain("--%");
+    expect(row).not.toContain("left");
+    expect(row).not.toContain("/compact");
+    expect(row).not.toContain("/1000k");
+  });
+});
+
 describe("running as the entry point through a symlinked path", () => {
   // `import.meta.url` is symlink-resolved but `process.argv[1]` is not, so a
   // naive "am I the entry point" check is false under any symlinked directory

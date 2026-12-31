@@ -4,7 +4,7 @@
   "author": "monte3l (Enrico Lionello)",
   "role": "Maintainer",
   "timestamp": "2026-10-16T14:16:58Z",
-  "version": 8,
+  "version": 9,
   "tooling": "Assembled from docs/security-review.md, GitHub's advisory records and an inspection of the published tarballs; see SECURITY.md, \"Dependency and code-scanning findings\".",
   "statements": [
     {
@@ -1010,7 +1010,275 @@
       "status": "not_affected",
       "justification": "component_not_present",
       "impact_statement": "`minimatch` is not part of the published package. The advisory was raised against the repository's release-tools lockfiles (`tools/release` and the `publishing` pack's copy) and, for minimatch, the root `pnpm-lock.yaml` (development tooling), recorded in docs/security-review.md under \"Advisories in glob and minimatch\", none of which is published. The package declares no dependencies, bundles none, and ships no lockfile or node_modules directory (checked against the 1.0.0, 1.0.1 and 1.0.2 tarballs), so it contains no copy of `minimatch`. Projects the CLI generates install their own dependency trees, which this statement does not cover."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://github.com/advisories/GHSA-hp5p-9wvv-f553",
+        "name": "GHSA-hp5p-9wvv-f553",
+        "description": "Glob: Incomplete fix for CVE-2026-144291 still drops absolute ignore in bundled build when root has braces and windowsPathsNoEscape is set",
+        "aliases": ["CVE-2026-162277"]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.2",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.2"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.3",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.3"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.4",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.4"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.5",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.5"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.2.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.2.0"
+          }
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "`glob` is not part of the published package. The advisory was raised against the repository's release-tools lockfiles (`tools/release` and the `publishing` pack's copy), recorded in docs/security-review.md under \"Advisories in glob 14\", neither of which is installed with the package. The package declares no dependencies, bundles none, and ships no lockfile or node_modules directory of its own, so it contains no copy of `glob`. Projects the CLI generates install their own dependency trees, which this statement does not cover."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://github.com/advisories/GHSA-c2rc-mfgr-7g6v",
+        "name": "GHSA-c2rc-mfgr-7g6v",
+        "description": "Glob: Absolute `ignore` pattern silently bypassed when the `root` path contains a literal backslash on POSIX",
+        "aliases": ["CVE-2026-162274"]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.2",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.2"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.3",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.3"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.4",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.4"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.5",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.5"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.2.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.2.0"
+          }
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "`glob` is not part of the published package. The advisory was raised against the repository's release-tools lockfiles (`tools/release` and the `publishing` pack's copy), recorded in docs/security-review.md under \"Advisories in glob 14\", neither of which is installed with the package. The package declares no dependencies, bundles none, and ships no lockfile or node_modules directory of its own, so it contains no copy of `glob`. Projects the CLI generates install their own dependency trees, which this statement does not cover."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://github.com/advisories/GHSA-ph72-6qx5-m2gq",
+        "name": "GHSA-ph72-6qx5-m2gq",
+        "description": "Glob: includeChildMatches:false ignore pattern built from unescaped directory name leaks children and suppresses siblings",
+        "aliases": ["CVE-2026-162270"]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.2",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.2"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.3",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.3"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.4",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.4"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.5",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.5"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.2.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.2.0"
+          }
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "`glob` is not part of the published package. The advisory was raised against the repository's release-tools lockfiles (`tools/release` and the `publishing` pack's copy), recorded in docs/security-review.md under \"Advisories in glob 14\", neither of which is installed with the package. The package declares no dependencies, bundles none, and ships no lockfile or node_modules directory of its own, so it contains no copy of `glob`. Projects the CLI generates install their own dependency trees, which this statement does not cover."
+    },
+    {
+      "vulnerability": {
+        "@id": "https://github.com/advisories/GHSA-w4g8-mp59-hhc3",
+        "name": "GHSA-w4g8-mp59-hhc3",
+        "description": "Glob: Bypass of childrenIgnored() in GlobWalker.#step() and Processor.processPatterns() for Literal Path Prefixes",
+        "aliases": ["CVE-2026-162268"]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.2",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.2"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.3",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.3"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.4",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.4"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.0.5",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.0.5"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.0"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.1.1",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.1.1"
+          }
+        },
+        {
+          "@id": "pkg:npm/%40monte3l/groundwork@1.2.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40monte3l/groundwork@1.2.0"
+          }
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "`glob` is not part of the published package. The advisory was raised against the repository's release-tools lockfiles (`tools/release` and the `publishing` pack's copy), recorded in docs/security-review.md under \"Advisories in glob 14\", neither of which is installed with the package. The package declares no dependencies, bundles none, and ships no lockfile or node_modules directory of its own, so it contains no copy of `glob`. Projects the CLI generates install their own dependency trees, which this statement does not cover."
     }
   ],
-  "last_updated": "2026-11-06T01:52:51Z"
+  "last_updated": "2026-12-31T15:47:04Z"
 }

@@ -49,10 +49,10 @@ paths:
   the staging and the report, so its presence
   means the run completed. A `.groundwork/` directory with no inventory
   therefore means an interrupted run, which `/customize` refuses to treat as
-  a fresh bootstrap -- except one that holds nothing but `add-pack/` and
-  `installed-packs.json`: Step 0.1 ignores those two entries, so an
-  add-pack-only `.groundwork/` on a bootstrapped project continues on the
-  fresh path and names the staged packs. The per-file `sha256` proves the staging is complete
+  a fresh bootstrap -- except one that holds only the entries Step 0.1
+  ignores (`add-pack/`, `update/`, `installed-packs.json`,
+  `groundwork.lock.json`, `answers.json` and `base/`), so a bootstrapped
+  project with staged packs continues on the fresh path and names them. The per-file `sha256` proves the staging is complete
   and matches the inventory, not that it is untampered.
   `adopt.e2e.test.ts` is the test of that guarantee; don't weaken it.
   An adopt re-run deletes only its four stale files and its own `packs/` and
