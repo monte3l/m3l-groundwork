@@ -140,9 +140,8 @@ depends on, concretely:
 - **GitHub org ownership** -- controls the `main` branch ruleset, repo
   secrets (`release` environment: `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`;
   `env-janitor` environment: `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`;
-  `slack-alerts` environment: `SLACK_ALERTS_WEBHOOK_URL`; org:
-  `GITLEAKS_LICENSE`, which no workflow here uses any more; org Dependabot secrets: `DEPENDABOT_APP_CLIENT_ID`,
-  `DEPENDABOT_APP_PRIVATE_KEY`), the `release`
+  `slack-alerts` environment: `SLACK_ALERTS_WEBHOOK_URL`; org Dependabot secrets:
+  `DEPENDABOT_APP_CLIENT_ID`, `DEPENDABOT_APP_PRIVATE_KEY`), the `release`
   environment's reviewer list, and the three GitHub App installations
   (the release workflow's `prepare`, `finalize` and `record-history` jobs,
   the environment-cleanup workflow -- see `docs/environment-janitor.md` -- and
