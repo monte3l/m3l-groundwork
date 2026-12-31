@@ -1,12 +1,3 @@
 {
-  "known": [
-    {
-      "property": "G2",
-      "repo": "m3l-mentor",
-      "command": "classification",
-      "match": "--list-packs (unknown) says not updatable",
-      "tracker": "M3L-278",
-      "until": "2027-01-31"
-    }
-  ]
+  "known": []
 }
