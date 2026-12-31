@@ -63,16 +63,16 @@ live state that can change, the cell gives the read-only command instead.
 
 ### `main` ruleset (L3)
 
-| Setting                    | Value                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Target                     | `~DEFAULT_BRANCH`, enforcement `active`                                                                                                                                   |
-| Bypass actors              | None, so nobody can push, force-push or delete `main`                                                                                                                     |
-| Rules                      | `deletion`, `non_fast_forward`, `required_signatures`                                                                                                                     |
-| Pull request               | 1 approval from someone with write access who is not the author, last push approved by someone else, threads resolved, stale reviews dismissed. Code-owner review is off  |
-| Required status checks     | `verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off` and `Commit lint`, each pinned to its producing app by `integration_id`. This repository also requires `Replay` |
-| Code scanning              | No new CodeQL alert of error severity or of high or critical security severity                                                                                            |
-| Merge queue                | Squashes each PR and tests it on top of `main`                                                                                                                            |
-| Up-to-date branch required | No (`strict_required_status_checks_policy: false`), because the merge queue does that job                                                                                 |
+| Setting                    | Value                                                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target                     | `~DEFAULT_BRANCH`, enforcement `active`                                                                                                                                      |
+| Bypass actors              | None, so nobody can push, force-push or delete `main`                                                                                                                        |
+| Rules                      | `deletion`, `non_fast_forward`, `required_signatures`                                                                                                                        |
+| Pull request               | 1 approval from someone with write access who is not the author, last push approved by someone else, threads resolved, stale reviews dismissed. Code-owner review is off     |
+| Required status checks     | `verify`, `Dependency Review`, `Secret scan`, `DCO sign-off` and `Commit lint`, each pinned to its producing app by `integration_id`. This repository also requires `Replay` |
+| Code scanning              | No new CodeQL alert of error severity or of high or critical security severity                                                                                               |
+| Merge queue                | Squashes each PR and tests it on top of `main`                                                                                                                               |
+| Up-to-date branch required | No (`strict_required_status_checks_policy: false`), because the merge queue does that job                                                                                    |
 
 Why these choices: approvals are 1 because an owner's PR needs the other owner,
 and the auto-merge App approves a patch or minor Dependabot update; with a
@@ -189,7 +189,7 @@ Replace `REPO` with the repository name.
 | 3   | Approve fork-PR runs for all external contributors     | `gh api -X PUT orgs/monte3l/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 4   | Require SHA pinning, allow selected actions only       | `gh api -X PUT orgs/monte3l/actions/permissions -f enabled_repositories=all -f allowed_actions=selected -F sha_pinning_required=true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 5   | Allowlist for row 4                                    | `gh api -X PUT orgs/monte3l/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false -f 'patterns_allowed[]=anthropics/claude-code-action@*' -f 'patterns_allowed[]=ossf/scorecard-action@*' -f 'patterns_allowed[]=gitleaks/gitleaks-action@*' -f 'patterns_allowed[]=changesets/action/*' -f 'patterns_allowed[]=pnpm/action-setup@*' -f 'patterns_allowed[]=pnpm/setup@*' -f 'patterns_allowed[]=zizmorcore/zizmor-action@*' -f 'patterns_allowed[]=fsfe/reuse-action@*' -f 'patterns_allowed[]=aboutcode-org/scancode-action@*' -f 'patterns_allowed[]=googleapis/release-please-action@*' -f 'patterns_allowed[]=editorconfig-checker/action-editorconfig-checker@*' -f 'patterns_allowed[]=google/osv-scanner-action/*'` |
-| 6   | Limit the two shared org secrets to named repositories | `gh secret set CLAUDE_CODE_OAUTH_TOKEN --org monte3l --repos REPO`, and the same for `GITLEAKS_LICENSE` (each prompts for the value). `GITLEAKS_LICENSE` is also used by `monte3l/.github`, so `--repos` must list every consuming repository (today `monte3l/.github` and `monte3l/m3l-groundwork`; `CLAUDE_CODE_OAUTH_TOKEN` goes to `m3l-groundwork`). Read with `gh api orgs/monte3l/actions/secrets`.                                                                                                                                                                                                                                                                                                                                                        |
+| 6   | Limit the two shared org secrets to named repositories | `gh secret set CLAUDE_CODE_OAUTH_TOKEN --org monte3l --repos REPO`, and the same for `GITLEAKS_LICENSE` (each prompts for the value). `--repos` must list every consuming repository. This repository uses neither any more, see the updates below. Read with `gh api orgs/monte3l/actions/secrets`.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 7   | Scope the Claude and Cloudflare GitHub Apps            | Organization settings, GitHub Apps, Configure, Only select repositories. The Cloudflare app does not appear in the organization's installations, so check the owner account too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 8   | Security defaults for new repositories                 | Create a code security configuration and set it as the default for new public repositories, see [choosing a security configuration](https://docs.github.com/en/code-security/securing-your-organization/introduction-to-securing-your-organization-at-scale/choosing-a-security-configuration-for-your-repositories). Enable Dependabot alerts and security updates, secret scanning, push protection, private vulnerability reporting and code scanning default setup. Applied on 2026-11-30: `gh api -X PUT orgs/monte3l/code-security/configurations/281064/defaults -f default_for_new_repos=public` made `monte3l-default` the default. An owner turned private vulnerability reporting on in it the same day.                                               |
 
@@ -209,6 +209,14 @@ matched nothing (only their sub-path forms are used) and were removed;
 table, which now lists them. `anthropics/claude-code-action@*` is kept because the `claude-github` pack and
 `monte3l/.github`'s `claude.yml` template use it. Row 5 above is the list as
 applied.
+
+**Update, 2026-12-31.** This repository no longer runs Gitleaks: `Secret scan`
+(`secret-scan.yml`, run by Betterleaks) replaced it as the required check, and it
+needs no secret and no third-party action. The org settings above are unchanged by
+that. Row 6's `GITLEAKS_LICENSE` is still shared with this repository until it is
+deleted. Row 5's `gitleaks/gitleaks-action@*` pattern is still needed by a project
+in the organization that installs the `supply-chain` pack, whose `gitleaks.yml`
+uses that action.
 
 Row 4 is the largest change. Rows 4 and 5 must go together, and row 5 must
 list every third-party action a workflow uses. A pattern matches the exact
@@ -239,11 +247,11 @@ covers.
 | 10  | Turn off rebase-merge in the repository settings, matching the ruleset | `gh api -X PATCH repos/monte3l/REPO -F allow_rebase_merge=false`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 11  | Labels the automation applies                                          | The labels are defined in the org blueprint's `blueprint/labels.json` (`monte3l/.github`), and `.github/bin/apply-repo-baseline.sh monte3l/REPO` creates them, so there are no colours to copy here. Dependabot applies `dependencies` to every update PR. A repository bootstrapped from `templates/core` also needs `security`: the baseline's scheduled audit opens its failure issue with that label. This repository's `security-audit.yml` does the same, so the `security` label exists here. |
 | 12  | Tag ruleset                                                            | `gh api -X POST repos/monte3l/REPO/rulesets --input tag-ruleset.json`, with the file below                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 13  | Add Gitleaks to the required checks                                    | Fetch the ruleset, append the check, send it back, see below                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 13  | Add Secret scan to the required checks                                 | Fetch the ruleset, append the check, send it back, see below                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 14  | Stop self-approval of releases                                         | `gh api -X PUT repos/monte3l/REPO/environments/release --input release-env.json`, with the file below                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `bin/apply-repo-baseline.sh` in `monte3l/.github` covers rows 9 to 13: the
-blueprint's `main` ruleset already requires Gitleaks, so row 13 only matters
+blueprint's `main` ruleset already requires `Secret scan`, so row 13 only matters
 for a repository whose ruleset predates that. Row 14 is not in it, because
 reviewer ids are specific to each repository.
 
@@ -272,12 +280,12 @@ Row 13. Get the ruleset id from `gh api repos/monte3l/REPO/rulesets`, then:
 gh api repos/monte3l/REPO/rulesets/ID \
   | jq '{name, target, enforcement, bypass_actors, conditions, rules}
         | (.rules[] | select(.type == "required_status_checks").parameters.required_status_checks)
-          += [{"context": "Gitleaks", "integration_id": 15368}]' \
+          += [{"context": "Secret scan", "integration_id": 15368}]' \
   > ruleset.json
 gh api -X PUT repos/monte3l/REPO/rulesets/ID --input ruleset.json
 ```
 
-Gitleaks has to pass on `main` at least once first, and the check name must
+`Secret scan` has to pass on `main` at least once first, and the check name must
 match the workflow's job name exactly. Check it in the last run on `main`.
 
 Row 14, `release-env.json`. A `PUT` replaces the environment's rules, so

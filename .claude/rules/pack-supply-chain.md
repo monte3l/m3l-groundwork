@@ -37,9 +37,11 @@ workflows.
   no `osv-scanner.toml`:** an adopted project's license policy is unknown.
   Its comment says how to add both. This repo's own `supply-chain.yml` adds
   them (`--config` and `--licenses`), so do not copy those flags back.
-- **This repo has its own copies** (`.github/workflows/gitleaks.yml`,
-  `scorecard.yml`, `supply-chain.yml`). They are separate files with separate pins, and
-  `ci.md` governs the root ones. Decide per PR whether a fix applies to both.
+- **This repo has its own copies** of the other two
+  (`.github/workflows/scorecard.yml`, `supply-chain.yml`). They are separate files
+  with separate pins, and `ci.md` governs the root ones. Decide per PR whether a fix
+  applies to both. It has no copy of `gitleaks.yml`: `secret-scan.yml` (Betterleaks)
+  scans for secrets here, while the pack still ships Gitleaks (tracker: M3L-187).
 - **Actions and reusable workflows are SHA-pinned with a `# vX.Y.Z` comment.**
   Dependabot's `templates/packs/*/files/.github/workflows` entry covers the
   `osv-scanner.yml` pins.

@@ -57,8 +57,8 @@ packages/plugin/        Phase B: the /customize skill
                          environments.yml (weekly
                          cleanup of stale GitHub Deployments/Environments --
                          see .claude/rules/environments.md),
-                         dependency-review.yml, scorecard.yml, gitleaks.yml,
-                         secret-scan.yml (Betterleaks, beside Gitleaks),
+                         dependency-review.yml, scorecard.yml,
+                         secret-scan.yml (Betterleaks),
                          supply-chain.yml (OSV-Scanner: vulnerabilities, malware,
                          licenses),
                          reuse.yml (`reuse lint`), workflow-lint.yml
