@@ -101,7 +101,6 @@ path = [
   "LICENSE",
   "REUSE.toml",
   "LICENSES/**",
-  ".gitleaks.toml",
   ".betterleaks.toml",
   "osv-scanner.toml",
   ".github/CODEOWNERS",

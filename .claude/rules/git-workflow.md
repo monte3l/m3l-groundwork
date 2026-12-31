@@ -26,9 +26,7 @@ opened several PRs that had the shape of automated "good first issue"
 farming (a thin, low-signal profile bulk-forking many unrelated repos in a
 tight window). Issues stay open to everyone; a contribution starts as an
 issue, and a collaborator opens the PR (see CONTRIBUTING.md's "Small tasks
-for newcomers"). This also simplifies the fork-PR secrets question:
-`gitleaks.yml`'s license secret no longer needs to handle a fork-originated PR
-run at all, since one is not expected (the workflow has no fork guard of its own).
+for newcomers").
 Conventional Commits, enforced by the `commit-msg` hook
 (`bin/lint-commit.mjs`) -- same convention `templates/core` emits into every
 bootstrapped project. Add a `Co-Authored-By:` trailer when Claude authored or
@@ -51,7 +49,7 @@ repository ruleset named `main` enforces the rest. It targets
 `~DEFAULT_BRANCH` with an empty `bypass_actors` list -- nobody, the org owner
 included, can push to `main` directly, force-push it, or delete it while the
 ruleset is active. Every change lands through a pull request whose `verify`
-(the aggregator), `Dependency Review`, `Gitleaks`, `DCO sign-off`,
+(the aggregator), `Dependency Review`, `Secret scan`, `DCO sign-off`,
 `Commit lint` and `Replay` checks are green, which has one approval, whose review threads
 are resolved, and whose commits are all signed. `CodeQL` is not a required
 check: the `code_scanning` rule (merge protection) blocks a pull request with

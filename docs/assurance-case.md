@@ -39,11 +39,13 @@ states.
   GitHub App, see [`docs/environment-janitor.md`](environment-janitor.md))
   are secrets of the `env-janitor` environment, limited to `main`.
   `SLACK_ALERTS_WEBHOOK_URL` (the failure notice) belongs to the `slack-alerts`
-  environment, limited to `main`, and is not set yet.
+  environment, limited to `main`.
   `DEPENDABOT_APP_CLIENT_ID`/`DEPENDABOT_APP_PRIVATE_KEY` (the Dependabot
   auto-merge GitHub App) are organization Dependabot secrets, which only a run
   that Dependabot starts can read. `GITLEAKS_LICENSE` is an organization secret
-  shared with selected repositories. The full list is in `SECURITY.md`,
+  still shared with this repository. No workflow here uses it any more, but
+  until it is deleted, anyone with write access can read it from a workflow on
+  a branch, before any review. The full list is in `SECURITY.md`,
   "Inventory". Also in scope: the `main`
   branch ruleset and the `release` environment's approval gate.
 - The maintainer's development machine and GPG signing key.
@@ -182,10 +184,9 @@ for the full write-up, and `SECURITY.md`'s "Dynamic analysis".
 
 [^cwe798]:
     Secret scanning and push protection are also enabled on the
-    repository, and `gitleaks.yml` (`gitleaks/gitleaks-action`) runs the
-    same class of check on every push, PR and weekly schedule as a
-    second, independently-configured scanner over the full git history.
-    `secret-scan.yml` runs Betterleaks beside it on the same events.
+    repository, and `secret-scan.yml` (Betterleaks) runs the same class of
+    check as a second, independently-configured scanner: on the commits of
+    every PR and every push to `main`, and weekly over the full git history.
     `.claude/hooks/guard-secret-writes.mjs` additionally blocks a
     real-looking secret from being written to disk during agent-assisted
     development.
