@@ -14,8 +14,11 @@
  * Every project file is external data: a file that is missing where it
  * matters, a symlink, reached through a symlinked directory below the
  * project root, unreadable or unparseable is recorded as a note in an
- * `undetermined` list, never thrown and never read as "absent". A pack the
- * notes could affect is reported `undetermined` rather than `not-installed`.
+ * `undetermined` list, never thrown and never read as "absent". The one
+ * exception is a plainly missing `.claude/settings.json` or
+ * `bin/lib/verify-steps.packs.json`, which holds none of a pack's wiring.
+ * A pack the notes could affect is reported `undetermined` rather than
+ * `not-installed`.
  * Notes and evidence name paths relative to the project root, with `/`
  * separators.
  */
@@ -53,6 +56,7 @@ import { loadTemplateHistory, packHashesAt } from "./template-history.js";
 import type { TemplateHistory } from "./template-history.js";
 import { resolveCliVersion } from "./inventory.js";
 import { LOCK_FILE, readLock } from "./lock.js";
+import type { Lock } from "./lock.js";
 import { buildTokens, isNpmPackageName } from "./tokens.js";
 import type { TokenTable } from "./tokens.js";
 
@@ -60,7 +64,9 @@ import type { TokenTable } from "./tokens.js";
  * How a project came to be, as far as its files show. An `adopted` origin
  * carries `inventorySchemaVersion` only when it was classified from a valid
  * `.groundwork/inventory.json`; one classified from an adopt-origin lock
- * with no inventory (a clone of an adopted project) has no such key.
+ * (a clone of an adopted project, or one whose inventory is invalid) has no
+ * such key. A valid lock decides `adopted` or `bootstrapped` before the
+ * bootstrap markers do.
  *
  * @example
  * ```ts
@@ -212,7 +218,9 @@ interface OriginSurvey {
  * classification depends on that is a symlink, sits behind a symlinked
  * directory, or could not be checked or listed. Those entries may hide an
  * adopt or a bootstrap, so a caller must not read a pack as `not-installed`
- * while any note stands.
+ * while any note stands. The lock is read at most once; a valid one decides
+ * before the markers, which are still collected as evidence, and a line
+ * naming it is added when it decided against what the markers alone show.
  */
 function surveyProjectOrigin(targetDir: string): OriginSurvey {
   const evidence: string[] = [];
@@ -239,6 +247,10 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
     restated,
   });
 
+  // The lock as the absent-inventory branch read it, so it is read at most
+  // once and its note is not reported twice.
+  let lockRead: ReturnType<typeof readLock> | undefined;
+  let lockOrigin: Lock["origin"] | undefined;
   const groundwork = projectEntry(targetDir, GROUNDWORK);
   if (groundwork.kind === "directory") {
     const inventoryRel = `${GROUNDWORK}/inventory.json`;
@@ -283,6 +295,7 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
           evidence.push(describe(LOCK_FILE, lockEntry));
         } else {
           const read = readLock(targetDir);
+          lockRead = read;
           if ("note" in read) {
             evidence.push(read.note);
           } else if ("lock" in read && read.lock.origin === "adopt") {
@@ -312,6 +325,23 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
       );
       return done({ kind: "interrupted-adopt", evidence });
     }
+
+    // A valid lock decides before the markers, as `updateOrigin` lets it. A
+    // symlinked or uncheckable lock never counts and is never read through;
+    // it is described here unless the absent-inventory branch already did.
+    const lockEntry = projectEntry(targetDir, LOCK_FILE);
+    if (hidesOrigin(lockEntry)) {
+      if (inventoryEntry.kind !== "absent") {
+        evidence.push(describe(LOCK_FILE, lockEntry));
+      }
+    } else {
+      const read = lockRead ?? readLock(targetDir);
+      if ("lock" in read) {
+        lockOrigin = read.lock.origin;
+      } else if ("note" in read && lockRead === undefined) {
+        evidence.push(read.note);
+      }
+    }
   } else if (groundwork.kind === "file") {
     evidence.push(`${GROUNDWORK} is not a directory`);
   } else if (groundwork.kind !== "absent") {
@@ -328,13 +358,19 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
       notFound.push(describe(marker, entry));
     }
   }
+  const markerKind = notFound.length === 0 ? "bootstrapped" : "unknown";
+  const kind =
+    lockOrigin === undefined
+      ? markerKind
+      : lockOrigin === "adopt"
+        ? "adopted"
+        : "bootstrapped";
+  if (lockOrigin !== undefined && kind !== markerKind) {
+    evidence.push(`${LOCK_FILE} found (origin ${lockOrigin})`);
+  }
   if (found.length > 0) evidence.push(`found ${found.join(", ")}`);
   evidence.push(...notFound);
-  return done(
-    notFound.length === 0
-      ? { kind: "bootstrapped", evidence }
-      : { kind: "unknown", evidence },
-  );
+  return done({ kind, evidence });
 }
 
 /**
@@ -348,14 +384,21 @@ function surveyProjectOrigin(targetDir: string): OriginSurvey {
  * `.gitignore` tracks the lock but not `inventory.json`; `interrupted-adopt`
  * when neither holds, but `.groundwork/` holds an adopt run's leftovers (`packs/`,
  * `baseline/`, `adoption-report.md`, or a `.packs-*`/`.baseline-*` work
- * directory); `bootstrapped` when `bin/verify.mjs`,
- * `bin/lib/verify-steps.mjs`, `bin/lib/verify-steps.packs.json` and
+ * directory); then, when `.groundwork/` is a directory and the lock is a
+ * valid lock that is not a symlink, `adopted` for origin `adopt` and
+ * `bootstrapped` for origin `fresh`, as `updateOrigin` decides;
+ * `bootstrapped` when `bin/verify.mjs`, `bin/lib/verify-steps.mjs`,
+ * `bin/lib/verify-steps.packs.json` and
  * `.claude/settings.json` are all regular files; otherwise `unknown`. The
  * first match in that order wins. An entry that is a symlink, or sits
  * behind a symlinked directory below `targetDir`, never counts and is never
  * read through. `evidence` lists what was observed, by paths relative to
- * `targetDir`; with no `inventory.json`, a lock that is ignored (invalid,
- * unreadable, a symlink or not a regular file) is named there too. Reads
+ * `targetDir`. Whenever the lock is consulted, a lock that is ignored
+ * (invalid, unreadable, not a regular file, a symlink or behind one) is
+ * named there too, once, as is a valid lock that decided against what the
+ * markers alone show. It is not consulted when a valid inventory decides,
+ * nor when adopt leftovers decide beside an `inventory.json` that exists.
+ * Reads
  * only; never throws on the project's own files -- the one exception is an
  * unexpected error that `readLock` rethrows. A symlinked or uncheckable
  * entry (the lock included) shows only in `evidence` here;
@@ -1037,7 +1080,16 @@ function collectWiring(
     rel: string,
     accept: (value: unknown) => boolean,
     shape: string,
+    absentAs?: unknown,
   ): unknown => {
+    // A plainly absent file holds none of the pack's items. A symlink, an
+    // entry behind one or an unreadable one still fails the read below.
+    if (
+      absentAs !== undefined &&
+      projectEntry(targetDir, rel).kind === "absent"
+    ) {
+      return absentAs;
+    }
     const read = readJsonFile(targetDir, rel);
     if (!read.ok) {
       recordOnce(
@@ -1080,7 +1132,7 @@ function collectWiring(
 
   if (hasHooks || hasTopLevel) {
     const rel = ".claude/settings.json";
-    const settings = readPart(rel, isRecord, "a JSON object");
+    const settings = readPart(rel, isRecord, "a JSON object", {});
     if (isRecord(settings)) {
       if (hasReadableHooks(settings, Object.keys(hooks))) {
         // mergeSettingsHooks matches only the first entry with the same
@@ -1129,7 +1181,7 @@ function collectWiring(
   }
   if (hasSteps) {
     const rel = "bin/lib/verify-steps.packs.json";
-    const steps = readPart(rel, Array.isArray, "a JSON array");
+    const steps = readPart(rel, Array.isArray, "a JSON array", []);
     if (Array.isArray(steps)) {
       if (hasReadableSteps(steps as unknown[])) {
         judgeAll(
@@ -1162,14 +1214,18 @@ function collectWiring(
  * collision (the project's own, different entry) counts as not there.
  * `complete` is every item there, `absent` none, `partial` some. A wiring
  * file (`.claude/settings.json`, `package.json`,
- * `bin/lib/verify-steps.packs.json`) that is missing, a symlink, behind a
- * symlinked directory, unreadable, not valid JSON or of the wrong top-level
- * type makes it `unknown`, never `absent`; so does one holding entries of a
- * shape the merges cannot judge -- a `hooks` block not shaped as
- * `mergeSettingsHooks` reads it, a `scripts` that is not a record of
- * strings, or a verify step that is not an object with a string `id`. Each
- * comes with a note in `undetermined` naming only the relative path. A
- * `package.json` with no `scripts` key at all is plain `absent`. A pack
+ * `bin/lib/verify-steps.packs.json`) that is a symlink, behind a symlinked
+ * directory, unreadable, not valid JSON or of the wrong top-level type makes
+ * it `unknown`, never `absent`. A missing `package.json` does too, but a
+ * plainly missing `.claude/settings.json` or
+ * `bin/lib/verify-steps.packs.json` holds none of the pack's items, so each
+ * of its items is not there and it adds no note. A wiring file holding
+ * entries of a shape the merges cannot judge also makes it `unknown` -- a
+ * `hooks` block not shaped as `mergeSettingsHooks` reads it, a `scripts`
+ * that is not a record of strings, or a verify step that is not an object
+ * with a string `id`. Each `unknown` comes with a note in `undetermined`
+ * naming only the relative path. A `package.json` with no `scripts` key at
+ * all is plain `absent`. A pack
  * file that is a symlink, behind a symlinked directory, or cannot be read
  * is `modified`, with a note naming the relative path (and errno). Reads
  * only.
