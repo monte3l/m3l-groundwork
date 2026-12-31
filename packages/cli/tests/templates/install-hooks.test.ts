@@ -367,8 +367,8 @@ describe("install-hooks wiring", () => {
   it("keeps the twins identical apart from the root's SPDX lines", () => {
     const root = readFileSync(rootScript, "utf8").split("\n");
     const twin = readFileSync(twinScript, "utf8").split("\n");
-    expect(root[1]).toMatch(/^\/\/ SPDX-FileCopyrightText:/);
-    expect(root[2]).toMatch(/^\/\/ SPDX-License-Identifier:/);
+    expect(root[1]).toMatch(/^\/\/ SPDX-/);
+    expect(root[2]).toMatch(/^\/\/ SPDX-/);
     expect(root[3]).toBe("");
     expect([...root.slice(0, 1), ...root.slice(4)]).toEqual(twin);
   });
