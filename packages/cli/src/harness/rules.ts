@@ -98,12 +98,12 @@ export interface HarnessRule {
  * Model ids and aliases the rubric accepts: the current ids and aliases, plus
  * ids that were once listed here, kept until Anthropic deprecates them. The
  * ids follow Anthropic's models overview and model-deprecations pages
- * (retrieved 2026-10-08): Haiku 5.5 (released 2026-10-07) is current, and
- * Haiku 4.5 is legacy but still active. A legacy id that was never listed here is
- * deliberately not added, so the rule keeps nudging pins toward current
- * models. Bump alongside the `harness-guidance` refresh sweep;
- * `templates/core/bin/lib/harness-rules.mjs` carries the same list and the
- * parity test keeps the two equal.
+ * (retrieved 2026-12-29): Opus 5.6 and Sonnet 5.6 (released 2026-12-21) are
+ * current, and Opus 5.5, Sonnet 5.5 and Haiku 4.5 are still active. A legacy
+ * id that was never listed here is deliberately not added, so the rule keeps
+ * nudging pins toward current models. Bump alongside the `harness-guidance`
+ * refresh sweep; `templates/core/bin/lib/harness-rules.mjs` carries the same
+ * list and the parity test keeps the two equal.
  */
 export const CURRENT_MODELS: readonly string[] = [
   "inherit",
@@ -113,8 +113,10 @@ export const CURRENT_MODELS: readonly string[] = [
   "fable",
   "claude-opus-5",
   "claude-opus-5-5",
+  "claude-opus-5-6",
   "claude-sonnet-5",
   "claude-sonnet-5-5",
+  "claude-sonnet-5-6",
   "claude-fable-5-1",
   "claude-fable-5-2",
   "claude-haiku-5-5",

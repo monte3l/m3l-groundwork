@@ -52,10 +52,13 @@ packages/plugin/        Phase B: the /customize skill
                          documentation-only PR, see .claude/rules/ci.md),
                          labeler.yml (area labels from .github/labeler.yml),
                          release.yml (see "Releases"),
+                         release-queue.yml (cancels older Release runs still
+                         waiting for an approval at Prepare),
                          environments.yml (weekly
                          cleanup of stale GitHub Deployments/Environments --
                          see .claude/rules/environments.md),
                          dependency-review.yml, scorecard.yml, gitleaks.yml,
+                         secret-scan.yml (Betterleaks, beside Gitleaks),
                          supply-chain.yml (OSV-Scanner: vulnerabilities, malware,
                          licenses),
                          reuse.yml (`reuse lint`), workflow-lint.yml

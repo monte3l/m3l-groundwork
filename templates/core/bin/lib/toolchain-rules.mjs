@@ -253,12 +253,15 @@ function walkBounded(root, maxDepth) {
   return results;
 }
 
-/** Strips `//` and block comments and trailing commas, leaving string literals alone. */
+/** Strips `//` and block comments and trailing commas; a comma inside a string is never touched. */
 function stripJsoncNoise(content) {
   let result = "";
   let inString = false;
   let inLineComment = false;
   let inBlockComment = false;
+  // Index in `result` of the last comma emitted outside a string with only
+  // whitespace (or stripped comments) after it; -1 when there is none.
+  let pendingComma = -1;
   for (let i = 0; i < content.length; i++) {
     const ch = content[i];
     const next = content[i + 1];
@@ -288,6 +291,7 @@ function stripJsoncNoise(content) {
     }
     if (ch === '"') {
       inString = true;
+      pendingComma = -1;
       result += ch;
       continue;
     }
@@ -301,9 +305,17 @@ function stripJsoncNoise(content) {
       i++;
       continue;
     }
+    if ((ch === "}" || ch === "]") && pendingComma !== -1) {
+      result = result.slice(0, pendingComma) + result.slice(pendingComma + 1);
+    }
+    if (ch === ",") {
+      pendingComma = result.length;
+    } else if (!/\s/.test(ch)) {
+      pendingComma = -1;
+    }
     result += ch;
   }
-  return result.replace(/,(\s*[}\]])/g, "$1");
+  return result;
 }
 
 /**

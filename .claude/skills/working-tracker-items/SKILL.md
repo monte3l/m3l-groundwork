@@ -96,11 +96,14 @@ Use the repository's own path, in this order of preference:
    repository's helper such as `bin/wt.sh`). Never the shared checkout.
 3. The repository's verify command, from its CLAUDE.md, before committing.
 4. `writing-commits` and `creating-prs`. The pull request body carries the
-   key, as the template's tracker line or a `tracker: M3L-123` line. A draft
-   unless the user said otherwise.
+   key, as the template's tracker line or a `tracker: M3L-123` line. It may
+   start as a draft while the checks run.
 
-Watch the checks with `watching-pr-checks` if the repository has it. Never
-merge: the merge is the owner's decision.
+Watch the checks with `watching-pr-checks` if the repository has it. Once they
+pass, mark a draft ready for review (`gh pr ready <number>`) without waiting to
+be asked, because a draft cannot be merged and looks unfinished to its
+reviewer. Leave it a draft only if the user asked for that. Never merge: the
+merge is the owner's decision.
 
 ### 5. Close out
 

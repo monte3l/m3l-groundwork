@@ -108,7 +108,7 @@ enforced today.
 | Dependency Review (`dependency-review.yml`), a required check on `main` | Every pull request          | Fails the PR if it adds or updates a dependency with a high or critical known vulnerability, or with a license outside the allow-list in that file                                                                                                    |
 | `pnpm audit` (`security-audit.yml`)                                     | Daily, and on demand        | Opens one issue when the lockfile has a high or critical advisory, which catches one published after a merge                                                                                                                                          |
 | `pnpm audit` and `npm audit` (the `pack` job in `release.yml`)          | Every release               | Fails the release before anything is built or published, for the root lockfile and for the release-tools lockfile the publish job installs from                                                                                                       |
-| CodeQL default setup; its `CodeQL` check is required on `main`          | Every push and pull request | Fails the PR on a new alert of error severity or critical or high security severity, which is GitHub's default threshold                                                                                                                              |
+| CodeQL default setup; the `main` ruleset requires its result            | Every push and pull request | Fails the PR on a new alert of error severity or critical or high security severity, which is GitHub's default threshold                                                                                                                              |
 | Dependabot (`dependabot.yml`)                                           | Weekly                      | Opens update PRs for the GitHub Actions, the release-tools and deploy-tools lockfiles, and the publishing pack's own lockfile. Root npm updates are off on purpose: the CLI has no runtime dependencies, and the checks above cover the root lockfile |
 
 ### Remediation thresholds
@@ -184,29 +184,35 @@ to avoid holding one at all.
 
 ### Inventory
 
-As of 2026-12-17, read from the workflows and from the GitHub API (which lists
-secret names and dates, never values):
+As of 2026-12-30, read from the workflows and from the GitHub API (which lists
+secret names and dates, never values). The Dependabot secrets are read from the
+workflows alone, because only an organization owner can list them:
 
-| Secret                                             | What it is                                                                     | Stored at                                                                | Used by                                                                                                                                                                                                                                                                      | Scope and expiry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY` | Client ID and private key of the organisation's `monte3l-release` GitHub App   | Secrets of the `release` environment, which only deploys from `main`     | `release.yml`: `prepare` opens the release PR, tags the released commit and creates the draft release; `finalize` publishes the draft, then tells `m3l-plugins`; `record-history` opens the template history PR. Every job that reads them runs in the `release` environment | App installed on every organisation repository. Each job mints its own token, which lasts an hour at most and is revoked when the job ends. Prepare token: this repository, `contents: write`, `pull-requests: write` and `workflows: write`. Publish token: this repository, `contents: write` and `workflows: write`, made after every other check of its job. Notify token: `m3l-plugins` only, `contents: write`. Template history token: this repository, `contents: write` and `pull-requests: write`. `workflows: write` is there because GitHub refuses to create or publish a release without it when a workflow file changed on `main` after the released commit, and `GITHUB_TOKEN` cannot have it. The private key has no expiry date in GitHub and is rotated by hand every year. |
-| `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY` | Client ID and private key of the `monte3l-env-janitor` GitHub App              | Secrets of the `env-janitor` environment, which only deploys from `main` | `environments.yml`, the weekly cleanup                                                                                                                                                                                                                                       | Token limited to the repository running the job: `administration: write`, `deployments: write`, `environments: read`, never repository secrets. The private key has no expiry date in GitHub and is rotated by hand every year.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`    | A Cloudflare API token and the account id, left from the retired docs site     | Secrets of the `docs-cloudflare` environment, limited to `main`          | No workflow reads them since this repository stopped publishing a docs site (tracker: M3L-298)                                                                                                                                                                               | Nothing here. They are deleted with the environment. The token was issued for one year at most (last rotated 2026-12-01)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `GITLEAKS_LICENSE`                                 | The license key the gitleaks action needs for an organization-owned repository | Organization secret, visible to selected repositories                    | `gitleaks.yml`                                                                                                                                                                                                                                                               | It licenses a scanner and authenticates to nothing else.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `GITHUB_TOKEN`                                     | GitHub's automatic per-run token                                               | Created for each run                                                     | Every workflow                                                                                                                                                                                                                                                               | Each job sets its own `permissions:` block, and the repository default is read-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Secret                                                   | What it is                                                                      | Stored at                                                                                                      | Used by                                                                                                                                                                                                                                                                      | Scope and expiry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`       | Client ID and private key of the organisation's `monte3l-release` GitHub App    | Secrets of the `release` environment, which only deploys from `main`                                           | `release.yml`: `prepare` opens the release PR, tags the released commit and creates the draft release; `finalize` publishes the draft, then tells `m3l-plugins`; `record-history` opens the template history PR. Every job that reads them runs in the `release` environment | App installed on every organisation repository. Each job mints its own token, which lasts an hour at most and is revoked when the job ends. Prepare token: this repository, `contents: write`, `pull-requests: write` and `workflows: write`. Publish token: this repository, `contents: write` and `workflows: write`, made after every other check of its job. Notify token: `m3l-plugins` only, `contents: write`. Template history token: this repository, `contents: write` and `pull-requests: write`. `workflows: write` is there because GitHub refuses to create or publish a release without it when a workflow file changed on `main` after the released commit, and `GITHUB_TOKEN` cannot have it. The private key has no expiry date in GitHub and is rotated by hand every year. |
+| `JANITOR_APP_CLIENT_ID`, `JANITOR_APP_PRIVATE_KEY`       | Client ID and private key of the `monte3l-env-janitor` GitHub App               | Secrets of the `env-janitor` environment, which only deploys from `main`                                       | `environments.yml`, the weekly cleanup                                                                                                                                                                                                                                       | Token limited to the repository running the job: `administration: write`, `deployments: write`, `environments: read`, never repository secrets. The private key has no expiry date in GitHub and is rotated by hand every year.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `DEPENDABOT_APP_CLIENT_ID`, `DEPENDABOT_APP_PRIVATE_KEY` | Client ID and private key of the organisation's `monte3l-dependabot` GitHub App | Organization Dependabot secrets, which only a run that Dependabot starts can read                              | `dependabot-automerge.yml`, which passes them by name to the shared `dependabot-merge.yml` in `monte3l/.github`. It approves a patch or minor Dependabot update and turns on auto-merge, and checks out no code                                                              | Token limited to this repository: `contents: write`, `pull-requests: write` and `workflows: write`. It lasts an hour at most and is revoked when the job ends. The private key has no expiry date in GitHub and is rotated by hand every year.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `SLACK_ALERTS_WEBHOOK_URL`                               | An incoming webhook of a Slack channel                                          | Secret of the `slack-alerts` environment, which only deploys from `main`. It is not set in this repository yet | `failure-notice.yml`, which posts one line when a workflow run on `main` fails or times out, and posts nothing while the secret is not set                                                                                                                                   | It can post to one Slack channel and reads nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `GITLEAKS_LICENSE`                                       | The license key the gitleaks action needs for an organization-owned repository  | Organization secret, visible to selected repositories                                                          | `gitleaks.yml`                                                                                                                                                                                                                                                               | It licenses a scanner and authenticates to nothing else.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `GITHUB_TOKEN`                                           | GitHub's automatic per-run token                                                | Created for each run                                                                                           | Every workflow                                                                                                                                                                                                                                                               | Every workflow sets `permissions:`, for the whole file or for each job, and the repository default is read-only. In a pull request workflow it is read-only, with two exceptions: `labeler.yml` has `pull-requests: write` and checks out no code, and `supply-chain.yml` has `security-events: write` to upload its results and only scans the files of the pull request.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 `claude.yml` and its `CLAUDE_CODE_OAUTH_TOKEN` were retired on 2026-10-16, so
 no secret for them is listed or needed.
 
 ### Storing
 
-- A secret lives only in GitHub Actions secrets, at the narrowest scope that
-  works: an environment secret restricted to `main` for a credential one deploy
-  job uses, a repository secret for one repository's job, and an organization
-  secret limited to selected repositories only when several need it. It never
-  goes in a file, a repository variable or a log.
+- A secret lives only in GitHub Actions or Dependabot secrets, at the narrowest
+  scope that works: an environment secret restricted to `main` for a credential
+  one deploy job uses, a repository secret for one repository's job, and an
+  organization secret only when several repositories need it. The Dependabot App
+  keys are organization Dependabot secrets, because a run that Dependabot starts
+  can read no other kind. A secret never goes in a file, a repository variable
+  or a log.
 - Secret scanning and push protection are on for this repository, and gitleaks
   scans every push and pull request and runs weekly (`.gitleaks.toml`).
+  Betterleaks runs beside it in `secret-scan.yml` (`.betterleaks.toml`) and
+  needs no secret. Gitleaks is the required check of the two.
 
 ### Accessing
 
@@ -215,7 +221,8 @@ no secret for them is listed or needed.
   organization requires two-factor authentication, by authenticator app or
   hardware key (see [`CONTRIBUTING.md`](CONTRIBUTING.md#account-security)).
 - Environment secrets reach only jobs running on `main`. The
-  `JANITOR_APP_*` and `RELEASE_APP_*` secrets are environment secrets; an organization secret
+  `JANITOR_APP_*`, `RELEASE_APP_*` and `SLACK_ALERTS_WEBHOOK_URL` secrets are
+  environment secrets; an organization Actions secret
   reaches every workflow of the repositories it is shared with, so
   `apply-repo-baseline.sh` reports any organization secret of those names still
   shared with this repository, and any other workflow that names them.
@@ -229,15 +236,19 @@ no secret for them is listed or needed.
 1. **At once** when a secret is exposed or suspected to be, or when someone with
    access to it leaves or loses a device that held a key.
 2. **A credential that can expire is issued with an expiry of at most one
-   year.** The GitHub App private keys were last rotated on 2026-12-01 and are next due
-   on 2027-12-01.
+   year.** The release and janitor App private keys were last rotated on 2026-12-01
+   and are next due on 2027-12-01.
 3. **A credential that cannot expire is replaced at least once a year.** That is
-   the two GitHub App private keys: generate a new key in the App's settings,
-   update the secret, delete the old key, then run the workflow that uses it to
-   prove the new one works. The janitor key is a secret of every repository's
-   `env-janitor` environment, so one command writes it to all of them:
-   `bin/env-secrets.sh set JANITOR_APP_PRIVATE_KEY` in `monte3l/.github`, which
-   reads the value from a hidden prompt.
+   the three GitHub App private keys: generate a new key in the App's settings,
+   update the secret, prove that the new key works, then delete the old one.
+   - **Release and janitor Apps.** Each key is a secret of an environment in
+     several repositories, so one command writes it to all of them:
+     `bin/env-secrets.sh set NAME` in `monte3l/.github`, which reads the value
+     from a hidden prompt. Run the workflow that uses the key to prove it.
+   - **Dependabot App.** An owner stores the key in the organization's
+     Dependabot secrets, which that script does not write. No one can start
+     `dependabot-automerge.yml` by hand, so the next Dependabot pull request
+     proves the new key.
 4. **`GITLEAKS_LICENSE`** is replaced when the license changes, or on exposure.
    It authenticates to a vendor, not to GitHub, so it has no fixed interval.
 5. A rotation is recorded in the PR or issue that makes it, never with the
@@ -245,13 +256,14 @@ no secret for them is listed or needed.
 
 To compare this inventory with what is actually set, list names and dates (not
 values) with `gh api repos/monte3l/m3l-groundwork/actions/secrets`,
-`gh api orgs/monte3l/actions/secrets`, and
-`gh api repos/monte3l/m3l-groundwork/environments/<name>/secrets`.
+`gh api orgs/monte3l/actions/secrets`, `gh api orgs/monte3l/dependabot/secrets`
+and `gh api repos/monte3l/m3l-groundwork/environments/<name>/secrets`.
 
 ### If one is exposed
 
-Revoke it at the source first (the App's private key, the license), then replace it, update the GitHub secret, and re-run the workflow
-that uses it. Review the runs since the exposure. If it could have affected a
+Revoke it at the source first (the App's private key, the webhook, the license),
+then replace it, update the GitHub secret, and prove the new one as in
+[Rotating](#rotating). Review the runs since the exposure. If it could have affected a
 released artifact, handle it as a vulnerability report under
 "Response process" above.
 
@@ -284,9 +296,10 @@ gh attestation verify <path-to-downloaded-tarball> \
 ```
 
 Each GitHub Release carries the tarball and a `<tarball>.sigstore.json`
-bundle of the same attestation. A release published before the bundle was
-attached has only the tarball; verify it with the first `gh attestation
-verify` command above.
+bundle of the same attestation. The bundle shows which workflow built the
+files, which GitHub's own attestation of an immutable release does not. A
+release published before the bundle was attached has only the tarball; verify it
+with the first `gh attestation verify` command above.
 
 Releases published after 1.0.2 also carry a CycloneDX software bill of
 materials, `<tarball>.cdx.json`, attested against the tarball (its own
@@ -383,18 +396,20 @@ rather than defects -- don't re-open these by "fixing" them into a
 standing bypass that undermines the design:
 
 - **Branch-Protection** (8, from `required approving review count is 1`):
-  Scorecard's top tier asks for two approvals. With two org owners, a PR has
-  exactly one person who is not its author, so requiring two would make
-  every merge impossible without a standing bypass, which the empty
-  `bypass_actors` list exists to prevent. Every other protection it checks is
-  on: one approval from a code owner (`.github/CODEOWNERS`), approval of the
-  last push, stale-review dismissal, an up-to-date branch, required checks
-  and no force-push or deletion. See [`CLAUDE.md`](CLAUDE.md#git-workflow),
-  "Three choices are deliberate, not defaults."
-- **Signed-Releases** (8): Scorecard scores a Sigstore bundle attached to a
-  release as `*.sigstore.json` (8) and an in-toto `*.intoto.jsonl` (10).
-  Each release carries the first, which is what the file is. It is not
-  renamed to get the second score.
+  the next tier asks for two approvals and a code-owner review. The
+  organization has two members, so a PR has one reviewer who is not its author,
+  and requiring two would block every merge unless a standing bypass existed.
+  The `main` ruleset has an empty bypass list on purpose. Code-owner review is
+  off because the Dependabot auto-merge App cannot be a code owner, and its
+  approval must count for a patch or minor update. The ruleset does require one
+  approval, approval of the last push, stale-review dismissal, resolved review
+  threads, the required checks, no new CodeQL alert of error severity or of
+  high or critical security severity, and signed commits, and it blocks
+  force-pushes and deletion. A branch need not be up to date itself: a merge
+  queue tests each PR on top of `main`, which Scorecard counts as the same
+  protection. The reasons are in
+  [`.claude/rules/git-workflow.md`](.claude/rules/git-workflow.md), "Three
+  choices are deliberate, not defaults".
 - **Token-Permissions** (still 10, with a warning at `release.yml`'s
   `publish` job): that job holds `contents: write` because it uploads the
   tarball, bundle and SBOM to the draft GitHub Release. It cannot be
@@ -450,6 +465,12 @@ response above.
 | `pnpm audit` (`security-audit.yml`)                                       | The pnpm lockfile, against the npm audit database; registry signatures; deprecated packages; engines                                                         | Daily                                                    | The run, and an issue labelled `security` on failure                                                                      |
 | `trustPolicy: no-downgrade` (`pnpm-workspace.yaml`)                       | A package that lost provenance or trusted publishing since an earlier release                                                                                | Every install                                            | The install                                                                                                               |
 | OpenSSF Scorecard (`scorecard.yml`)                                       | This repository's own practices                                                                                                                              | Weekly                                                   | The README badge and the [Scorecard viewer](https://securityscorecards.dev/viewer/?uri=github.com/monte3l/m3l-groundwork) |
+
+The Betterleaks scanner comes from no lockfile, so none of these checks sees
+it: `secret-scan.yml` downloads its release archive and checks it against a
+SHA-256 written in the workflow before it unpacks it. The job holds
+read-only permissions and no secrets. Dependabot does not read that pin, so it
+is moved by hand, version and digest together.
 
 Every exemption names a package, and the ones in `osv-scanner.toml` give a
 reason and an expiry date, after which the finding comes back. The matching

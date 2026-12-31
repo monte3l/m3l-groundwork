@@ -114,9 +114,7 @@ release are in `CONTRIBUTING.md`'s "Release QA".
   loudly instead of falling back to no auth. A **direct** `npm publish` is not
   allowed by the staged-only trusted publisher (see above). The workflow calls
   it with the one tarball `pack` built; `bin/lib/npm-publish-args.mjs` parses
-  its arguments and refuses any flag it does not know. It was reached through a
-  `pnpm publish` shim while Changesets owned the publish; the shim is gone.
-  The workflow also passes a required `--expect <name>@<version>` (from
+  its arguments and refuses any flag it does not know. The workflow also passes a required `--expect <name>@<version>` (from
   `needs.prepare.outputs.version`), and the script fails before it asks for a
   token unless the tarball's own manifest says the same, so `publish` never
   stages bytes `prepare` did not release. A prerelease version is refused when
@@ -177,12 +175,14 @@ environment (created once, by hand, via `gh api` -- not committed as JSON, same
 reasoning as the branch ruleset) with two required reviewers (the maintainer and
 a second org owner, see `GOVERNANCE.md`; `prevent_self_review` is on) and
 deployments restricted to `main`, and it holds `RELEASE_APP_CLIENT_ID` and
-`RELEASE_APP_PRIVATE_KEY` as environment secrets. It replaced the `npm-publish`
-environment on 2026-12-02. For `publish` nothing changed: the job pauses before
+`RELEASE_APP_PRIVATE_KEY` as environment secrets. `publish` pauses before
 anything is attested, attached or staged, which is the second, independent
-approval this design accepts on top of npm's own staged-publish gate. What is new
-is that `Prepare` waits for an approver too, so every push to `main` waits before
-it opens or updates the release pull request. The draft release and its tag
+approval this design accepts on top of npm's own staged-publish gate. `Prepare`
+waits for an approver too, so every push to `main` waits before it opens or
+updates the release pull request. `release-queue.yml` cancels the older
+runs still waiting there, so only the newest needs an approval. It is the org
+template, a file of its own because a job in `release.yml` would wait in the same
+queue, and it never cancels a run past `Prepare`. The draft release and its tag
 already exist when `publish` pauses, but a draft is visible to writers only. Read
 the live state with `gh api repos/monte3l/m3l-groundwork/environments/release`.
 

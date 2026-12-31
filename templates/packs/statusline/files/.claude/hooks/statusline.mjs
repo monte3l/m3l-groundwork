@@ -545,22 +545,59 @@ export function formatContextPercentSegment(payload, p = PALETTES.default) {
 }
 
 /**
+ * The window the context percentages are measured against. Since Claude Code
+ * 2.1.336, `used_percentage` is `total_input_tokens` as a share of the
+ * auto-compact window, while `context_window_size` stays the full window
+ * (code.claude.com/docs/en/statusline). No payload field carries the
+ * auto-compact window, so it is estimated from the tokens used and the used
+ * share. Older versions, and auto-compact off, measure against the full
+ * window. The reported share is a rounded whole number, so a gap of under one
+ * point to the full-window share is rounding, not a smaller window. Two
+ * limits: at a very low share the estimate is coarse, and once the share is
+ * capped at 100 the window reads as the tokens used.
+ *
+ * @param {unknown} payload
+ * @returns {{ size: number, estimated: boolean } | null} the window size,
+ *   unrounded, and whether it is an estimate; null when
+ *   `context_window_size` is absent or non-positive.
+ */
+export function resolveContextWindow(payload) {
+  const fullSize = pick(payload, "context_window", "context_window_size");
+  if (!isFiniteNumber(fullSize) || fullSize <= 0) return null;
+  const used = pick(payload, "context_window", "used_percentage");
+  const remaining = pick(payload, "context_window", "remaining_percentage");
+  const usedShare = isFiniteNumber(used)
+    ? used
+    : isFiniteNumber(remaining)
+      ? 100 - remaining
+      : null;
+  const tokens = pick(payload, "context_window", "total_input_tokens");
+  const full = { size: fullSize, estimated: false };
+  if (usedShare === null || !isFiniteNumber(tokens) || tokens <= 0) {
+    return full;
+  }
+  if (usedShare - (tokens / fullSize) * 100 < 1) return full;
+  return { size: tokens / (usedShare / 100), estimated: true };
+}
+
+/**
  * @param {unknown} payload
  * @returns {RowSegment | null} `45k/200k`: tokens in the window over the
- *   window's size; null when either is absent or non-positive.
+ *   window's size, or `200k/~400k` when the window is an estimated
+ *   auto-compact window (rounded to two significant digits so a rounded
+ *   percentage does not make it jitter); null when the tokens or the window
+ *   size are absent or non-positive.
  */
 export function formatContextDenominatorSegment(payload) {
   const numerator = pick(payload, "context_window", "total_input_tokens");
-  const denominator = pick(payload, "context_window", "context_window_size");
-  if (
-    !isFiniteNumber(numerator) ||
-    numerator <= 0 ||
-    !isFiniteNumber(denominator) ||
-    denominator <= 0
-  ) {
+  const window = resolveContextWindow(payload);
+  if (!isFiniteNumber(numerator) || numerator <= 0 || window === null) {
     return null;
   }
-  const text = `${formatTokenCount(numerator)}/${formatTokenCount(denominator)}`;
+  const denominator = window.estimated
+    ? `~${formatTokenCount(Number(window.size.toPrecision(2)))}`
+    : formatTokenCount(window.size);
+  const text = `${formatTokenCount(numerator)}/${denominator}`;
   return seg("context_denom", 80, text, 10);
 }
 
@@ -580,23 +617,20 @@ export function buildCompactSuggestion(zone) {
  * @param {unknown} payload
  * @param {Readonly<Palette>} [p] the palette to paint with;
  *   the default ANSI-16 palette when omitted.
- * @returns {RowSegment | null} `~155k left`, plus a compact suggestion once
+ * @returns {RowSegment | null} `~155k left`: the remaining share of the
+ *   window from {@link resolveContextWindow}, plus a compact suggestion once
  *   the window passes the warn threshold; null when the remaining share or
  *   window size is absent.
  */
 export function formatContextHeadroomSegment(payload, p = PALETTES.default) {
   const remainingPct = pick(payload, "context_window", "remaining_percentage");
-  const windowSize = pick(payload, "context_window", "context_window_size");
-  if (
-    !isFiniteNumber(remainingPct) ||
-    !isFiniteNumber(windowSize) ||
-    windowSize <= 0
-  ) {
+  const window = resolveContextWindow(payload);
+  if (!isFiniteNumber(remainingPct) || window === null) {
     return null;
   }
   const clamped = Math.min(100, Math.max(0, remainingPct));
   const color = zoneColor(zoneForPercentage(Math.round(100 - clamped)), p);
-  const left = `~${formatTokenCount((clamped / 100) * windowSize)} left`;
+  const left = `~${formatTokenCount((clamped / 100) * window.size)} left`;
   const suggestion = buildCompactSuggestion(
     zoneForPercentage(Math.round(100 - clamped)),
   );
