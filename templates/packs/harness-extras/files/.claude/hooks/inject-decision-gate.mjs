@@ -4,7 +4,7 @@
  * reminder about branch and PR hygiene as additional context, before the
  * agent starts editing.
  *
- * This is the only UserPromptSubmit hook in this project's harness and the
+ * This is the only UserPromptSubmit hook groundwork installs and the
  * only one that *injects* context (every other hook communicates via stderr
  * + exit code). It surfaces the decisions the `starting-work` skill formalizes --
  * branch and PR target -- up front, so isolation is chosen deliberately

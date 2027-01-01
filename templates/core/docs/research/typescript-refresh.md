@@ -14,7 +14,7 @@ tracker exists to check against, not restate. The two numbers disagreeing
 is not a bug in the tracker; it's the finding.
 
 This tracker has not had its first sweep yet (`last-verified=unset`). Run
-`typescript-guidance` in refresh mode — or let `/customize`'s guidance pass
+`typescript-guidance` in refresh mode — or let `/groundwork:customize`'s guidance pass
 seed it — to populate the sections below.
 
 ## Outstanding drift

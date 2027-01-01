@@ -23,7 +23,7 @@ names one setting, one hook, one agent, or one narrow facet of `.claude/` —
 even when phrased as "is X still current" — stays `research`, because
 there's one thing to look up and answer. A request that names no specific
 facet, that asks about the whole `.claude/` surface ("our harness", "are we
-behind"), or that's periodic/`/customize`-driven, is `refresh`. When
+behind"), or that's periodic/`/groundwork:customize`-driven, is `refresh`. When
 genuinely torn between the two, default to `research` — it's cheaper and
 faster — and say in the answer that a full `refresh` sweep is available if
 the question turns out to implicate more than the one facet asked about.
@@ -45,7 +45,7 @@ model tiering, tool grants), every skill, every rule, and the emitted
 `CLAUDE.md`. It is **not** kind-scoped the way the interview's other answers
 are: the harness a project needs does not vary by whether it's a library or
 a frontend app, with one deliberate exception below. An interview-derived
-emphasis (from `/customize`'s kind-to-facet table) tells this skill which
+emphasis (from `/groundwork:customize`'s kind-to-facet table) tells this skill which
 facet to research **most deeply**, never which facets it may or may not
 touch.
 

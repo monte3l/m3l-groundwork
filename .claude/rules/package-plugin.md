@@ -28,15 +28,16 @@ paths:
   it ships after the next CLI release and a pin-bump PR there (see
   `releases.md`). This repo carries no `marketplace.json`; develop locally
   with `claude --plugin-dir packages/plugin`.
-- **`hooks/` is generated.** `node bin/sync-plugin-hooks.mjs` copies the
-  gated guards and their `lib/` from `templates/core/.claude/hooks/`, adds
-  `bin/lib/signed-range.mjs` to that `lib/` for the push guard, and
-  builds `hooks.json` from the baseline's `settings.json`.
-  `tests/plugin-hooks.test.ts` fails on any drift, so change the template and
-  re-run the generator in the same commit. A shipped file may import only
-  `node:` built-ins and its `./lib/` siblings: the marketplace installs only
-  this folder and installs no dependencies.
-- **`skills/customize/*.ts` is generated too.** `node bin/sync-plugin-skill.mjs`
+- **`hooks/` is the source of the guards.** Projects run these files through
+  the plugin, and the CLI's tarball vendors them so an update can refresh a 1.x
+  project's own copies. `node bin/sync-plugin-hooks.mjs --check` and
+  `tests/plugin-hooks.test.ts` fail when a shipped file imports anything but
+  `node:` built-ins and its `./lib/` siblings (the marketplace installs only this
+  folder and no dependencies), when `hooks.json` and the files disagree, or when
+  `lib/protected-paths.mjs` differs from its `templates/core` twin, which
+  `post-edit-verify.mjs` still uses. The root `.claude/hooks/` holds this
+  repo's own twins.
+- **`skills/customize/*.ts` is generated.** `node bin/sync-plugin-skill.mjs`
   copies the four map modules from `src/` beside `SKILL.md`, because a
   marketplace install loads this folder as it is and the skill reads them
   from its own directory. `src/` stays the tested source, and
@@ -93,8 +94,8 @@ paths:
   because every file beside `SKILL.md` is listed in `customize-paths.ts` and
   a new one would be a CLI change.
 - **The `/customize` step files.** Every file beside `SKILL.md` is listed in
-  `customize-paths.ts`, which is how the CLI ships it; adding one is a CLI
-  change, and the self-hosted copy under `.claude/skills/customize/` must
+  `customize-paths.ts`, which is how an update refreshes or removes a 1.x
+  project's copy; adding one is a CLI change, and the self-hosted copy under `.claude/skills/customize/` must
   match byte for byte (`customize-skill-sync.test.ts`). `pack-install.md` is
   shared: adopt Round 1 and `/customize add-pack` both install a staged pack
   through it, and its last step writes the `.groundwork/installed-packs.json`

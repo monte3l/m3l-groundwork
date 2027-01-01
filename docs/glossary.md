@@ -94,7 +94,8 @@ contract; `packages/cli/src/main.ts`.
 
 ### /customize
 
-The Claude Code skill this project ships as its adaptive phase: for a fresh
+The Claude Code skill this project ships as its adaptive phase, in the
+groundwork plugin, where its full name is `/groundwork:customize`: for a fresh
 bootstrap it interviews you, for an adopted project it first reconciles a
 survey against your real repo, and either way it then runs a live guidance
 sweep.

@@ -15,7 +15,8 @@ allowed-tools: Bash(git status --porcelain) Bash(git rev-parse --abbrev-ref HEAD
 # starting-work
 
 This skill is the single place the project answers "where do I do this
-work?" before touching anything. `guard-branch-isolation.mjs` hard-blocks
+work?" before touching anything. `guard-branch-isolation.mjs`
+(from the `groundwork` plugin, or the project's own copy) hard-blocks
 writes to `src/**` and `tests/**` while `HEAD` is `main` — that's a
 backstop, not a plan: if you discover it when a write is rejected, you're
 already mid-task with a dirty tree. This skill is the workflow half — it

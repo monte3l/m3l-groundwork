@@ -7,9 +7,5 @@
     ".claude/hooks/lib/*.mjs"
   ],
   "project": ["src/**/*.ts", "bin/**/*.mjs", ".claude/hooks/**/*.mjs"],
-  "ignoreDependencies": [
-    "@commitlint/config-conventional",
-    "@commitlint/types"
-  ],
-  "ignoreUnresolved": ["./lib/signed-range.mjs"]
+  "ignoreDependencies": ["@commitlint/config-conventional", "@commitlint/types"]
 }

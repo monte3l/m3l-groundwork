@@ -46,13 +46,45 @@ function runsScript(h: Handler, script: string): boolean {
   );
 }
 
+/**
+ * The guards are registered by the groundwork plugin (`hooks.json`), not by
+ * the baseline's settings.json, so their failure modes are read from there.
+ */
+const pluginManifest = JSON.parse(
+  readFileSync(
+    join(here, "..", "..", "..", "plugin", "hooks", "hooks.json"),
+    "utf8",
+  ),
+) as Settings;
+
 function handlersFor(event: string, script: string): Handler[] {
   return (settings.hooks[event] ?? [])
     .flatMap((g) => g.hooks)
     .filter((h) => runsScript(h, script));
 }
 
-describe("settings.json hook failure modes", () => {
+function guardHandlersFor(script: string): Handler[] {
+  return (pluginManifest.hooks["PreToolUse"] ?? [])
+    .flatMap((g) => g.hooks)
+    .filter((h) => runsScript(h, script));
+}
+
+describe("the baseline's settings.json and the guards", () => {
+  it("registers no PreToolUse guard itself", () => {
+    expect(Object.hasOwn(settings.hooks, "PreToolUse")).toBe(false);
+  });
+
+  it("names the plugin that registers them", () => {
+    expect(settings).toMatchObject({
+      extraKnownMarketplaces: {
+        monte3l: { source: { source: "github", repo: "monte3l/m3l-plugins" } },
+      },
+      enabledPlugins: { "groundwork@monte3l": true },
+    });
+  });
+});
+
+describe("hooks.json hook failure modes", () => {
   it.each([
     "guard-secret-writes.mjs",
     "guard-branch-isolation.mjs",
@@ -60,13 +92,13 @@ describe("settings.json hook failure modes", () => {
     "guard-git-push-signed.mjs",
     "guard-double-background.mjs",
   ])("%s fails closed", (script) => {
-    const hs = handlersFor("PreToolUse", script);
+    const hs = guardHandlersFor(script);
     expect(hs.length).toBeGreaterThan(0);
     for (const h of hs) expect(h.onFailure).toBe("block");
   });
 
   it("guard-secret-writes.mjs is also registered for NotebookEdit, and fails closed there", () => {
-    const hs = (settings.hooks["PreToolUse"] ?? [])
+    const hs = (pluginManifest.hooks["PreToolUse"] ?? [])
       .filter((g) => g.matcher === "NotebookEdit")
       .flatMap((g) => g.hooks)
       .filter((h) => runsScript(h, "guard-secret-writes.mjs"));
@@ -75,7 +107,7 @@ describe("settings.json hook failure modes", () => {
   });
 
   it("guard-secret-writes.mjs is also registered for Bash, and fails closed there", () => {
-    const hs = (settings.hooks["PreToolUse"] ?? [])
+    const hs = (pluginManifest.hooks["PreToolUse"] ?? [])
       .filter((g) => g.matcher === "Bash")
       .flatMap((g) => g.hooks)
       .filter((h) => runsScript(h, "guard-secret-writes.mjs"));
@@ -84,7 +116,7 @@ describe("settings.json hook failure modes", () => {
   });
 
   it("guard-hub-src-writes.mjs fails closed on both registrations", () => {
-    const hs = handlersFor("PreToolUse", "guard-hub-src-writes.mjs");
+    const hs = guardHandlersFor("guard-hub-src-writes.mjs");
     expect(hs).toHaveLength(2);
     for (const h of hs) expect(h.onFailure).toBe("block");
   });
@@ -92,14 +124,16 @@ describe("settings.json hook failure modes", () => {
   it.each(["guard-js-extension.mjs", "guard-no-commonjs.mjs"])(
     "%s stays fail-open (no onFailure key)",
     (script) => {
-      const hs = handlersFor("PreToolUse", script);
+      const hs = guardHandlersFor(script);
       expect(hs.length).toBeGreaterThan(0);
       for (const h of hs) expect(h).not.toHaveProperty("onFailure");
     },
   );
 
   it("guard-git-push-signed.mjs has no if filter", () => {
-    for (const h of handlersFor("PreToolUse", "guard-git-push-signed.mjs")) {
+    const hs = guardHandlersFor("guard-git-push-signed.mjs");
+    expect(hs.length).toBeGreaterThan(0);
+    for (const h of hs) {
       expect(h).not.toHaveProperty("if");
     }
   });

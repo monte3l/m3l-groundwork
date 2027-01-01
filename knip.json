@@ -4,9 +4,7 @@
     "@commitlint/config-conventional",
     "@commitlint/types"
   ],
-  // mkfifo is a system tool plugin-atomic.test.ts runs to plant a FIFO (the
-  // one kind of entry a socket path's length limit stops it creating).
-  "ignoreBinaries": ["verify", "build", "mkfifo"],
+  "ignoreBinaries": ["verify", "build"],
   // The org push guard (a verbatim starter) loads its helper from bin/lib/ or,
   // where a repository keeps no bin/, from .claude/hooks/lib/. This repository
   // has the first, so the second candidate import never resolves.

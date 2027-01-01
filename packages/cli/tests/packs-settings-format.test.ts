@@ -60,10 +60,12 @@ describe("installPack settings.json formatting", () => {
       };
 
       expect(parsed.permissions.deny).toEqual(DENY);
-      expect(Object.keys(parsed).slice(0, 4)).toEqual([
+      expect(Object.keys(parsed).slice(0, 6)).toEqual([
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
     },
@@ -76,6 +78,8 @@ describe("installPack settings.json formatting", () => {
       "$schema",
       "attribution",
       "permissions",
+      "extraKnownMarketplaces",
+      "enabledPlugins",
       "hooks",
       "statusLine",
     ]);

@@ -7,13 +7,21 @@
  * token-applied, is recovered offline before `--fetch-base` or a bare hash.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { classifyProject } from "../src/update-classify.js";
+import { classifyProject, resolveBaseBytes } from "../src/update-classify.js";
+import { changeLockFiles } from "./update-fixtures.js";
 import type { UpdateFileEntry } from "../src/update-classify.js";
 import type { FetchedBase } from "../src/fetch-base.js";
 import { buildTheirsTree } from "../src/theirs-tree.js";
+import { planPluginCopies } from "../src/plugin-copies.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import {
   EMPTY_HISTORY,
@@ -68,12 +76,41 @@ describe("classifyProject: base recovered from the template history", () => {
     return { version: "1.0.0", core, packs: new Map() };
   }
 
+  /**
+   * The theirs tree of a real unconfirmed update: the baseline no longer
+   * emits the guards, so one the project holds is laid out from the plugin's
+   * payload as a kept copy, with the source the plugin rules give it.
+   */
+  function theirsTree(
+    lock: Parameters<typeof planPluginCopies>[0]["lock"],
+    keptCopies: boolean,
+  ): ReturnType<typeof buildTheirsTree> {
+    return buildTheirsTree({
+      tokens: TOKENS,
+      packNames: [],
+      ...(keptCopies
+        ? {
+            copies: planPluginCopies({
+              targetDir: project,
+              lock,
+              ledger: [],
+              confirmed: false,
+            }),
+          }
+        : {}),
+    });
+  }
+
   function classify(
     history: TemplateHistory,
     overrides: Partial<Parameters<typeof classifyProject>[0]> = {},
+    keptCopies = false,
   ): ReturnType<typeof classifyProject> {
     const lock = readLockOrThrow(project);
-    const theirs = buildTheirsTree({ tokens: TOKENS, packNames: [] });
+    const theirs = theirsTree(
+      "lock" in overrides ? overrides.lock : lock,
+      keptCopies,
+    );
     try {
       return classifyProject({
         targetDir: project,
@@ -296,6 +333,219 @@ describe("classifyProject: base recovered from the template history", () => {
       expect(entryOf(result)).toMatchObject({
         action: "review",
         baseFrom: "lock",
+      });
+    });
+  });
+
+  describe("a file that moved from a pack to the baseline (Group X2)", () => {
+    const MOVED = ".claude/hooks/guard-readonly-bash.mjs";
+    /** The lock says the running release; the pack file belongs to 1.0.0. */
+    const FROM_1_0_0 = { baseVersion: "1.0.0", fetchedBase: undefined };
+    const OLD =
+      "// the pack's guard-readonly-bash, as the 1.x release shipped it\n";
+    const OTHER = "// another pack's idea of the same path\n";
+    const packsOf = (
+      files: Record<string, Record<string, string>>,
+    ): TemplateHistory["versions"][string]["packs"] =>
+      Object.fromEntries(
+        Object.entries(files).map(([name, recorded]) => [
+          name,
+          { manifest: sha256(name), files: recorded },
+        ]),
+      );
+    const historyOfPacks = (
+      files: Record<string, Record<string, string>>,
+      blobs: Record<string, string> = {},
+    ): TemplateHistory => ({
+      schemaVersion: 1,
+      versions: { "1.0.0": { core: {}, packs: packsOf(files) } },
+      blobs,
+    });
+    const HASH_ONLY = historyOfPacks({
+      "harness-extras": { [MOVED]: sha256(OLD) },
+    });
+    const WITH_OLD_BLOB = historyOfPacks(
+      { "harness-extras": { [MOVED]: sha256(OLD) } },
+      { [sha256(OLD)]: OLD },
+    );
+
+    /** A project that holds `text` at MOVED and whose lock has no record of it. */
+    function movedProject(text: string | undefined): void {
+      bootstrapFresh(project);
+      changeLockFiles(project, (files) =>
+        files.filter((file) => file.path !== MOVED),
+      );
+      if (text !== undefined) {
+        mkdirSync(join(project, ".claude", "hooks"), { recursive: true });
+        writeFileSync(join(project, MOVED), text);
+      }
+    }
+
+    /** classify() with the kept copy laid out in the theirs tree. */
+    const classifyMoved = (
+      history: TemplateHistory,
+      overrides: Partial<Parameters<typeof classifyProject>[0]> = FROM_1_0_0,
+    ): ReturnType<typeof classifyProject> => classify(history, overrides, true);
+
+    const movedEntry = (
+      result: ReturnType<typeof classifyProject>,
+    ): UpdateFileEntry | undefined =>
+      result.entries.find((entry) => entry.path === MOVED);
+
+    it.each([
+      ["hash-only", HASH_ONLY],
+      ["with its blob", WITH_OLD_BLOB],
+    ])(
+      "takes upstream for an unedited copy: the pack's hash is the base, %s",
+      (_name, history) => {
+        movedProject(OLD);
+        expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
+          action: "take",
+          default: "apply",
+          baseFrom: "history",
+          baseSha256: sha256(OLD),
+          source: "core",
+        });
+      },
+    );
+
+    it("applies the same rule when the project has no lock at all", () => {
+      movedProject(OLD);
+      expect(
+        movedEntry(
+          classifyMoved(HASH_ONLY, {
+            lock: undefined,
+            baseVersion: "1.0.0",
+            fetchedBase: undefined,
+          }),
+        ),
+      ).toMatchObject({
+        action: "take",
+        default: "apply",
+        baseFrom: "history",
+      });
+    });
+
+    it("asks for review, skipped by default, when the copy was edited (hash-only base)", () => {
+      movedProject(`${OLD}// mine\n`);
+      const entry = movedEntry(classifyMoved(HASH_ONLY, FROM_1_0_0));
+      expect(entry).toMatchObject({ action: "review", default: "skip" });
+      expect(entry?.reason).toMatch(
+        /both sides changed it, and only the base's hash is known/u,
+      );
+    });
+
+    it("still plans an add when the project lacks the file", () => {
+      // A kept guard copy the project lacks is never laid out in the theirs
+      // tree, so the add is shown on a path the baseline itself emits.
+      const ABSENT = "lefthook.yml";
+      bootstrapFresh(project);
+      changeLockFiles(project, (files) =>
+        files.filter((file) => file.path !== ABSENT),
+      );
+      rmSync(join(project, ABSENT));
+      const result = classify(
+        historyOfPacks({ "harness-extras": { [ABSENT]: sha256(OLD) } }),
+        FROM_1_0_0,
+      );
+      expect(result.entries.find((e) => e.path === ABSENT)).toMatchObject({
+        action: "add",
+        source: "core",
+      });
+    });
+
+    it("behaves as before when no pack of the base release records the path", () => {
+      movedProject(OLD);
+      const entry = movedEntry(
+        classifyMoved(
+          historyOfPacks({
+            "harness-extras": { "other/file.txt": sha256(OLD) },
+          }),
+          FROM_1_0_0,
+        ),
+      );
+      expect(entry).toMatchObject({ action: "review", default: "skip" });
+      expect(entry?.reason).toMatch(/no base/u);
+    });
+
+    it("behaves as before when only another release's pack records the path", () => {
+      movedProject(OLD);
+      const history: TemplateHistory = {
+        schemaVersion: 1,
+        versions: {
+          "1.0.0": { core: {}, packs: {} },
+          "0.9.0": {
+            core: {},
+            packs: packsOf({ p: { [MOVED]: sha256(OLD) } }),
+          },
+        },
+        blobs: {},
+      };
+      const entry = movedEntry(classifyMoved(history, FROM_1_0_0));
+      expect(entry).toMatchObject({ action: "review", default: "skip" });
+    });
+
+    it("prefers the pack whose bytes the project has over the first by name", () => {
+      movedProject(OLD);
+      const history = historyOfPacks({
+        "aaa-pack": { [MOVED]: sha256(OTHER) },
+        "zzz-pack": { [MOVED]: sha256(OLD) },
+      });
+      expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
+        action: "take",
+        baseSha256: sha256(OLD),
+      });
+    });
+
+    it("falls back to the first pack by name when none matches the project's bytes", () => {
+      movedProject(`${OLD}// mine\n`);
+      const history = historyOfPacks({
+        "zzz-pack": { [MOVED]: sha256(OLD) },
+        "aaa-pack": { [MOVED]: sha256(OTHER) },
+      });
+      expect(movedEntry(classifyMoved(history, FROM_1_0_0))).toMatchObject({
+        action: "review",
+        baseSha256: sha256(OTHER),
+      });
+    });
+
+    describe("resolveBaseBytes agrees with classifyProject", () => {
+      function baseBytes(history: TemplateHistory): Uint8Array | undefined {
+        const lock = readLockOrThrow(project);
+        const theirs = theirsTree(lock, true);
+        try {
+          return resolveBaseBytes(
+            {
+              targetDir: project,
+              lock,
+              history,
+              baseVersion: "1.0.0",
+              ledgerPacks: [],
+              tokens: TOKENS,
+              theirsDir: theirs.dir,
+              theirsSources: theirs.sources,
+              migrations: [],
+              runningVersion: "99.0.0",
+              origin: "fresh",
+            },
+            MOVED,
+          );
+        } finally {
+          theirs.cleanup();
+        }
+      }
+
+      it("returns the pack's bytes when the history keeps the blob", () => {
+        movedProject(OLD);
+        const bytes = baseBytes(WITH_OLD_BLOB);
+        expect(
+          bytes === undefined ? undefined : Buffer.from(bytes).toString("utf8"),
+        ).toBe(OLD);
+      });
+
+      it("returns undefined when only the hash is known", () => {
+        movedProject(OLD);
+        expect(baseBytes(HASH_ONLY)).toBeUndefined();
       });
     });
   });

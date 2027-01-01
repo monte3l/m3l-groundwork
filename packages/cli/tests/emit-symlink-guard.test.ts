@@ -15,11 +15,10 @@
  * components strictly below it that the emit itself would create or write
  * through.
  *
- * Mirrors `plugin-symlink.test.ts`'s symlink-refusal conventions:
+ * Follows the symlink-refusal conventions of the other fresh-mode writers:
  * `assertNotSymlink`'s hallmark phrase ("refusing to write through a
  * symlink"), the offending path named verbatim, and -- since this is a
- * fresh-mode-only writer, like `installCustomizeSkill`'s `FRESH_DESTINATION`
- * -- the message must carry fresh mode's single retry instruction
+ * fresh-mode-only writer -- the message must carry fresh mode's single retry instruction
  * ("--fresh --force", exactly once across the whole `cause` chain) and never
  * adopt mode's bare "re-run the CLI" marker, so a caller chaining its own
  * advice on top never doubles or contradicts it.
@@ -57,8 +56,7 @@ function errorChainMessages(thrown: unknown): string[] {
  * `offendingPath`, carrying fresh mode's ONE consistent retry instruction
  * (the `--fresh --force` marker, exactly once across the whole chain) and
  * never adopt mode's bare "re-run the CLI" -- the same end-anchored,
- * mode-specific convention `plugin-symlink.test.ts`'s
- * `expectSymlinkRefusal` pins for `installCustomizeSkill`.
+ * mode-specific convention for a fresh-mode writer's refusals.
  */
 function expectFreshModeRefusal(thrown: unknown, offendingPath: string): void {
   expect(thrown).toBeInstanceOf(Error);

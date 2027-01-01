@@ -12,10 +12,8 @@
  *
  * The hook's own `import { isWriterSpoke, rosterName } from "./lib/agent-roster.mjs"`
  * (and `./lib/hook-context.mjs`) resolves relative to its own location, which
- * in this pack's source tree (`templates/packs/harness-extras/files/.claude/hooks/`)
- * has no sibling `lib/` -- those files only exist once a bootstrapped
- * project has both the baseline (which provides `.claude/hooks/lib/`)
- * and this pack installed on top of it. So the hook is loaded from a
+ * in the template tree (`templates/core/.claude/hooks/`) has its `lib/` as a
+ * sibling, but the test copies it into a scratch layout so the hook is loaded from a
  * temp directory that mirrors that emitted layout (`.claude/hooks/` +
  * `.claude/hooks/lib/`), the same shape `core-hooks.test.ts` uses for
  * a similar cross-file resolution concern.
@@ -36,22 +34,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..");
 const hookSource = join(
   repoRoot,
-  "templates",
-  "packs",
-  "harness-extras",
-  "files",
-  ".claude",
+  "packages",
+  "plugin",
   "hooks",
   "guard-readonly-bash.mjs",
 );
-const coreHooksLib = join(
-  repoRoot,
-  "templates",
-  "core",
-  ".claude",
-  "hooks",
-  "lib",
-);
+const coreHooksLib = join(repoRoot, "packages", "plugin", "hooks", "lib");
 
 interface GuardModule {
   classifyBashCommand: (command: string) => {

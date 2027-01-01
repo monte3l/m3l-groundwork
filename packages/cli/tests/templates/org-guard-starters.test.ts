@@ -5,15 +5,16 @@
  * Pins the org guard starters this repository adopts verbatim from
  * monte3l/.github (`guard-double-background`, `guard-git-push-signed`,
  * `guard-secret-writes` and `bin/lib/signed-range.mjs`): the root copy and the
- * copy `templates/core` emits are the same file apart from the SPDX header, a
- * guard fails closed on a payload it cannot read, and the push guard and its
- * helper are one unit. `guard-shell-portability` is the same kind of starter,
- * but the `harness-extras` pack ships it, because `templates/core` is capped at
- * 10 hooks. `templates/**` is excluded from vitest discovery, so the guards are
- * run by path rather than imported.
+ * copy the groundwork plugin ships (`packages/plugin/hooks`, which
+ * `templates/core` no longer emits) are the same file apart from the SPDX
+ * header, a guard fails closed on a payload it cannot read, and the push guard
+ * and its helper are one unit. `guard-shell-portability` is the same kind of
+ * starter, but the `harness-extras` pack ships it, because `templates/core` is
+ * capped at 10 hooks. `templates/**` is excluded from vitest discovery, so the
+ * guards are run by path rather than imported.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -21,6 +22,7 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..", "..");
 const core = join(root, "templates", "core");
+const plugin = join(root, "packages", "plugin", "hooks");
 
 /**
  * A file's text without its SPDX header lines (the root copies carry them, the
@@ -45,17 +47,27 @@ const pack = join(root, "templates", "packs", "harness-extras", "files");
 
 describe("org guard starters: root and emitted copies", () => {
   it.each(HOOKS)(
-    "%s is the same file in .claude/hooks and templates/core",
+    "%s is the same file in .claude/hooks and packages/plugin/hooks",
     (name) => {
       expect(body(join(root, ".claude", "hooks", name))).toBe(
-        body(join(core, ".claude", "hooks", name)),
+        body(join(plugin, name)),
       );
     },
   );
 
-  it("signed-range.mjs is the same file in bin/lib and templates/core", () => {
+  it("signed-range.mjs is the same file in bin/lib and packages/plugin/hooks/lib", () => {
     expect(body(join(root, "bin", "lib", "signed-range.mjs"))).toBe(
-      body(join(core, "bin", "lib", "signed-range.mjs")),
+      body(join(plugin, "lib", "signed-range.mjs")),
+    );
+  });
+
+  it.each(HOOKS)("templates/core no longer emits %s", (name) => {
+    expect(existsSync(join(core, ".claude", "hooks", name))).toBe(false);
+  });
+
+  it("templates/core no longer emits signed-range.mjs", () => {
+    expect(existsSync(join(core, "bin", "lib", "signed-range.mjs"))).toBe(
+      false,
     );
   });
 });
@@ -122,14 +134,10 @@ describe("org guard starters: the harness-extras pack's copy", () => {
 
 describe("org guard starters: fail closed on a payload they cannot read", () => {
   it.each(HOOKS)("%s exits 2 on text that is not JSON", (name) => {
-    const { status, stderr } = spawnSync(
-      "node",
-      [join(core, ".claude", "hooks", name)],
-      {
-        input: "this is not json",
-        encoding: "utf8",
-      },
-    );
+    const { status, stderr } = spawnSync("node", [join(plugin, name)], {
+      input: "this is not json",
+      encoding: "utf8",
+    });
     expect(status).toBe(2);
     expect(stderr).toContain("could not read the hook payload");
   });
@@ -148,7 +156,7 @@ describe("org guard starters: the push guard and its helper are one unit", () =>
 
   it.each([
     ["root", join(root, "bin", "lib", "signed-range.mjs")],
-    ["emitted", join(core, "bin", "lib", "signed-range.mjs")],
+    ["plugin", join(plugin, "lib", "signed-range.mjs")],
   ])(
     "the %s helper exports every function the push guard loads",
     async (_label, path) => {
@@ -162,7 +170,7 @@ describe("org guard starters: the push guard and its helper are one unit", () =>
 
   it("the push guard lists exactly those helper functions", () => {
     const source = readFileSync(
-      join(core, ".claude", "hooks", "guard-git-push-signed.mjs"),
+      join(plugin, "guard-git-push-signed.mjs"),
       "utf8",
     );
     const listed =

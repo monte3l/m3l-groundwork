@@ -28,6 +28,7 @@ import { templateFileHashes } from "../src/pack-installation.js";
 import { loadPack } from "../src/packs.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import { readLockOrThrow } from "./update-classify-fixtures.js";
+import { seedPluginCopies } from "./update-plugin-fixtures.js";
 import {
   ADDED,
   JSON_CONFLICT,
@@ -455,6 +456,8 @@ export const startArb: fc.Arbitrary<Start> = fc.record({
 export function buildBaseProject(root: string): string {
   const project = join(root, "base");
   olderProject(project, join(root, "pristine"));
+  // The 1.x guard hooks, helpers and /customize copy, registered in settings.
+  seedPluginCopies(project);
   return project;
 }
 

@@ -111,14 +111,17 @@ describe("statusline pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
         "statusLine",
       ]);
-      // The pack registers no hook: only the baseline's own 24 commands.
+      // The pack registers no hook: only the baseline's own 12 commands (the
+      // guards run from the groundwork plugin, not from the project).
       const allCommands = Object.values(settings.hooks).flatMap((entries) =>
         entries.flatMap((e) => e.hooks.map((h) => h.command)),
       );
-      expect(allCommands).toHaveLength(24);
+      expect(allCommands).toHaveLength(12);
       expect(settings.statusLine.command).toContain("statusline.mjs");
 
       // The pack wires no verify step.

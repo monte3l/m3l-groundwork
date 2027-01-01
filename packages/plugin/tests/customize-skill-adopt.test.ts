@@ -269,8 +269,15 @@ describe("SKILL.md Step 0.1 section (heading-scoped: '1. Look for' through '2. *
     // names both local-copy locations) lengthened this paragraph.
     const window = section.slice(idx, idx + 1100);
     expect(window).toContain("/plugin update");
-    expect(window).toContain("npx @monte3l/groundwork .");
     expect(window).toContain("project-local");
+    expect(window).toContain(
+      "neither `/plugin update` nor the CLI refreshes it",
+    );
+    expect(window).toContain(
+      "`claude plugin marketplace add monte3l/m3l-plugins`",
+    );
+    expect(window).toContain("`claude plugin install groundwork@monte3l`");
+    expect(window).toContain("`/groundwork:customize` instead");
   });
 
   it("names stagedBaseline missing, not an object, or files not an array in the single stop list bullet", () => {
@@ -467,14 +474,13 @@ describe("SKILL.md Step 0.1 -- corrected local-copy advice for a schemaVersion h
     expect(higherThan5Index).toBeGreaterThan(-1);
   });
 
-  it("tells the agent to delete the stale local copy first, names both local-copy locations, and says /plugin update does not load a deleted copy back", () => {
+  it("says a project-local copy in `.claude/skills/customize/` comes from a 1.x release, and to run the plugin's /groundwork:customize instead", () => {
     const window = text.slice(higherThan5Index, higherThan5Index + 1100);
-    expect(window).toContain("delete that directory first");
-    expect(window).toContain("`.claude/skills/customize/`");
-    expect(window).toContain("never overwrites a copy that differs");
-    expect(window).toContain("`.groundwork/customize/`");
-    expect(window).toContain("does not load");
+    expect(window).toContain(
+      "A project-local copy in `.claude/skills/customize/` comes from a 1.x release",
+    );
     expect(window).toContain("`/plugin update`");
+    expect(window).toContain("`/groundwork:customize` instead");
   });
 
   it("drops the incorrect claim that re-running the CLI refreshes the plugin's local copy", () => {
@@ -482,9 +488,11 @@ describe("SKILL.md Step 0.1 -- corrected local-copy advice for a schemaVersion h
     expect(window).not.toContain("so the CLI refreshes its local copy");
   });
 
-  it("warns that deleting `.claude/skills/customize/` discards any local edits", () => {
+  it("warns that deleting the old copy in their own terminal discards any edits the project made to it", () => {
     const window = text.slice(higherThan5Index, higherThan5Index + 1100);
-    expect(window).toContain("discards any local edits");
+    expect(window).toContain(
+      "delete the old copy in their own terminal, which discards any edits the project made to it",
+    );
   });
 });
 
@@ -1362,10 +1370,6 @@ describe("pack-install.md -- the staged-pack install procedure moved out of step
     [
       "a leftover subagentStatusLine key is kept untouched and never removed unasked",
       "A project that still carries a `subagentStatusLine` key keeps it untouched",
-    ],
-    [
-      "harness-extras guard-readonly-bash skip is recorded in round1.dropped",
-      "skip that one hook too (the pack's `adoptNotes` allow it), record it in `round1.dropped` and say in Step 7 that it was skipped and why",
     ],
     [
       "verifySteps becomes a step in the project's real gate runner",

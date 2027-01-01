@@ -2,31 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Adopt-mode, end-to-end, against the REAL `/customize` skill payload --
- * `../src/plugin.js`, `../src/git.js` and every other collaborator are
- * unmocked, same pattern as `plugin-symlink.test.ts`'s "adopt mode (main())
- * and a symlinked .claude" describe (adopt mode never calls `gitInit`/
- * `runInstall`, so there is nothing to mock there).
+ * Adopt-mode, end-to-end, with every collaborator unmocked (adopt mode never
+ * calls `gitInit`/`runInstall`).
  *
- * The fixture project's `.claude/skills/customize/` already holds a
- * near-complete, project-owned copy of this CLI's current payload:
- * `SKILL.md` plus three of its four data files, all byte-identical to what
- * `packages/plugin` actually ships today -- except the fourth data file
- * (`pack-map.ts`), which exists but cannot be read (`chmod 000`).
- * `classifyExistingSkill` (`../src/plugin.js`) treats that single unreadable
- * entry as FOREIGN, the same as any other project-owned entry it cannot
- * reconcile with the payload, so `installCustomizeSkillGuarded` falls back
- * to `.groundwork/customize/` for the WHOLE payload rather than refusing
- * the run or guessing that the unreadable file is current.
- *
- * This asserts `main()` completes top to bottom against that fixture: it
- * does not throw, it installs the skill into `.groundwork/customize/` (all
- * five files), its console output carries the "entry" fallback's next-step
- * text and the fallback reason (including the read failure's errno code),
- * `.groundwork/adoption-report.md` and `inventory.json` both exist -- and,
- * the guarantee this file exists to prove, NOTHING under the project
- * (`.claude/` included) is modified: same bytes, same mode, same mtime,
- * before and after.
+ * The fixture project carries a 1.x copy of the /customize skill under
+ * `.claude/skills/customize/`, one data file of which (`pack-map.ts`) cannot
+ * be read (`chmod 000`). Adopt mode no longer installs, classifies or stages
+ * a /customize copy at all, so it must complete top to bottom: it does not
+ * throw, it writes no `.groundwork/customize/`, its console output ends with
+ * the plugin next step, `.groundwork/adoption-report.md` and `inventory.json`
+ * both exist -- and, the guarantee this file exists to prove, NOTHING under
+ * the project (`.claude/` included) is modified: same bytes, same mode, same
+ * mtime, before and after.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -41,35 +28,13 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { main } from "../src/main.js";
-import {
-  CUSTOMIZE_SKILL_ENTRY_FILE,
-  CUSTOMIZE_SKILL_FILE_NAMES,
-  CUSTOMIZE_SKILL_STEP_FILE_NAMES,
-} from "../src/customize-paths.js";
 import { chmodIneffective } from "./chmod-ineffective.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-/** The real plugin payload this repo ships -- not a synthetic fixture. */
-const pluginSrcDir = join(here, "..", "..", "plugin");
-
-/** This CLI's current bytes for one payload file, read from the real source tree. */
-function realPayloadBytes(name: string): Buffer {
-  const from =
-    name === CUSTOMIZE_SKILL_ENTRY_FILE ||
-    (CUSTOMIZE_SKILL_STEP_FILE_NAMES as readonly string[]).includes(name)
-      ? join(pluginSrcDir, "skills", "customize", name)
-      : join(pluginSrcDir, "src", name);
-  return readFileSync(from);
-}
-
+const SKILL_FILES = ["SKILL.md", "kind-facet-map.ts", "domain-map.ts"];
 const UNREADABLE_DATA_FILE = "pack-map.ts";
-const BYTE_IDENTICAL_NAMES = CUSTOMIZE_SKILL_FILE_NAMES.filter(
-  (name) => name !== UNREADABLE_DATA_FILE,
-);
 
 /** One file's content hash, POSIX mode and mtime -- "unreadable" in place of a hash when the entry cannot be read, so comparing two snapshots of an untouched unreadable file still reports equal. */
 function fingerprint(path: string): string {
@@ -104,10 +69,9 @@ function snapshotExcludingGroundwork(root: string): Map<string, string> {
   return snapshot;
 }
 
-describe("adopt mode (main()): an unreadable project-owned data file falls back whole, touching nothing under .claude/", () => {
+describe("adopt mode (main()): an unreadable file in a project-owned /customize copy changes nothing", () => {
   let workDir: string;
   let projectDir: string;
-  let destDir: string;
   let packMapDest: string;
 
   beforeEach(() => {
@@ -119,20 +83,17 @@ describe("adopt mode (main()): an unreadable project-owned data file falls back 
       JSON.stringify({ name: "acme", type: "module" }, null, 2),
     );
 
-    destDir = join(projectDir, ".claude", "skills", "customize");
+    const destDir = join(projectDir, ".claude", "skills", "customize");
     mkdirSync(destDir, { recursive: true });
-    for (const name of BYTE_IDENTICAL_NAMES) {
-      writeFileSync(join(destDir, name), realPayloadBytes(name));
+    for (const name of SKILL_FILES) {
+      writeFileSync(join(destDir, name), `project-owned ${name}\n`);
     }
     packMapDest = join(destDir, UNREADABLE_DATA_FILE);
-    writeFileSync(packMapDest, realPayloadBytes(UNREADABLE_DATA_FILE));
+    writeFileSync(packMapDest, "project-owned pack-map\n");
     chmodSync(packMapDest, 0o000);
   });
 
   afterEach(() => {
-    // Restore read permission for cleanup -- never load-bearing for the
-    // assertions above it, which compare against a snapshot taken while the
-    // file was already unreadable.
     if (existsSync(packMapDest)) {
       chmodSync(packMapDest, 0o644);
     }
@@ -140,7 +101,7 @@ describe("adopt mode (main()): an unreadable project-owned data file falls back 
   });
 
   it.skipIf(chmodIneffective)(
-    "completes the run, installs the whole payload into .groundwork/customize/, and leaves every project file exactly as it was",
+    "completes the run, stages no .groundwork/customize/, prints the plugin next step, and leaves every project file exactly as it was",
     () => {
       const before = snapshotExcludingGroundwork(projectDir);
 
@@ -152,8 +113,7 @@ describe("adopt mode (main()): an unreadable project-owned data file falls back 
       } catch (error) {
         thrown = error;
       } finally {
-        // Read the calls BEFORE mockRestore(): mockRestore() also resets
-        // the mock's call history, which would make output empty.
+        // Read the calls BEFORE mockRestore(), which also resets the history.
         output = logSpy.mock.calls
           .map((call) => call.map((arg) => String(arg)).join(" "))
           .join("\n");
@@ -162,24 +122,13 @@ describe("adopt mode (main()): an unreadable project-owned data file falls back 
 
       expect(thrown).toBeUndefined();
 
-      const groundworkCustomizeDir = join(
-        projectDir,
-        ".groundwork",
-        "customize",
+      expect(existsSync(join(projectDir, ".groundwork", "customize"))).toBe(
+        false,
       );
-      expect(readdirSync(groundworkCustomizeDir).toSorted()).toEqual(
-        [...CUSTOMIZE_SKILL_FILE_NAMES].toSorted(),
-      );
-
-      // The "entry" fallback's next step is console-only -- the adoption
-      // report does not carry it (asserted as "exists", not its contents).
-      expect(output).toContain("staged at .groundwork/customize/");
       expect(output).toContain(
-        "replace the project-local .claude/skills/customize/ copy",
+        "Next: install the groundwork plugin (claude plugin marketplace add monte3l/m3l-plugins, then claude plugin install groundwork@monte3l), open this project in Claude Code and run /groundwork:customize.",
       );
-      // fallbackReason names the read failure's errno code -- see this
-      // file's header comment and plugin-existing-unreadable.test.ts.
-      expect(output).toContain("EACCES");
+      expect(output).not.toContain("staged at .groundwork/customize/");
 
       expect(
         existsSync(join(projectDir, ".groundwork", "adoption-report.md")),

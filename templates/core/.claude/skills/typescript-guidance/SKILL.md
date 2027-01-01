@@ -30,7 +30,7 @@ one setting, or one narrow facet — even when phrased as "is X still
 current" — stays `research`, because there's one thing to look up and
 answer. A request that names no specific facet, that asks
 about the whole TypeScript-facing surface ("our tsconfig", "our toolchain",
-"are we behind"), or that's periodic/`/customize`-driven, is `refresh`. A
+"are we behind"), or that's periodic/`/groundwork:customize`-driven, is `refresh`. A
 request about tooling the project **doesn't have at all** is `gaps`,
 whereas "X is configured, is it still right" is `research` or `refresh`,
 never `gaps`. When genuinely torn between `research` and `refresh`, default
@@ -57,7 +57,7 @@ project** — `tsconfig.base.json`, `tsconfig.json`, `eslint.config.js`,
 its config shape), `package.json`'s TypeScript-toolchain entries, packaging
 (`exports`, `check-exports.mjs`), and the toolchain steps in
 `.github/workflows/*.yml`. An interview-derived emphasis (from
-`/customize`'s kind-to-facet table) tells this skill which facet to research
+`/groundwork:customize`'s kind-to-facet table) tells this skill which facet to research
 **most deeply**, never which facets it may or may not touch. A facet with
 low priority still gets swept; it just gets less dedicated attention per run.
 
@@ -142,7 +142,7 @@ conflict-resolution machinery for an existing value.
    | Facet id                     | Emitted surface it validates                                                            |
    | ---------------------------- | --------------------------------------------------------------------------------------- |
    | `compiler-config-flags`      | `tsconfig.base.json`, `tsconfig.json`                                                   |
-   | `modules-esm-node-interop`   | `guard-js-extension.mjs`, `guard-no-commonjs.mjs`, the `import-x/extensions` rule       |
+   | `modules-esm-node-interop`   | the `import-x/extensions` rule (the plugin's guards for this are not project files)     |
    | `packaging-declaration-emit` | `check-exports.mjs`, the `exports` map, `isolatedDeclarations`                          |
    | `lint-typing-rules`          | `eslint.config.js`'s preset composition                                                 |
    | `testing-language-features`  | `vitest.config.ts`, the coverage gate, the choice of runner and testing approach itself |

@@ -13,6 +13,8 @@
  *    absolute path to.
  *  - `pluginSkipReason(hookUrl, input)`: why a plugin's copy of a hook stands
  *    down, or null when it runs. A project's own copy never stands down.
+ *    Only here does `CLAUDE_PROJECT_DIR` matter to a plugin's copy: it names
+ *    the settings the session loaded, so the project copies that really run.
  *
  * Nothing here reads stdin or exits. The one thing printed is a stderr line
  * when git itself cannot run, because the scope then falls back to `cwd`.
@@ -27,8 +29,14 @@ import { fileURLToPath } from "node:url";
 /** The lock every groundwork-managed project carries, relative to its root. */
 export const LOCK_PATH = ".groundwork/groundwork.lock.json";
 
+/** The project's shared settings, which every contributor gets. */
+const SHARED_SETTINGS = ".claude/settings.json";
+
 /** Settings files that can register a project's own copy of a hook. */
-const SETTINGS_FILES = [".claude/settings.json", ".claude/settings.local.json"];
+const SETTINGS_FILES = [SHARED_SETTINGS, ".claude/settings.local.json"];
+
+/** This plugin's key in a settings file's `enabledPlugins`. */
+export const PLUGIN_ID = "groundwork@monte3l";
 
 function realOr(path) {
   try {
@@ -118,8 +126,9 @@ export function projectRoot(cwd) {
  *
  *  - `projectRoot(cwd)`, the repository the payload's `cwd` is in;
  *  - the repository of each path the payload targets (`payloadTargets`), when
- *    that repository opted in: it carries the groundwork lock, or its settings
- *    register their own copy of this hook. So a session started in one folder
+ *    that repository opted in: it carries the groundwork lock, its shared
+ *    settings enable the plugin, or its settings register their own copy of
+ *    this hook. So a session started in one folder
  *    still guards a groundwork project it writes into elsewhere, and never
  *    polices a repository that did not opt in;
  *  - `CLAUDE_PROJECT_DIR`, for a project's own copy only. The project's
@@ -151,8 +160,7 @@ export function projectRoots(input, hookUrl, env = process.env) {
   const fromPlugin = runsFromPlugin(hookUrl, env);
   const optedIn = (dir) =>
     scopeRoots(dir).some(
-      (root) =>
-        existsSync(join(root, LOCK_PATH)) || registersOwnCopy(root, name),
+      (root) => projectOptedIn(root) || registersOwnCopy(root, name),
     );
   const cwd = payloadCwd(input);
   const roots = [];
@@ -345,6 +353,38 @@ export function runsFromPlugin(hookUrl, env = process.env) {
   return isInside(hook, realOr(root));
 }
 
+/**
+ * True when the project at `root` asked for groundwork's guards: it carries
+ * the groundwork lock, or its shared `.claude/settings.json` sets
+ * `enabledPlugins["groundwork@monte3l"]` to `true`, which is how an adopted
+ * project, which has no lock, turns them on. A user's own settings and
+ * `.claude/settings.local.json` never count: they say what one person
+ * installed, not what the project asked for. A settings file that is missing
+ * or does not parse asks for nothing.
+ *
+ * @param {string} root
+ * @returns {boolean}
+ */
+export function projectOptedIn(root) {
+  if (existsSync(join(root, LOCK_PATH))) return true;
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(join(root, SHARED_SETTINGS), "utf8"));
+  } catch {
+    return false;
+  }
+  const enabled =
+    parsed !== null && typeof parsed === "object"
+      ? parsed.enabledPlugins
+      : undefined;
+  return (
+    enabled !== null &&
+    typeof enabled === "object" &&
+    Object.hasOwn(enabled, PLUGIN_ID) &&
+    enabled[PLUGIN_ID] === true
+  );
+}
+
 /** Every string anywhere inside a parsed JSON value. */
 function strings(value) {
   if (typeof value === "string") return [value];
@@ -435,19 +475,37 @@ function lockAbove(start) {
 }
 
 /**
+ * The one directory whose settings this session loaded, so the only one whose
+ * registered hooks run: `CLAUDE_PROJECT_DIR`, or the worktree `cwd` is in when
+ * that is unset. Another checkout of the same repository may register a copy
+ * this session never loaded, such as a branch from before the copies moved to
+ * the plugin.
+ */
+function sessionRoot(cwd, env) {
+  const dir = env.CLAUDE_PROJECT_DIR;
+  return typeof dir === "string" && dir !== ""
+    ? realOr(dir)
+    : worktreeRoot(cwd);
+}
+
+/**
  * Why a hook should stand down, or null when it should run.
  *
  * A project's own copy always runs. A plugin's copy stands down in a
- * repository with no groundwork lock (the plugin is installed for the user,
- * not for one project, and must not police projects that never opted in), and
- * where the project registers its own copy of the same hook for the same event
- * and tool (Claude Code runs a plugin's handler and a settings handler
- * separately, so both would fire). The lock is looked up in the repository the
+ * repository that did not opt in (`projectOptedIn`: the groundwork lock, or
+ * the plugin enabled in the shared settings), because the plugin is installed
+ * for the user, not for one project, and must not police other projects, and
+ * where the project has its own copy of the same hook and registers it for the
+ * same event and tool (Claude Code runs a plugin's handler and a settings
+ * handler separately, so both would fire). A registration whose file is gone
+ * does not count: running twice is harmless, and running neither is a missing
+ * guard. The opt-in is looked up in the repository the
  * call acts on: for a Write or Edit, the one its target path is in, wherever
  * the session started; for Bash, the one `cwd` is in or any that an absolute
  * path in the command is in. Each counts its worktree, its main checkout and
- * the directories above up to the repository root. The settings are read in
- * the worktree `cwd` is in and its main checkout.
+ * the directories above up to the repository root. The project's own copy is
+ * looked up only in the directory whose settings the session loaded
+ * (`sessionRoot`).
  *
  * @param {string} hookUrl `import.meta.url` of the hook.
  * @param {unknown} input The hook payload (`cwd`, `hook_event_name`, `tool_name`).
@@ -474,15 +532,16 @@ export function pluginSkipReason(hookUrl, input, env = process.env) {
   const targets = targetDirs(input);
   const lockDirs =
     isBashPayload(input) || targets.length === 0 ? [cwd, ...targets] : targets;
-  const locked = lockDirs.some((dir) =>
-    scopeRoots(dir).some((root) => existsSync(join(root, LOCK_PATH))),
-  );
-  if (!locked) {
-    return `no ${LOCK_PATH} in the repository this call acts on`;
+  const optedIn = lockDirs.some((dir) => scopeRoots(dir).some(projectOptedIn));
+  if (!optedIn) {
+    return `no ${LOCK_PATH}, and no readable ${SHARED_SETTINGS} that enables ${PLUGIN_ID}, in the repository this call acts on`;
   }
-  const roots = scopeRoots(cwd);
+  const root = sessionRoot(cwd, env);
   const name = basename(fileURLToPath(hookUrl));
-  if (roots.some((root) => registersOwnCopy(root, name, event, toolName))) {
+  if (
+    existsSync(join(root, ".claude", "hooks", name)) &&
+    registersOwnCopy(root, name, event, toolName)
+  ) {
     return `the project registers its own .claude/hooks/${name}`;
   }
   return null;

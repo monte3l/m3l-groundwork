@@ -219,7 +219,7 @@ describe("renderReport", () => {
     expect(report).toContain("## What groundwork would change");
     expect(report).toContain("## Could not be determined");
     expect(report).toContain("## Next step");
-    expect(report).toContain("/customize");
+    expect(report).toContain("/groundwork:customize");
   });
 
   function stagedFile(path: string) {
@@ -337,7 +337,7 @@ describe("renderReport", () => {
     const report = renderReport(baseInventory(templateRoot));
     expect(report).toContain("clone");
     expect(report).toContain("re-run");
-    expect(report).toContain("/customize");
+    expect(report).toContain("/groundwork:customize");
     expect(report).not.toContain("notices and asks");
   });
 
@@ -590,7 +590,7 @@ describe("renderReport", () => {
     expect(report).toContain("No conflicts found.");
   });
 
-  it("tells the reader where absent files are staged for /customize, counting stagedBaseline.files.length -- not absent.length", () => {
+  it("tells the reader where absent files are staged for /groundwork:customize, counting stagedBaseline.files.length -- not absent.length", () => {
     const report = renderReport(
       baseInventory(templateRoot, {
         conflicts: [
@@ -625,7 +625,7 @@ describe("renderReport", () => {
     );
     expect(report).toContain(
       "- 3 file(s) would be added cleanly (no collision); 3 staged for " +
-        "/customize at .groundwork/baseline/ (inert copies, each with a " +
+        "/groundwork:customize at .groundwork/baseline/ (inert copies, each with a " +
         ".staged suffix).",
     );
   });
@@ -650,7 +650,7 @@ describe("renderReport", () => {
     );
     expect(report).toContain(
       "- 2 file(s) would be added cleanly (no collision); 1 staged for " +
-        "/customize at .groundwork/baseline/ (inert copies, each with a " +
+        "/groundwork:customize at .groundwork/baseline/ (inert copies, each with a " +
         ".staged suffix).",
     );
   });
@@ -676,7 +676,7 @@ describe("renderReport", () => {
     expect(report).toContain(
       "- 2 file(s) would be added cleanly (no collision).",
     );
-    expect(report).not.toContain("staged for /customize");
+    expect(report).not.toContain("staged for /groundwork:customize");
   });
 
   it("mentions the staged copies are inert in the closing next-steps paragraph", () => {
@@ -853,50 +853,45 @@ describe("renderReport", () => {
   });
 
   describe("the '## Next step' section's lead sentence", () => {
-    it("keeps the generic '/customize' sentence when nextStep is not given", () => {
+    it("tells the reader to install the groundwork plugin, naming both commands in backticks, then run /groundwork:customize", () => {
       const report = renderReport(baseInventory(templateRoot));
+      // An earlier section may already mention the skill: look only at the
+      // Next step section.
+      const next = report.slice(report.indexOf("## Next step"));
 
-      expect(report).toContain(
-        "Open this project in Claude Code and run `/customize`. It reads " +
-          "this report",
+      expect(next).toContain(
+        "`claude plugin marketplace add monte3l/m3l-plugins`",
       );
+      expect(next).toContain("`claude plugin install groundwork@monte3l`");
+      expect(next).toContain("`/groundwork:customize`");
+      expect(next).toMatch(
+        /marketplace add monte3l\/m3l-plugins`.*install groundwork@monte3l`.*`\/groundwork:customize`/s,
+      );
+      expect(
+        next.indexOf("claude plugin marketplace add monte3l/m3l-plugins"),
+      ).toBeLessThan(next.indexOf("claude plugin install groundwork@monte3l"));
+      expect(
+        next.indexOf("claude plugin install groundwork@monte3l"),
+      ).toBeLessThan(next.indexOf("`/groundwork:customize`"));
     });
 
-    it.each([
-      ["an empty string", ""],
-      ["just the 'Next: ' prefix with nothing after it", "Next: "],
-      ["whitespace only", "   "],
-    ])(
-      "falls back to the generic sentence, same as the default, when nextStep is %s",
-      (_label, nextStep) => {
-        const defaultReport = renderReport(baseInventory(templateRoot));
-        const report = renderReport(baseInventory(templateRoot), nextStep);
+    it("never says the CLI installs or stages a /customize copy, and keeps no bare /customize in user-facing prose", () => {
+      const report = renderReport(baseInventory(templateRoot));
+      const next = report.slice(report.indexOf("## Next step"));
 
-        expect(report).toBe(defaultReport);
-        expect(report).toContain(
-          "Open this project in Claude Code and run `/customize`. It reads " +
-            "this report",
-        );
-      },
+      expect(next.replaceAll("/groundwork:customize", "")).not.toContain(
+        "/customize",
+      );
+      expect(next).not.toContain(".groundwork/customize/");
+    });
+  });
+
+  it("names /groundwork:customize everywhere it mentions the skill", () => {
+    const report = renderReport(baseInventory(templateRoot));
+
+    expect(report.replaceAll("/groundwork:customize", "")).not.toContain(
+      "/customize",
     );
-
-    it("replaces the lead sentence with nextStep (its 'Next: ' prefix stripped, first letter upper-cased), keeping the rest of the paragraph", () => {
-      const nextStep =
-        "Next: the current /customize skill is staged at " +
-        ".groundwork/customize/, but Claude Code does not load skills from " +
-        "there -- run the plugin's own /customize.";
-
-      const report = renderReport(baseInventory(templateRoot), nextStep);
-
-      expect(report).not.toContain(
-        "Open this project in Claude Code and run `/customize`.",
-      );
-      expect(report).toContain(
-        "The current /customize skill is staged at .groundwork/customize/, " +
-          "but Claude Code does not load skills from there -- run the " +
-          "plugin's own /customize. It reads this report",
-      );
-    });
   });
 
   it("lists a pack's own divergent file conflicts in a table", () => {
@@ -1236,15 +1231,10 @@ describe("renderReport", () => {
   });
 
   describe("the '+ adopt packs' caps column", () => {
-    // The fixture's 7 skill dirs plus the /customize skill that
-    // countBaselineCaps adds put the Skills baseline AT the cap (8). Drop
-    // one dir so the baseline is 7: an adopt pack of +1 lands exactly on the
-    // cap, +2 tips it over, and a fresh-only pack's +5 would be over it.
-    beforeEach(() => {
-      rmSync(join(templateRoot, ".claude", "skills", "harness-guidance"), {
-        recursive: true,
-      });
-    });
+    // The fixture's 7 skill dirs are the whole Skills baseline: countBaselineCaps
+    // no longer adds a /customize skill, so the baseline is 7. An adopt pack of
+    // +1 lands exactly on the cap (8), +2 tips it over, and a fresh-only pack's
+    // +5 would be over it.
 
     function skillsRow(report: string): string[] {
       const row = report

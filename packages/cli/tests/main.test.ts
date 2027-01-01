@@ -344,12 +344,20 @@ describe("assertAdoptWriteScope", () => {
     ).not.toThrow();
   });
 
-  it("does not throw for a path under <targetDir>/.claude/skills/customize/", () => {
+  it("throws AssertionError for a path under <targetDir>/.claude/skills/customize/: adopt mode no longer copies the skill", () => {
     expect(() =>
       assertAdoptWriteScope(targetDir, [
         join(targetDir, ".claude", "skills", "customize", "SKILL.md"),
       ]),
-    ).not.toThrow();
+    ).toThrow(AssertionError);
+  });
+
+  it("throws AssertionError for a path anywhere else under <targetDir>/.claude/", () => {
+    expect(() =>
+      assertAdoptWriteScope(targetDir, [
+        join(targetDir, ".claude", "settings.json"),
+      ]),
+    ).toThrow(AssertionError);
   });
 
   it("throws AssertionError for a sibling directory sharing a name prefix with the allowed .groundwork scope", () => {

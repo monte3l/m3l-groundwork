@@ -249,8 +249,16 @@ describe("published tarball end-to-end", () => {
     expect(tarballFiles).not.toContain(
       join("tools", "release", "_package-lock.json"),
     );
-    expect(tarballFiles).toContain(
+    // The groundwork plugin ships /customize and the guards, so a fresh
+    // project holds no copy of either.
+    expect(tarballFiles).not.toContain(
       join(".claude", "skills", "customize", "SKILL.md"),
+    );
+    expect(tarballFiles).not.toContain(
+      join(".claude", "hooks", "guard-secret-writes.mjs"),
+    );
+    expect(tarballFiles).toContain(
+      join(".claude", "hooks", "post-edit-verify.mjs"),
     );
 
     // The lock's `updatedAt` and the ledger's `installedAt` are the wall

@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { runCheckUpdate } from "../src/check-update.js";
 import { classifyProject } from "../src/update-classify.js";
 import { buildTheirsTree } from "../src/theirs-tree.js";
@@ -32,7 +32,7 @@ import {
   bootstrapInto as bootstrapBare,
   snapshotTree,
 } from "./add-pack-fixtures.js";
-import { installCustomizeSkill } from "../src/plugin.js";
+import { readCustomizeSkillPayload } from "../src/plugin.js";
 import { loadPack, packsRootDir, serializePackManifest } from "../src/packs.js";
 import {
   LEDGER_PATH,
@@ -65,10 +65,14 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** A real bootstrap: baseline, packs and the `/customize` skill payload. */
+/** A real bootstrap: baseline, packs and a 1.x project copy of the `/customize` skill payload. */
 function bootstrapInto(dir: string, packs: string[] = []): void {
   bootstrapBare(dir, packs);
-  installCustomizeSkill(dir);
+  for (const file of readCustomizeSkillPayload()) {
+    const full = join(dir, ".claude", "skills", "customize", file.name);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, file.bytes);
+  }
 }
 
 /** Every line printed through console.log, joined. */
@@ -166,7 +170,7 @@ describe("runCheckUpdate", () => {
     expect(output()).not.toContain("Update available");
   });
 
-  it("exits 3 and counts the skill files as added when the /customize skill is not installed", () => {
+  it("exits 0 and counts no skill file as added when the project has no /customize copy: the plugin owns the skill", () => {
     bootstrapInto(project);
     rmSync(join(project, ".claude", "skills", "customize"), {
       recursive: true,
@@ -176,9 +180,20 @@ describe("runCheckUpdate", () => {
       { targetDir: project, baseVersion: "1.0.0" },
       { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
     );
-    expect(code).toBe(3);
-    expect(output()).toContain("Update available:");
-    expect(output()).toContain("  new (10)");
+    expect(code).toBe(0);
+    expect(output()).not.toContain("Update available:");
+    expect(output()).not.toContain("  new (10)");
+    expect(output()).not.toContain(".claude/skills/customize");
+  });
+
+  it("keeps a project's own 1.x /customize copy in the preview (unconfirmed plugin): nothing is listed as removed", () => {
+    bootstrapInto(project);
+    const code = runCheckUpdate(
+      { targetDir: project, baseVersion: "1.0.0" },
+      { history: historyWith(currentCoreHashes()), runningVersion: "1.1.0" },
+    );
+    expect(code).toBe(0);
+    expect(output()).not.toMatch(/removed \(\d+\)/);
   });
 
   it("exits 3 with the counts and 'Update available' for a seeded difference", () => {

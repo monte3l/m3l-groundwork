@@ -81,6 +81,8 @@ describe("devcontainer pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
       expect(

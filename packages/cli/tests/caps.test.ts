@@ -65,13 +65,13 @@ describe("countBaselineCaps / countPackBudget", () => {
     return dir;
   }
 
-  it("counts every capped category, adding 1 for /customize on the baseline path", () => {
+  it("counts every capped category, adding nothing for /customize on the baseline path", () => {
     const root = makeRoot();
     try {
       const counts = countBaselineCaps(root);
       expect(counts).toEqual({
         agents: 1,
-        skills: 2, // 1 real skill dir + 1 for /customize
+        skills: 1, // 1 real skill dir, no /customize adjustment any more
         hooks: 2,
         workflows: 1,
         scripts: 2,
@@ -219,18 +219,22 @@ describe("countProjectCaps", () => {
     }
   });
 
-  it("agrees with countBaselineCaps on the real baseline, less the /customize skill that countBaselineCaps adds", () => {
-    const baseline = countBaselineCaps(templatesCoreDir);
-    expect(countProjectCaps(templatesCoreDir)).toEqual({
-      ...baseline,
-      skills: baseline.skills - 1,
-    });
+  it("agrees with countBaselineCaps on the real baseline", () => {
+    expect(countProjectCaps(templatesCoreDir)).toEqual(
+      countBaselineCaps(templatesCoreDir),
+    );
+  });
+
+  it("counts 7 skills and 1 hook for the real baseline: no /customize skill, no guard hooks", () => {
+    const counts = countBaselineCaps(templatesCoreDir);
+    expect(counts.skills).toBe(7);
+    expect(counts.hooks).toBe(1);
   });
 
   it("leaves countBaselineCaps and countPackBudget results unchanged", () => {
     const dir = makeProject();
     try {
-      expect(countBaselineCaps(dir).skills).toBe(3);
+      expect(countBaselineCaps(dir).skills).toBe(2);
       expect(countPackBudget(dir, { x: "y" }).scripts).toBe(4);
     } finally {
       rmSync(dir, { recursive: true, force: true });

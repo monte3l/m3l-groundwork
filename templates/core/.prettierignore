@@ -8,17 +8,16 @@ CHANGELOG.md
 # checkout under here -- without this, prettier double-visits (and can fail
 # on) that copy's own in-progress state, which is a different session's WIP.
 .claude/worktrees/
-# Verbatim copies of the org's guard starters (monte3l/.github, blueprint/files/).
-# Reformatting one would make it a custom copy that a template sync stops
-# refreshing, and a refresh that Prettier then rejects would fail the Format
-# check. The push guard and its helper are one unit: refresh both together.
+# Verbatim copies of guard hooks. Reformatting one would make it a custom copy
+# that an update stops refreshing. The baseline ships none of them since 2.0.0:
+# the first four lines cover a project upgraded from an earlier release that
+# still keeps its copies, and guard-shell-portability.mjs comes with the
+# harness-extras pack. Prettier ignores a path that does not exist.
 .claude/hooks/guard-double-background.mjs
 .claude/hooks/guard-git-push-signed.mjs
 .claude/hooks/guard-secret-writes.mjs
-# Shipped by the harness-extras pack, not the baseline. Prettier ignores a path
-# that does not exist, so this costs nothing when the pack is not installed.
-.claude/hooks/guard-shell-portability.mjs
 bin/lib/signed-range.mjs
+.claude/hooks/guard-shell-portability.mjs
 # What groundwork recorded at bootstrap (a lock, pristine copies of every file it
 # wrote, a pack ledger). The lock and ledger are written by the CLI and by
 # /customize, and the copies must stay byte-identical to what was installed, so

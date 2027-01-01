@@ -5,8 +5,7 @@
 # A realistic pre-existing project, then this repo's own built CLI run against
 # it in adopt mode -- so .groundwork/inventory.json and adoption-report.md are
 # the real handoff /customize's Step 0 reads, not a hand-written imitation.
-# Adopt mode never touches a project file; the one addition it makes is a copy
-# of the /customize skill, removed here so only the plugin under test is in play.
+# Adopt mode writes only under .groundwork/.
 set -eu
 CLI="$(cd "$(dirname "$0")/../../../cli" && pwd)/bin/m3l-groundwork.mjs"
 mkdir -p .claude/agents
@@ -40,4 +39,3 @@ model: opus
 Review the diff.
 MD
 node "$CLI" . >/dev/null
-rm -rf .claude/skills/customize

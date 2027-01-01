@@ -5,7 +5,7 @@
 - `templates/packs/` ships twelve packs, each covering one theme (wiring contract
   and each pack's `adoptNotes` live in `templates/packs/README.md` and its
   `pack.json` files). `harness-extras`: Claude Code session hooks
-  (compaction-handoff hooks, `guard-readonly-bash`). `statusline`: the
+  (compaction-handoff hooks, `inject-decision-gate`, `guard-shell-portability`). `statusline`: the
   `statusLine` renderer and the `subagent-rows` mod (a project-local plugin
   that replaces the deprecated `subagentStatusLine` key); the only pack using
   `wiring.settingsTopLevel`, and in adopt mode `/customize` (not `merge-json`)
@@ -93,7 +93,10 @@
   `statusline` pack it already had: `harness-extras` (the compaction-handoff
   hooks and `guard-readonly-bash`) and `github` (`reviewing-dependabot-prs`,
   `triaging-scan-alerts`, `watching-pr-checks`). It kept every toolchain and
-  CI file as this repo's own, as the first pass did.
+  CI file as this repo's own, as the first pass did. The root keeps its own
+  copies of the guard hooks and of `/customize`, which 2.0.0 no longer writes
+  into projects: the guards must run here without the plugin, and a guard in the
+  plugin stands down where a project has and registers its own copy.
   What **does** already exist independently is `.claude/worktrees/**`,
   created ad hoc whenever a subagent runs with
   `isolation: "worktree"`: a full second checkout of this repo, uncommitted

@@ -46,13 +46,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..");
 const hookPath = join(repoRoot, ".claude", "hooks", "guard-hub-src-writes.mjs");
-const corePath = join(
+const pluginPath = join(
   repoRoot,
-  "templates",
-  "core",
-  ".claude",
+  "packages",
+  "plugin",
   "hooks",
   "guard-hub-src-writes.mjs",
+);
+const pluginManifestPath = join(
+  repoRoot,
+  "packages",
+  "plugin",
+  "hooks",
+  "hooks.json",
 );
 
 const NODE_LOAD_FS_CALL = "requi" + "re(";
@@ -1657,7 +1663,7 @@ function runHook(
 
 describe.each([
   ["root hook", hookPath],
-  ["templates/core hook", corePath],
+  ["plugin hook", pluginPath],
 ])("%s entry point (Bash tool, subprocess)", (_label, scriptPath) => {
   function withFakeProject<T>(run: (fakeProject: string) => T): T {
     const fakeProject = mkdtempSync(join(tmpdir(), "guard-hub-bash-project-"));
@@ -2012,13 +2018,10 @@ describe("templates/core settings.json registers every hook in exec form", () =>
 });
 
 describe.each([
-  ["root", join(repoRoot, ".claude", "settings.json")],
-  [
-    "templates/core",
-    join(repoRoot, "templates", "core", ".claude", "settings.json"),
-  ],
+  ["root settings.json", join(repoRoot, ".claude", "settings.json")],
+  ["the plugin's hooks.json", pluginManifestPath],
 ])(
-  "%s settings.json registers guard-hub-src-writes under Write|Edit AND Bash",
+  "%s registers guard-hub-src-writes under Write|Edit AND Bash",
   (_label, settingsPath) => {
     it("keeps the existing Write|Edit registration", () => {
       const groups = groupsRunning(
@@ -2052,7 +2055,15 @@ describe("hook file count stays the same -- Bash support is added to the existin
     expect(matches).toHaveLength(1);
   });
 
-  it("templates/core's hooks directory still has exactly 10 .mjs files", () => {
+  it("the plugin's hooks directory has exactly the 9 guard .mjs files", () => {
+    const pluginHooksDir = join(repoRoot, "packages", "plugin", "hooks");
+    const mjsFiles = readdirSync(pluginHooksDir).filter((name) =>
+      name.endsWith(".mjs"),
+    );
+    expect(mjsFiles).toHaveLength(9);
+  });
+
+  it("templates/core's hooks directory has only post-edit-verify.mjs", () => {
     const coreHooksDir = join(
       repoRoot,
       "templates",
@@ -2063,7 +2074,7 @@ describe("hook file count stays the same -- Bash support is added to the existin
     const mjsFiles = readdirSync(coreHooksDir).filter((name) =>
       name.endsWith(".mjs"),
     );
-    expect(mjsFiles).toHaveLength(10);
+    expect(mjsFiles).toEqual(["post-edit-verify.mjs"]);
   });
 });
 
@@ -2075,7 +2086,7 @@ describe("hook file count stays the same -- Bash support is added to the existin
  */
 describe.each([
   ["root hook", hookPath],
-  ["templates/core hook", corePath],
+  ["plugin hook", pluginPath],
 ])("%s agent_id requirement (subprocess)", (_label, scriptPath) => {
   const tools = [
     {
@@ -2234,14 +2245,13 @@ describe.each([
   });
 });
 
-describe("templates/core's guard-hub-src-writes.mjs stays a byte-for-byte twin of the root hook", () => {
+describe("the plugin's guard-hub-src-writes.mjs stays a byte-for-byte twin of the root hook", () => {
   /**
    * The root hook carries an SPDX header (shebang, then two `// SPDX-...`
-   * comment lines, then a blank line) that the emitted `templates/core`
-   * copy deliberately omits -- `templates/**` ships brand-neutral into every
-   * bootstrapped project and is exempted from the license-header gate (see
-   * `REUSE.toml`). Stripping exactly that block is the only allowed
-   * difference; everything else must match verbatim.
+   * comment lines, then a blank line) that the plugin's copy deliberately
+   * omits, since it ships brand-neutral into other people's projects.
+   * Stripping exactly that block is the only allowed difference; everything
+   * else must match verbatim.
    */
   function stripRootOnlySpdxHeader(source: string): string {
     const lines = source.split("\n");
@@ -2257,7 +2267,7 @@ describe("templates/core's guard-hub-src-writes.mjs stays a byte-for-byte twin o
 
   it("matches after stripping the root-only SPDX header (drift guard)", () => {
     const rootSource = readFileSync(hookPath, "utf8");
-    const coreSource = readFileSync(corePath, "utf8");
-    expect(stripRootOnlySpdxHeader(rootSource)).toBe(coreSource);
+    const pluginSource = readFileSync(pluginPath, "utf8");
+    expect(stripRootOnlySpdxHeader(rootSource)).toBe(pluginSource);
   });
 });

@@ -38,8 +38,8 @@
  * <name>/` and a projectDir-relative path into it starts with `.claude/`.
  * Instead this hook asks git which working tree actually contains the
  * edited file (`resolveVerifyRoot`, the same "resolve from the file, not the
- * session" approach `guard-branch-isolation.mjs` already uses for the same
- * reason) and scopes every step to that root.
+ * session" approach the plugin's `guard-branch-isolation.mjs` uses for the
+ * same reason) and scopes every step to that root.
  */
 import process from "node:process";
 import path, { dirname, resolve } from "node:path";
@@ -56,10 +56,9 @@ async function readStdin() {
 
 /**
  * Returns a git runner that executes every command with `git -C dir` --
- * same pattern as `guard-branch-isolation.mjs`'s `defaultGitFor`, kept as
- * its own copy here rather than a shared import: each hook stays a single
- * independent file, which keeps this project's hook count easy to reason
- * about against CLAUDE.md's hook budget.
+ * same pattern as `defaultGitFor` in the plugin's
+ * `guard-branch-isolation.mjs`, kept as its own copy here because a project
+ * file cannot import from an installed plugin.
  *
  * @param {string} dir Absolute directory path.
  * @returns {(args: string[]) => string}
@@ -107,7 +106,7 @@ export function defaultGitFor(dir) {
  * outside any git repository (or git isn't available).
  *
  * Walks up to the nearest EXISTING ancestor of `absFile` before shelling
- * out, the same way `guard-branch-isolation.mjs` does: a Write creating a
+ * out, the same way the plugin's `guard-branch-isolation.mjs` does: a Write creating a
  * brand-new nested directory means `git -C <that dir>` would otherwise fail
  * outright ("cannot change to ... No such file or directory").
  *

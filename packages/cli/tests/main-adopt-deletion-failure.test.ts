@@ -22,19 +22,10 @@ import { join } from "node:path";
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [] as string[],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 
 const { rmSyncMock } = vi.hoisted(() => ({ rmSyncMock: vi.fn() }));
@@ -89,12 +80,6 @@ describe("runAdopt -- deletion-step failures (item 2: deletions run inside the w
     rmSyncMock.mockImplementation((...args: Parameters<typeof realRmSync>) =>
       realRmSync(...args),
     );
-    installCustomizeSkillGuardedMock.mockReset();
-    installCustomizeSkillGuardedMock.mockImplementation(() => ({
-      filesWritten: [],
-      location: "claude" as const,
-    }));
-    installCustomizeSkillMock.mockClear();
     gitInitMock.mockClear();
     runInstallMock.mockClear();
     targetDir = mkdtempSync(join(tmpdir(), "adopt-deletion-fail-"));

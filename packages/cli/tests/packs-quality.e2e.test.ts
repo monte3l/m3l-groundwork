@@ -81,6 +81,8 @@ describe("quality pack end-to-end", () => {
         "$schema",
         "attribution",
         "permissions",
+        "extraKnownMarketplaces",
+        "enabledPlugins",
         "hooks",
       ]);
 
@@ -147,7 +149,7 @@ describe("harness-extras + statusline + quality packs co-installed end-to-end", 
       for (const relPath of [
         join(".claude", "hooks", "write-compact-handoff.mjs"),
         join(".claude", "hooks", "reinject-compact-handoff.mjs"),
-        join(".claude", "hooks", "guard-readonly-bash.mjs"),
+        join(".claude", "hooks", "inject-decision-gate.mjs"),
         join(".claude", "hooks", "statusline.mjs"),
       ]) {
         expect(existsSync(join(targetDir, relPath))).toBe(true);

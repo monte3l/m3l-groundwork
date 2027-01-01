@@ -116,8 +116,8 @@ function inspect(path: string, advice: string): Stats | undefined {
 }
 
 /**
- * The refusal {@link assertNotSymlink}, {@link assertDirectoryComponent},
- * {@link assertFileDestination} and {@link assertNotDirectory} throw for a
+ * The refusal {@link assertNotSymlink}, {@link assertDirectoryComponent} and
+ * {@link assertFileDestination} throw for a
  * fact about the project (a symlink, a non-directory, a directory where a
  * file goes) -- as opposed to a failure to inspect the path, which stays a
  * plain `Error`. Its message is unchanged (`refusing to ...`).
@@ -201,6 +201,22 @@ export function assertDirectoryComponent(path: string, advice: string): void {
 }
 
 /**
+ * Throws when `path` exists and is a real directory, which a file write
+ * would fail on only after earlier writes had landed. A missing path, a
+ * file, or a symlink passes. Uses `lstat`. Private: its one caller,
+ * `assertFileDestination` below, refuses a symlink first, then calls it.
+ * `advice` ends the message after `--`, as in `assertNotSymlink`.
+ */
+function assertNotDirectory(path: string, advice: string): void {
+  const stat = inspect(path, advice);
+  if (stat?.isDirectory() === true) {
+    throw new FsGuardRefusal(
+      `refusing to write a file over a directory: ${path} -- ${advice}`,
+    );
+  }
+}
+
+/**
  * Throws when `path` exists and cannot be written as a plain file -- a
  * symlink (dangling or not), which a write would follow, or a directory,
  * which a write would fail on only after earlier writes had landed. A
@@ -222,34 +238,6 @@ export function assertDirectoryComponent(path: string, advice: string): void {
 export function assertFileDestination(path: string, advice: string): void {
   assertNotSymlink(path, advice);
   assertNotDirectory(path, advice);
-}
-
-/**
- * Throws when `path` exists and is a real directory, which a file write
- * would fail on only after earlier writes had landed. A missing path, a
- * file, or a symlink passes -- for a destination whose writer replaces a
- * symlink rather than following it (fresh mode's `/customize` install),
- * this is the one shape left to refuse up front. Uses `lstat`.
- *
- * @param advice - What the message ends with after `--`, same convention as
- *   {@link assertNotSymlink}'s.
- * @throws `Error` naming `path` when it is a directory, or when it cannot be
- *   inspected (the original chained as `cause`).
- *
- * @example
- * ```ts
- * import { assertNotDirectory, FRESH_SYMLINK_ADVICE } from "./fs-guard.js";
- *
- * assertNotDirectory("/work/app/.claude/skills/customize/SKILL.md", FRESH_SYMLINK_ADVICE);
- * ```
- */
-export function assertNotDirectory(path: string, advice: string): void {
-  const stat = inspect(path, advice);
-  if (stat?.isDirectory() === true) {
-    throw new FsGuardRefusal(
-      `refusing to write a file over a directory: ${path} -- ${advice}`,
-    );
-  }
 }
 
 /**

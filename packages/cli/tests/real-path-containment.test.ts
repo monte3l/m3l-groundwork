@@ -103,14 +103,23 @@ describe("isPathContained", () => {
 });
 
 describe("assertAdoptWriteScope on a real tree", () => {
-  it("accepts a destination under real .groundwork and .claude/skills/customize", () => {
+  it("accepts a destination under a real .groundwork", () => {
     mkdirSync(join(root, ".groundwork"));
     expect(() => {
       assertAdoptWriteScope(root, [
         ".groundwork/inventory.json",
-        ".claude/skills/customize/SKILL.md",
+        ".groundwork/packs/quality/pack.json.staged",
       ]);
     }).not.toThrow();
+  });
+
+  it("refuses a destination under a real .claude/skills/customize: adopt mode no longer writes there", () => {
+    mkdirSync(join(root, ".claude", "skills", "customize"), {
+      recursive: true,
+    });
+    expect(() => {
+      assertAdoptWriteScope(root, [".claude/skills/customize/SKILL.md"]);
+    }).toThrow(AssertionError);
   });
 
   it("accepts a target directory reached through a symlink", () => {
@@ -128,11 +137,11 @@ describe("assertAdoptWriteScope on a real tree", () => {
     }).toThrow(AssertionError);
   });
 
-  it("refuses a .claude/skills that is a symlink out of the project", () => {
-    mkdirSync(join(root, ".claude"));
-    symlinkSync(outside, join(root, ".claude", "skills"));
+  it("refuses a .groundwork/packs that is a symlink out of the project", () => {
+    mkdirSync(join(root, ".groundwork"));
+    symlinkSync(outside, join(root, ".groundwork", "packs"));
     expect(() => {
-      assertAdoptWriteScope(root, [".claude/skills/customize/SKILL.md"]);
+      assertAdoptWriteScope(root, [".groundwork/packs/quality/pack.json"]);
     }).toThrow(AssertionError);
   });
 

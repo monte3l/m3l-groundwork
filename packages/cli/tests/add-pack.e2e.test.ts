@@ -203,10 +203,10 @@ describe("--add-pack end-to-end", () => {
       const dir = copyOf(bootstrappedBase);
       const before = snapshotTree(dir);
       // The files the contract names, so the guard cannot pass vacuously.
+      expect(before.has(join(".claude", "settings.json"))).toBe(true);
       expect(
         before.has(join(".claude", "skills", "customize", "SKILL.md")),
-      ).toBe(true);
-      expect(before.has(join(".claude", "settings.json"))).toBe(true);
+      ).toBe(false);
       expect(before.has(join("bin", "lib", "verify-steps.packs.json"))).toBe(
         true,
       );
@@ -261,7 +261,7 @@ describe("--add-pack end-to-end", () => {
       );
       expect(result.stdout).toMatch(/^project:/m);
       expect(result.stdout).toMatch(
-        /^next: run \/customize add-pack quality$/m,
+        /^next: run \/groundwork:customize add-pack quality \(install the groundwork plugin first: claude plugin marketplace add monte3l\/m3l-plugins, then claude plugin install groundwork@monte3l --scope project\)$/m,
       );
     });
 
@@ -291,7 +291,7 @@ describe("--add-pack end-to-end", () => {
       expect(result.stdout).toMatch(/^add-pack github: staged /m);
       expect(result.stdout).toMatch(/^add-pack quality: staged /m);
       expect(result.stdout).toMatch(
-        /^next: run \/customize add-pack github quality$/m,
+        /^next: run \/groundwork:customize add-pack github quality \(install the groundwork plugin first: /m,
       );
     });
 
@@ -424,7 +424,9 @@ describe("--add-pack end-to-end", () => {
       expect(plan.origin.kind).toBe("adopted");
       expect(plan.requiredMode).toBe("adopt");
       expect(result.stdout).toMatch(/^add-pack github: staged /m);
-      expect(result.stdout).toMatch(/^next: .*\/customize add-pack github$/m);
+      expect(result.stdout).toMatch(
+        /^next: run \/groundwork:customize add-pack github \(install the groundwork plugin first: /m,
+      );
     });
 
     it("refuses a fresh-only pack (publishing) and leaves the tree byte-identical", () => {

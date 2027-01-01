@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "name": "harness-extras",
-  "description": "Adds Claude Code session ergonomics on top of the baseline: a pair of hooks that carry a work summary across a context-window compaction, and a hook that blocks non-read-only Bash commands from read-only review spokes, and the org's shell portability guard, which blocks a Bash command that is certain to fail in zsh or on macOS. The status line is the separate `statusline` pack.",
-  "summary": "Compaction carry-over hooks and Bash safety guards",
+  "description": "Adds Claude Code session ergonomics on top of the baseline: a pair of hooks that carry a work summary across a context-window compaction, a prompt hook that reminds the session to choose a branch and a pull request path before it changes code, and the org's shell portability guard, which blocks a Bash command that is certain to fail in zsh or on macOS. The status line is the separate `statusline` pack.",
+  "summary": "Compaction carry-over, decision gate and shell guard",
   "modes": ["fresh", "adopt"],
   "budget": {
     "agents": 0,
@@ -11,14 +11,22 @@
     "workflows": 0,
     "scripts": 0
   },
-  "requires": {
-    "paths": [
-      ".claude/hooks/lib/agent-roster.mjs",
-      ".claude/hooks/lib/hook-context.mjs"
-    ]
-  },
   "wiring": {
     "settings": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "node",
+              "args": [
+                "${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-decision-gate.mjs"
+              ],
+              "timeout": 30
+            }
+          ]
+        }
+      ],
       "PreCompact": [
         {
           "hooks": [
@@ -56,15 +64,6 @@
               "type": "command",
               "command": "node",
               "args": [
-                "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-readonly-bash.mjs"
-              ],
-              "onFailure": "block",
-              "timeout": 30
-            },
-            {
-              "type": "command",
-              "command": "node",
-              "args": [
                 "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-shell-portability.mjs"
               ],
               "onFailure": "block",
@@ -77,5 +76,5 @@
     "packageScripts": {},
     "verifySteps": []
   },
-  "adoptNotes": "The compaction hooks install anywhere a .claude/ directory exists, but guard-readonly-bash.mjs imports .claude/hooks/lib/agent-roster.mjs (the baseline's list of writer spokes) and .claude/hooks/lib/hook-context.mjs -- copy both alongside it in an adopted project, or skip that one hook. It carries onFailure block, so a missing helper blocks every read-only spoke's Bash call until it is fixed. The PreCompact hook writes tmp/compact-handoff-<session_id>.json under the git worktree the session runs in (from the hook payload's cwd, since CLAUDE_PROJECT_DIR does not follow a session into a linked worktree) -- fresh mode's baseline .gitignore already lists tmp/ unconditionally, but an adopted project's own .gitignore was never touched by adopt mode, so add tmp/ there too before this pack's hooks run, or the handoff artifact can end up committed. The size-ratchet gate and the type-design-analyzer agent that used to ship here are now the separate `quality` pack. The status line that used to ship here is now the separate `statusline` pack, so installing this one never touches a project's own `statusLine` setting. guard-readonly-bash.mjs judges a read-only spoke's Bash command against an ALLOWLIST of read verbs (the baseline's own toolchain: pnpm, npm, eslint, prettier, tsc, vitest, knip, publint, attw, plus git subcommands for reading and the usual shell readers), so in an adopted project on yarn, make, jest or biome a read-only spoke is blocked from running those directly: have it call a package.json script (pnpm <script> and npm run <script> still pass) or add the verb to READ_ONLY_VERBS in the copied hook. A script file run through node or a package script is not inspected, so the guard raises the bar and proves nothing. guard-shell-portability.mjs is the org's verbatim starter (monte3l/.github, blueprint/files/) and needs nothing else. It reads SHELL and the platform, so it only fires under zsh or on macOS, and it carries onFailure block like the baseline's guards: an unreadable payload blocks every Bash call until the entry is removed. In an adopted project, add .claude/hooks/guard-shell-portability.mjs to .prettierignore: it is a verbatim copy, and reformatting it would make it a custom copy that no sync refreshes."
+  "adoptNotes": "The compaction hooks install anywhere a .claude/ directory exists. The PreCompact hook writes tmp/compact-handoff-<session_id>.json under the git worktree the session runs in (from the hook payload's cwd, since CLAUDE_PROJECT_DIR does not follow a session into a linked worktree) -- fresh mode's baseline .gitignore already lists tmp/ unconditionally, but an adopted project's own .gitignore was never touched by adopt mode, so add tmp/ there too before this pack's hooks run, or the handoff artifact can end up committed. inject-decision-gate.mjs is a UserPromptSubmit hook that needs nothing else: when a prompt reads like a change, it adds a reminder to choose a branch and a pull request path first, and names the starting-work skill and guard-branch-isolation, which an adopted project may not have. It reads the current branch with git, never blocks, and exits 0 on any failure. Before 2.0.0 it was part of the baseline, and guard-readonly-bash.mjs was part of this pack; the groundwork Claude Code plugin now runs guard-readonly-bash and the other guard hooks. The size-ratchet gate and the type-design-analyzer agent that used to ship here are now the separate `quality` pack. The status line that used to ship here is now the separate `statusline` pack, so installing this one never touches a project's own `statusLine` setting. guard-shell-portability.mjs is the org's verbatim starter (monte3l/.github, blueprint/files/) and needs nothing else. It reads SHELL and the platform, so it only fires under zsh or on macOS, and it carries onFailure block like the groundwork plugin's guards: an unreadable payload blocks every Bash call until the entry is removed. In an adopted project, add .claude/hooks/guard-shell-portability.mjs to .prettierignore: it is a verbatim copy, and reformatting it would make it a custom copy that no sync refreshes."
 }

@@ -23,6 +23,7 @@ import type { UpdateAction, UpdateFileEntry } from "../src/update-classify.js";
 import { classifyProject } from "../src/update-classify.js";
 import type { TemplateHistory } from "../src/template-history.js";
 import { sha } from "./update-base-fixtures.js";
+import { buildTgz, fakeNpmPack, packageFiles } from "./tarball-fixtures.js";
 import { bootstrapFresh, simulateOlder } from "./update-classify-fixtures.js";
 import { templatesCoreDir } from "../src/main.js";
 import { restoreDotfilePath } from "../src/assets.js";
@@ -168,6 +169,12 @@ function run(
     {
       history: built,
       runningVersion: "99.0.0",
+      // --base-version with --fetch-base always fetches the base release, so
+      // serve it from a fixture tarball: a unit test must not reach npm (and
+      // fails in a sandbox that cannot).
+      runNpm: fakeNpmPack(
+        buildTgz(packageFiles({ "templates/core/package.json": "{}\n" })),
+      ),
       ...(classify === undefined ? {} : { classify }),
     },
   );

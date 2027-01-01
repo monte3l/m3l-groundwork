@@ -68,19 +68,10 @@ writeFileSync(
 
 const gitInitMock = vi.fn();
 const runInstallMock = vi.fn();
-const installCustomizeSkillMock = vi.fn(() => ({ filesWritten: [] }));
-const installCustomizeSkillGuardedMock = vi.fn(() => ({
-  filesWritten: [],
-  location: "claude" as const,
-}));
 
 vi.mock("../src/git.js", () => ({
   gitInit: gitInitMock,
   runInstall: runInstallMock,
-}));
-vi.mock("../src/plugin.js", () => ({
-  installCustomizeSkill: installCustomizeSkillMock,
-  installCustomizeSkillGuarded: installCustomizeSkillGuardedMock,
 }));
 vi.mock("../src/packs.js", async (importOriginal) => {
   const actual = await importOriginal<typeof PacksModule>();
@@ -104,8 +95,6 @@ describe("prototype-sensitive wiring key stops both CLI modes before any write (
     targetDir = mkdtempSync(join(tmpdir(), "main-proto-bad-target-"));
     gitInitMock.mockClear();
     runInstallMock.mockClear();
-    installCustomizeSkillMock.mockClear();
-    installCustomizeSkillGuardedMock.mockClear();
   });
 
   afterEach(() => {

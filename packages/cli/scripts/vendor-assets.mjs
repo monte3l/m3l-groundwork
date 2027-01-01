@@ -75,6 +75,7 @@ if (mode === "clean") {
   for (const source of [
     join(templates, "core"),
     join(plugin, "skills"),
+    join(plugin, "hooks"),
     license,
   ]) {
     if (!existsSync(source)) {
@@ -96,6 +97,12 @@ if (mode === "clean") {
   copyEscaped(
     join(plugin, "src"),
     join(pkgRoot, "plugin", "src"),
+    escapeDotfileName,
+  );
+  // --update refreshes the guard copies an upgraded project still keeps.
+  copyEscaped(
+    join(plugin, "hooks"),
+    join(pkgRoot, "plugin", "hooks"),
     escapeDotfileName,
   );
   cpSync(license, vendoredLicense);
