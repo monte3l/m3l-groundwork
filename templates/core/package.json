@@ -31,7 +31,7 @@
     "check:exports": "node bin/check-exports.mjs",
     "check:node-version": "node bin/check-node-version.mjs",
     "verify": "node bin/verify.mjs",
-    "prepare": "lefthook install"
+    "prepare": "node bin/install-hooks.mjs"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
