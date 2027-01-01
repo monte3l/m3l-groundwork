@@ -54,9 +54,13 @@ ruleset is active. Every change lands through a pull request whose `verify`
 are resolved, and whose commits are all signed. `CodeQL` is not a required
 check: the `code_scanning` rule (merge protection) blocks a pull request with
 a new error-level or high-or-critical security alert, because CodeQL default
-setup never reports on a merge-queue commit. Each required check is matched on
-both its name and its producing app (`integration_id`), so a same-named status
-from a different app doesn't satisfy it.
+setup never reports on a merge-queue commit. GitHub
+[does not apply the CodeQL rule](https://docs.github.com/en/code-security/concepts/code-scanning/merge-protection#exceptions-and-limitations)
+to a Dependabot pull request that default setup analyzes, or to a merge queue
+group. An alert there does not stop the merge, but `main` is scanned after it.
+Each required check is matched on both its name and its producing app
+(`integration_id`), so a same-named status from a different app doesn't satisfy
+it.
 
 Three choices are deliberate, not defaults. **Approvals are 1**: the two org
 owners approve each other's PRs. The most recent push must be approved by
