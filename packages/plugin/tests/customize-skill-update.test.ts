@@ -213,6 +213,57 @@ describe("update.md -- decisions", () => {
   });
 });
 
+// A project that takes the package.json `prepare` line without bin/install-hooks.mjs
+// fails its next fresh install (M3L-442), so step 6 must treat the two as one set.
+describe("update.md -- the install-hooks set (M3L-442)", () => {
+  const step6 = update.slice(
+    update.indexOf("6. **Confirm"),
+    update.indexOf("7. **Branch"),
+  );
+  const phrase =
+    "Treat `bin/install-hooks.mjs` and the `package.json` entry as one set too";
+  const start = step6.indexOf(phrase);
+  const end = step6.indexOf("Ask per pack too", start);
+  const paragraph =
+    start === -1 ? "" : step6.slice(start, end === -1 ? undefined : end);
+
+  it("is a paragraph of step 6 that asks once for the set", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(paragraph).toMatch(/ask once/i);
+  });
+
+  it("names the new script and prepare, and gives the reason", () => {
+    expect(paragraph).toContain("node bin/install-hooks.mjs");
+    expect(paragraph).toContain("prepare");
+    expect(paragraph).toContain("pnpm verify");
+    expect(paragraph).toMatch(/fresh `?pnpm install/i);
+    expect(paragraph).toContain("Cannot find module");
+  });
+
+  it("offers both, neither, or package.json with the project's own prepare line", () => {
+    expect(paragraph).toMatch(/take both/i);
+    expect(paragraph).toMatch(/leave both/i);
+    expect(paragraph).toMatch(/package\.json[^.]*own `?prepare/i);
+  });
+
+  it("never writes the new prepare line while the file is missing", () => {
+    expect(paragraph).toMatch(/never write[^.]*prepare[^.]*missing/i);
+  });
+
+  it("gives a declined file no --kept in step 10, so a later update offers it again", () => {
+    expect(paragraph).toMatch(/declined[^.]*no `?--kept/i);
+    expect(paragraph).toContain("step 10");
+    expect(paragraph).toMatch(/later update[^.]*offers? it again/i);
+  });
+
+  it("gives the recovery for a project already in that state", () => {
+    expect(paragraph).toMatch(/take the file/i);
+    expect(paragraph).toContain("lefthook install");
+    expect(paragraph).toMatch(/set `?prepare`? back/i);
+  });
+});
+
 describe("update.md -- applying", () => {
   it("creates groundwork/update-<base>-to-<cli> with git switch -c before applying", () => {
     expect(update).toContain("groundwork/update-<base>-to-<cli>");
