@@ -119,9 +119,9 @@ comment, every job has a `timeout-minutes`, and top-level `permissions` are
 either `{}` or read-only (`contents: read` in `ci`, `commit-lint`,
 `dependency-review`, `labeler`, `reuse`, `scancode` and `workflow-lint`;
 `read-all` in `scorecard`), then widened per job. `dependabot.yml`
-covers `github-actions` and three pinned-tool npm directories
+covers `github-actions` and four pinned-tool npm directories
 (`tools/release`,
-`templates/packs/publishing/files/tools/release` and
+`templates/packs/publishing/files/tools/release`, `tools/claude` and
 `tools/mutation`). Community files at the root: `README`,
 `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `GOVERNANCE`, `ROADMAP`,
 `LICENSE`, plus `.editorconfig` and `.gitattributes` (check with `ls -a`;
