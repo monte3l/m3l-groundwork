@@ -39,7 +39,7 @@
     "eval": "node bin/eval.mjs",
     "replay": "node bin/replay.mjs",
     "verify": "node bin/verify.mjs",
-    "prepare": "lefthook install"
+    "prepare": "node bin/install-hooks.mjs"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

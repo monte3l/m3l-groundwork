@@ -4,17 +4,15 @@ paths:
   - ".github/workflows/supply-chain.yml"
   - ".github/workflows/reuse.yml"
   - ".github/workflows/workflow-lint.yml"
-  - ".github/workflows/gitleaks.yml"
   - ".github/workflows/secret-scan.yml"
   - ".github/workflows/security-audit.yml"
   - ".github/workflows/dependency-review.yml"
   - ".github/dependency-review-config.yml"
-  - ".gitleaks.toml"
   - ".betterleaks.toml"
   - "osv-scanner.toml"
 ---
 
-# Security scan workflow rules (Scorecard, OSV-Scanner, REUSE, Gitleaks, Betterleaks, audit)
+# Security scan workflow rules (Scorecard, OSV-Scanner, REUSE, Betterleaks, audit)
 
 > Split out of `.claude/rules/ci.md` so it loads only when you edit the
 > scanning workflows or their config. The rules that hold for every workflow
@@ -49,28 +47,21 @@ paths:
   header extensions, never that REUSE itself is satisfied), and
   `workflow-lint.yml` runs actionlint and zizmor on any change to a workflow;
   both are copied from the org's `workflow-templates/` and neither is a
-  required check. `gitleaks.yml` runs
-  `gitleaks/gitleaks-action` (secret scanning) on the same
-  push/PR/weekly/dispatch shape as `scorecard.yml`, and is a required check on
-  `main`'s ruleset (the full list is in `.claude/rules/git-workflow.md`;
-  CodeQL gates through code-scanning merge protection, not a check). Its
-  `GITLEAKS_VERSION` is pinned above the action's own stale built-in
-  default and Dependabot doesn't track it, so bump it by hand periodically;
-  `GITLEAKS_LICENSE` (a free org license, required because this repo is
-  org-owned) is an org-level secret set up outside this repo.
-  `.gitleaks.toml` allowlists `generic-api-key` for
-  `packages/cli/data/template-history.json` alone: it maps template paths to
-  sha256 digests, and a path containing a word like `api` or `secret` next to
-  a digest reads as a key. Do not widen it, and expect any new generated file
-  that pairs names with digests to need the same scoped entry.
-- `secret-scan.yml` runs Betterleaks beside Gitleaks and is not a required
-  check. It is a copy of the org's `workflow-templates/secret-scan.yml`, so
+  required check.
+- `secret-scan.yml` runs Betterleaks (secret scanning) on every pull request and
+  push to `main`, weekly and on demand, and needs no secret. Its `Secret scan`
+  job is a required check on `main`'s ruleset (the full list is in
+  `.claude/rules/git-workflow.md`; CodeQL gates through code-scanning merge
+  protection, not a check), so keep the job name. It is a copy of the org's `workflow-templates/secret-scan.yml`, so
   change it there. A pull request scans only its own commits, so scan the full
   history by hand before changing a filter. Dependabot does not track
   `BETTERLEAKS_VERSION` and `BETTERLEAKS_SHA256`: bump them by hand, together.
-  `.betterleaks.toml` repeats the `template-history.json` exception of
-  `.gitleaks.toml`, only for a value that is a bare sha256, and allows one
-  design-token name by digest. Keep the two files in step.
+  `.betterleaks.toml` skips `generic-api-key` for
+  `packages/cli/data/template-history.json` alone, and only for a value that is
+  a bare sha256: the file maps template paths to digests, and a path containing
+  a word like `api` or `secret` next to a digest reads as a key. It also allows
+  one design-token name by digest. Do not widen it, and expect any new generated
+  file that pairs names with digests to need the same scoped entry.
 - `security-audit.yml` runs `pnpm audit --audit-level=high` daily (and on
   dispatch) and opens one `security`-labelled issue if it fails. Root
   Dependabot has npm updates off on purpose and Dependency Review only sees

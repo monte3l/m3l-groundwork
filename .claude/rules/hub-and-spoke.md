@@ -150,7 +150,7 @@ with the helper missing or older, a command that looks like a `git push` is
 blocked and every other command passes. All of these are local, best-effort
 checks and not a security boundary: a command built at run time (a variable, a
 sourced script) or a secret split over several lines gets past them, and the
-signed-commits ruleset, Gitleaks and the DCO check are what hold.
+signed-commits ruleset, the secret scan and the DCO check are what hold.
 `guard-secret-writes` is also registered for `NotebookEdit` and `Bash`, as in the org's settings starter. `guard-hub-src-writes`,
 `guard-git-push-signed` and `guard-double-background` are on `Bash`, so a
 missing `node` blocks every `Bash` call until fixed. `permissions.deny` carries `Read(./.env)`,

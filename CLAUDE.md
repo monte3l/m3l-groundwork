@@ -145,7 +145,7 @@ What is deliberately out of scope, and the GitHub settings that live outside the
   missing `user.signingkey`. Do not set `commit.gpgsign=false`, because `main` rejects the commit, and
   a hook refuses an unsigned `git push` while signing is on.
 - **Every change lands through a pull request** with one approval, resolved threads and green
-  `verify`, `Dependency Review`, `Gitleaks`, `DCO sign-off`, `Commit lint` and `Replay` checks.
+  `verify`, `Dependency Review`, `Secret scan`, `DCO sign-off`, `Commit lint` and `Replay` checks.
   `CodeQL` gates through code-scanning merge protection.
 - The merge queue squashes each pull request and tests it on top of `main`. The branch need not be
   up to date, and the title becomes the commit release-please reads.
@@ -168,8 +168,8 @@ The pipeline is in `.claude/rules/releases.md`.
 
 - Never write a secret, a token or a key into a file, a log or a test fixture.
   `guard-secret-writes.mjs` refuses the ones it recognises.
-- The guards are local, best-effort checks and not a security boundary. The `main` ruleset, Gitleaks
-  and the DCO check are what hold.
+- The guards are local, best-effort checks and not a security boundary. The `main` ruleset, the
+  secret scan and the DCO check are what hold.
 
 ## Definition of Done
 

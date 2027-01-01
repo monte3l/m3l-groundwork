@@ -26,9 +26,7 @@ opened several PRs that had the shape of automated "good first issue"
 farming (a thin, low-signal profile bulk-forking many unrelated repos in a
 tight window). Issues stay open to everyone; a contribution starts as an
 issue, and a collaborator opens the PR (see CONTRIBUTING.md's "Small tasks
-for newcomers"). This also simplifies the fork-PR secrets question:
-`gitleaks.yml`'s license secret no longer needs to handle a fork-originated PR
-run at all, since one is not expected (the workflow has no fork guard of its own).
+for newcomers").
 Conventional Commits, enforced by the `commit-msg` hook
 (`bin/lint-commit.mjs`) -- same convention `templates/core` emits into every
 bootstrapped project. Add a `Co-Authored-By:` trailer when Claude authored or
@@ -51,14 +49,18 @@ repository ruleset named `main` enforces the rest. It targets
 `~DEFAULT_BRANCH` with an empty `bypass_actors` list -- nobody, the org owner
 included, can push to `main` directly, force-push it, or delete it while the
 ruleset is active. Every change lands through a pull request whose `verify`
-(the aggregator), `Dependency Review`, `Gitleaks`, `DCO sign-off`,
+(the aggregator), `Dependency Review`, `Secret scan`, `DCO sign-off`,
 `Commit lint` and `Replay` checks are green, which has one approval, whose review threads
 are resolved, and whose commits are all signed. `CodeQL` is not a required
 check: the `code_scanning` rule (merge protection) blocks a pull request with
 a new error-level or high-or-critical security alert, because CodeQL default
-setup never reports on a merge-queue commit. Each required check is matched on
-both its name and its producing app (`integration_id`), so a same-named status
-from a different app doesn't satisfy it.
+setup never reports on a merge-queue commit. GitHub
+[does not apply the CodeQL rule](https://docs.github.com/en/code-security/concepts/code-scanning/merge-protection#exceptions-and-limitations)
+to a Dependabot pull request that default setup analyzes, or to a merge queue
+group. An alert there does not stop the merge, but `main` is scanned after it.
+Each required check is matched on both its name and its producing app
+(`integration_id`), so a same-named status from a different app doesn't satisfy
+it.
 
 Three choices are deliberate, not defaults. **Approvals are 1**: the two org
 owners approve each other's PRs. The most recent push must be approved by
