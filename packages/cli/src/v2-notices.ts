@@ -63,8 +63,9 @@ export interface V2NoticeFacts {
   /** How many hook copies the project's lock records (see {@link lockOwnedHookCopies}). */
   readonly lockOwnedHookCopies: number;
   /**
-   * The run writes or stages the baseline's decision gate hook, or the lock
-   * records it as an installed core file.
+   * The project's lock records the decision gate hook
+   * ({@link DECISION_GATE_HOOK_PATH}) as an installed core file. A run that
+   * writes or stages the hook does not set it on its own.
    */
   readonly decisionGate: boolean;
   /** The running Node version (`process.versions.node`), with or without a leading `v`. */
@@ -74,8 +75,10 @@ export interface V2NoticeFacts {
 const HOOKS_PREFIX = ".claude/hooks/";
 
 /**
- * The baseline's decision gate hook, which 2.0.0 replaces with
- * guard-readonly-bash and moves to the harness-extras pack.
+ * The decision gate hook an earlier baseline installed as a core file, which
+ * 2.0.0 replaces with guard-readonly-bash and moves to the harness-extras
+ * pack. The current baseline no longer ships it, so only a lock entry with
+ * source `core` and status `installed` marks a project that owns it.
  *
  * @example
  * ```ts

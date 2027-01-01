@@ -135,7 +135,8 @@ export function checkUntouchedPlan({ repo, command, plan, packs }) {
  * hash. A file that holds local changes (a merge, or pack wiring the update
  * left in place) keeps its base's hash by design, so only its presence is
  * checked. Nothing `previous` (the records before the apply) held may vanish
- * unless the update removed the file.
+ * unless the update removed the file, or, for the ledger, the lock now
+ * records it as a baseline file.
  *
  * @param {{repo: string, command: string, version: string, lock?: {invalid?: string, baseVersion?: string, files?: Array<object>}, ledger?: {invalid?: string, packs?: Array<object>}, previous?: {lock?: {files?: Array<object>}, ledger?: {packs?: Array<object>}}, plan?: {files?: Array<object>}, ops: Array<object>, tree: object}} run
  */
@@ -206,6 +207,11 @@ export function checkUpgradeRecords({
   if (ledger?.invalid !== undefined) report(`the ledger: ${ledger.invalid}`);
   else {
     const packs = ledger?.packs ?? [];
+    // A file that moved from a pack to the baseline leaves the ledger, and
+    // the lock records it as core instead.
+    const inBaseline = paths(
+      installed(lock).filter((file) => file.source === "core"),
+    );
     for (const pack of packs)
       for (const file of pack.files ?? [])
         if (file.sha256 !== null)
@@ -219,8 +225,8 @@ export function checkUpgradeRecords({
       lost(
         `the ledger (${before.name})`,
         paths(before.files ?? []),
-        [...(after.files ?? []), ...(after.dropped ?? [])].map((file) =>
-          typeof file === "string" ? file : file.path,
+        [...(after.files ?? []), ...(after.dropped ?? []), ...inBaseline].map(
+          (file) => (typeof file === "string" ? file : file.path),
         ),
       );
     }

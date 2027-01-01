@@ -288,7 +288,7 @@ describe("pluginHooksJson", () => {
       expect(arg.startsWith(`${PLUGIN_PREFIX}/hooks/`)).toBe(true);
       expect(sync.PLUGIN_HOOKS).toContain(arg.split("/").pop());
     }
-    for (const name of ["inject-decision-gate.mjs", "post-edit-verify.mjs"]) {
+    for (const name of ["post-edit-verify.mjs"]) {
       // The baseline does register them, so their absence is a real filter.
       expect(
         registrations(baselineSettings.hooks, name).length,
@@ -460,6 +460,13 @@ const PAYLOADS: Record<string, (repo: string) => Record<string, unknown>> = {
     tool_name: "Bash",
     tool_input: { command: "echo x > src/a.ts" },
   }),
+  // The agent_type names a read-only agent present in the fixture's roster.
+  "guard-readonly-bash.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "echo x > src/a.ts" },
+    agent_type: "code-reviewer",
+    agent_id: "x",
+  }),
   // Dotenv names are built by concatenation so this file never names one.
   "guard-secret-writes.mjs|Write|Edit": write("." + "env", "X=1"),
   "guard-secret-writes.mjs|Bash": () => ({
@@ -618,6 +625,13 @@ const BENIGN: Record<string, (repo: string) => Record<string, unknown>> = {
   "guard-hub-src-writes.mjs|Bash": () => ({
     tool_name: "Bash",
     tool_input: { command: "echo hello" },
+  }),
+  // A read the read-only agent's allowlist permits.
+  "guard-readonly-bash.mjs|Bash": () => ({
+    tool_name: "Bash",
+    tool_input: { command: "git diff" },
+    agent_type: "code-reviewer",
+    agent_id: "x",
   }),
   "guard-secret-writes.mjs|Write|Edit": write("docs/a.md", "# hello\n"),
   "guard-secret-writes.mjs|Bash": () => ({

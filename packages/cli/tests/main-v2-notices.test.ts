@@ -179,6 +179,46 @@ describe("main: 2.0.0 notices", () => {
     );
   }
 
+  /** Rewrites the lock so the gate hook is recorded under `source`, or not at all. */
+  function setDecisionGateInLock(
+    dir: string,
+    record: { source: string; status: "installed" | "kept" } | undefined,
+  ): void {
+    const lock = parseLock(readFileSync(join(dir, LOCK_FILE), "utf8"));
+    const files = lock.files.filter(
+      (file) => file.path !== DECISION_GATE_HOOK_PATH,
+    );
+    if (record) {
+      files.push({
+        path: DECISION_GATE_HOOK_PATH,
+        source: record.source,
+        baseSha256: "0".repeat(64),
+        status: record.status,
+      });
+    }
+    writeFileSync(
+      join(dir, LOCK_FILE),
+      serializeLock(
+        buildLock({
+          baseVersion: lock.baseVersion,
+          origin: lock.origin,
+          tokens: lock.tokens,
+          via: lock.via,
+          updatedAt: lock.updatedAt,
+          skip: lock.skip,
+          files,
+        }),
+      ),
+    );
+  }
+
+  /** A fresh project whose lock records the gate hook as an installed core file. */
+  function projectWithCoreGate(): string {
+    const dir = freshProject();
+    setDecisionGateInLock(dir, { source: "core", status: "installed" });
+    return dir;
+  }
+
   /** Rewrites the project's lock without any `.claude/hooks/` entry. */
   function dropHooksFromLock(dir: string): void {
     rewriteLock(dir, (path) => path.startsWith(".claude/hooks/"));
@@ -201,16 +241,26 @@ describe("main: 2.0.0 notices", () => {
       expect(text).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(text).toContain(`  - ${HOOK_TEXT} Upgrading removes only the`);
       expect(text).toContain(`the ${String(count)} hook files recorded in`);
-      expect(text).toContain(`  - ${DECISION_GATE_TEXT}`);
+      expect(text).not.toContain(DECISION_GATE_TEXT);
       expect(text).not.toContain(NODE_TEXT);
     });
 
-    it("prints the decision gate line after the hook line", () => {
+    it("prints no decision gate line for a core-only run", () => {
       main([join(root, "fresh"), "--skip-install"]);
-      const text = block();
-      expect(text.indexOf(DECISION_GATE_TEXT)).toBeGreaterThan(
-        text.indexOf(HOOK_TEXT),
+      expect(block()).toContain(`  - ${HOOK_TEXT}`);
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
+    });
+
+    it("prints no decision gate line with --pack harness-extras, which writes the gate as a pack file", () => {
+      const dir = join(root, "fresh");
+      main([dir, "--skip-install", "--pack", "harness-extras"]);
+      const lock = parseLock(readFileSync(join(dir, LOCK_FILE), "utf8"));
+      const entry = lock.files.find(
+        (file) => file.path === DECISION_GATE_HOOK_PATH,
       );
+      // Precondition: the lock records the gate, under the pack.
+      expect(entry).toMatchObject({ source: "pack:harness-extras" });
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
 
     it("prints it after the ready line", () => {
@@ -260,21 +310,8 @@ describe("main: 2.0.0 notices", () => {
       expect(text).not.toContain("Upgrading removes");
     });
 
-    it("prints the decision gate line when the run stages the gate hook", () => {
+    it("prints no decision gate line, because the baseline no longer stages the gate hook", () => {
       main([adoptable(), "--adopt"]);
-      expect(block()).toContain(`  - ${DECISION_GATE_TEXT}`);
-    });
-
-    it("prints the hook line but no decision gate line when the project already has the gate hook, so it is not staged", () => {
-      // Only absent baseline files are staged: the project's own copy of the
-      // gate keeps it out of the staging while the other hooks are staged.
-      const dir = adoptable();
-      mkdirSync(join(dir, ".claude", "hooks"), { recursive: true });
-      writeFileSync(
-        join(dir, DECISION_GATE_HOOK_PATH),
-        "// the project's own\n",
-      );
-      main([dir, "--adopt"]);
       expect(block()).toContain(`  - ${HOOK_TEXT}`);
       expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
@@ -306,7 +343,27 @@ describe("main: 2.0.0 notices", () => {
       const text = block() ?? "";
       expect(text).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(text).toContain(`the ${String(count)} hook files recorded in`);
+      expect(text).not.toContain(DECISION_GATE_TEXT);
+    });
+
+    it("prints the decision gate line, after the hook line, when the lock records the gate as an installed core file", () => {
+      const dir = projectWithCoreGate();
+      main([dir, "--add-pack", "licensing"]);
+      const text = block();
       expect(text).toContain(`  - ${DECISION_GATE_TEXT}`);
+      expect(text.indexOf(DECISION_GATE_TEXT)).toBeGreaterThan(
+        text.indexOf(HOOK_TEXT),
+      );
+    });
+
+    it("prints no decision gate line when the lock records the gate under a pack", () => {
+      const dir = freshProject();
+      setDecisionGateInLock(dir, {
+        source: "pack:harness-extras",
+        status: "installed",
+      });
+      main([dir, "--add-pack", "licensing"]);
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
 
     it("prints no hook line when the lock owns no hook copies", () => {
@@ -328,7 +385,7 @@ describe("main: 2.0.0 notices", () => {
 
   describe("--check-update", () => {
     it.each([0, 3])("prints the block for exit code %i", (code) => {
-      const dir = freshProject();
+      const dir = projectWithCoreGate();
       vi.mocked(runCheckUpdate).mockReturnValue(code);
       expect(main([dir, "--check-update"])).toBe(code);
       expect(blocks()).toHaveLength(1);
@@ -366,12 +423,32 @@ describe("main: 2.0.0 notices", () => {
     });
 
     it("prints the hook line but no decision gate line when only the gate entry is gone", () => {
-      const dir = freshProject();
+      const dir = projectWithCoreGate();
       dropDecisionGateFromLock(dir);
       vi.mocked(runCheckUpdate).mockReturnValue(0);
       main([dir, "--check-update"]);
       expect(block()).toContain(`  - ${HOOK_TEXT}`);
       expect(block()).toContain("hook files recorded in");
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
+    });
+
+    it("prints no decision gate line when the lock records the gate under a pack", () => {
+      const dir = freshProject();
+      setDecisionGateInLock(dir, {
+        source: "pack:harness-extras",
+        status: "installed",
+      });
+      vi.mocked(runCheckUpdate).mockReturnValue(0);
+      main([dir, "--check-update"]);
+      expect(block()).toContain(`  - ${HOOK_TEXT}`);
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
+    });
+
+    it("prints no decision gate line when the lock records the gate as a kept core file", () => {
+      const dir = freshProject();
+      setDecisionGateInLock(dir, { source: "core", status: "kept" });
+      vi.mocked(runCheckUpdate).mockReturnValue(0);
+      main([dir, "--check-update"]);
       expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
 
@@ -400,14 +477,23 @@ describe("main: 2.0.0 notices", () => {
   });
 
   describe("--update", () => {
-    it("prints the customize and hook lines", () => {
-      const dir = freshProject();
+    it("prints the customize, hook and decision gate lines when the lock records the gate as an installed core file", () => {
+      const dir = projectWithCoreGate();
       vi.mocked(runUpdate).mockReturnValue(0);
       main([dir, "--update"]);
       expect(blocks()).toHaveLength(1);
       expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
       expect(block()).toContain("hook files recorded in");
       expect(block()).toContain(`  - ${DECISION_GATE_TEXT}`);
+    });
+
+    it("prints the customize and hook lines but no decision gate line for a fresh lock", () => {
+      const dir = freshProject();
+      vi.mocked(runUpdate).mockReturnValue(0);
+      main([dir, "--update"]);
+      expect(block()).toContain(`  - ${CUSTOMIZE_TEXT}`);
+      expect(block()).toContain("hook files recorded in");
+      expect(block()).not.toContain(DECISION_GATE_TEXT);
     });
 
     it("prints no hook line when the lock owns none", () => {

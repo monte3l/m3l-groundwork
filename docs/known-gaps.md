@@ -5,7 +5,7 @@
 - `templates/packs/` ships twelve packs, each covering one theme (wiring contract
   and each pack's `adoptNotes` live in `templates/packs/README.md` and its
   `pack.json` files). `harness-extras`: Claude Code session hooks
-  (compaction-handoff hooks, `guard-readonly-bash`). `statusline`: the
+  (compaction-handoff hooks, `inject-decision-gate`, `guard-shell-portability`). `statusline`: the
   `statusLine` renderer and the `subagent-rows` mod (a project-local plugin
   that replaces the deprecated `subagentStatusLine` key); the only pack using
   `wiring.settingsTopLevel`, and in adopt mode `/customize` (not `merge-json`)

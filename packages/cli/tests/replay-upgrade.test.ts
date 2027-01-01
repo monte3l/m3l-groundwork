@@ -731,6 +731,78 @@ describe("checkUpgradeRecords", () => {
       });
     });
 
+    describe("a pack file that moved to the baseline (ledger)", () => {
+      const prevLedger: Ledger = {
+        packs: [
+          {
+            name: "extras",
+            files: [
+              { path: "p.txt", sha256: C },
+              { path: "q.txt", sha256: C },
+            ],
+          },
+        ],
+      };
+      const now: Ledger = {
+        packs: [{ name: "extras", files: [{ path: "p.txt", sha256: C }] }],
+      };
+      const tree = { "a.txt": B, "p.txt": C, "q.txt": B };
+      const lockWith = (source: string, status: string): Lock => ({
+        baseVersion: VERSION,
+        files: [
+          { path: "a.txt", source: "core", baseSha256: B, status: "installed" },
+          {
+            path: "q.txt",
+            source,
+            baseSha256: B,
+            status,
+          },
+        ],
+      });
+      /** The findings about the ledger losing q.txt. */
+      const lost = (lock: Lock): Finding[] =>
+        run({
+          lock,
+          ledger: now,
+          previous: { ledger: prevLedger },
+          tree,
+        }).filter(
+          (finding) =>
+            finding.message.includes("q.txt") &&
+            finding.message.includes("no longer records"),
+        );
+
+      it("does not report a file the new lock records as an installed core file", () => {
+        expect(lost(lockWith("core", "installed"))).toEqual([]);
+      });
+
+      it("reports it when the lock does not record the path at all", () => {
+        const lock: Lock = {
+          baseVersion: VERSION,
+          files: [
+            {
+              path: "a.txt",
+              source: "core",
+              baseSha256: B,
+              status: "installed",
+            },
+          ],
+        };
+        expect(lost(lock)).toHaveLength(1);
+      });
+
+      it("reports it when the lock records it with another pack's source", () => {
+        expect(lost(lockWith("pack:other", "installed"))).toHaveLength(1);
+      });
+
+      it.each(["kept", "declined", "removed"])(
+        "reports it when the lock records the core file with status %s",
+        (status) => {
+          expect(lost(lockWith("core", status))).toHaveLength(1);
+        },
+      );
+    });
+
     describe("an invalid record", () => {
       it("gives one finding with the reason for an invalid lock, and nothing derived", () => {
         const out = run({

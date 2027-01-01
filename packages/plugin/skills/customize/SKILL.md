@@ -303,8 +303,7 @@ asking for the chat. Include which conflicts were resolved and which packs
 were installed, anything in `round1.dropped` with its reason, a **Needs a
 human read** list (every file in `round1.mechanicallyRetargeted`, plus any
 retargeted gate reported as not exercised), an **Assumed, not answered** list
-(each `"dismissed"` interview entry and the fallback used), and a skipped
-`guard-readonly-bash` with its reason. Rewrite the adoption report's
+(each `"dismissed"` interview entry and the fallback used). Rewrite the adoption report's
 `## Next step` to point at this file. Never write it in fresh mode: a
 `.groundwork/` directory with no inventory reads as an interrupted adopt run,
 unless it holds only `add-pack/`, `update/`, `installed-packs.json`, `groundwork.lock.json`, `answers.json` and `base/`.
