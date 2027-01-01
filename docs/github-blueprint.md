@@ -75,7 +75,8 @@ live state that can change, the cell gives the read-only command instead.
 | Up-to-date branch required | No (`strict_required_status_checks_policy: false`), because the merge queue does that job                                                                                    |
 
 Why these choices: approvals are 1 because an owner's PR needs the other owner,
-and the auto-merge App approves a patch or minor Dependabot update; with a
+and the auto-merge App approves a patch or minor Dependabot update, except one
+to a [sensitive tool or folder](https://github.com/monte3l/.github/blob/main/blueprint/README.md#dependabot-auto-merge); with a
 single maintainer the value has to be 0, since nobody can approve their own PR
 and a requirement would force a standing bypass. Rebase-merge is excluded
 because GitHub cannot sign the rewritten commits. The merge queue keeps two PRs

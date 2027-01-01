@@ -53,9 +53,12 @@ updates:
     cooldown:
       default-days: 7
     # minor-and-patch comes first: Dependabot puts an update in the first
-    # group it matches, so patch and minor bumps form the pull request the
-    # org's auto-merge approves, and template-actions still batches the
-    # majors, which wait for a person.
+    # group it matches, so patch and minor bumps form one pull request and
+    # template-actions still batches the majors, which wait for a person.
+    # The org's auto-merge approves the first one, unless it includes a
+    # sensitive tool such as claude-code-action: then the whole pull request
+    # waits for a person. The sensitive tools and folders are listed under
+    # "Dependabot auto-merge" in monte3l/.github blueprint/README.md.
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -68,8 +71,10 @@ updates:
   # tools/release/ pins the exact libnpmpublish and
   # npm-registry-fetch versions the release workflow's publish job installs (see release.yml's `npm ci --prefix`
   # step) via a committed package-lock.json's integrity hash, not a bare
-  # version string in YAML -- so bumping that pin stays a normal reviewed
-  # PR instead of a hand-regenerated lockfile. This package runs holding
+  # version string in YAML -- so bumping that pin stays a PR instead of a
+  # hand-regenerated lockfile. tools/release is a sensitive folder: a person
+  # approves every update here, patch and minor ones included, and the org's
+  # auto-merge approves none. This package runs holding
   # the publish job's OIDC token, so it gets the same one-day cooldown
   # pnpm-workspace.yaml's minimumReleaseAge already holds every other
   # dependency to -- Dependabot's own cooldown default is 0.
@@ -90,8 +95,9 @@ updates:
   # The `publishing` pack ships its own copy of release-tools/ to every
   # project it is installed into. Dependabot scans that copy as a manifest in
   # this repo anyway (it raises alerts for it), so it gets the same entry:
-  # a patched npm then arrives as a PR here instead of only as an alert. A
-  # merge touches shipped template files. The commit prefix is `fix(deps)`,
+  # a patched npm then arrives as a PR here instead of only as an alert. The
+  # sensitive folder rule covers this copy too, so a person approves every
+  # update. A merge touches shipped template files. The commit prefix is `fix(deps)`,
   # not `ci`: unlike the root entry, a bump here changes shipped output, and
   # release-please turns a `fix` into a patch release.
   - package-ecosystem: "npm"
@@ -110,7 +116,8 @@ updates:
 
   # tools/claude/ pins the exact Claude Code CLI ci.yml's lint lane installs
   # to run `claude plugin validate`, the same lockfile pattern as
-  # release-tools above. The job holds no secret.
+  # release-tools above. The job holds no secret. Claude Code is a sensitive
+  # tool, so a person approves every update to it.
   - package-ecosystem: "npm"
     directory: "/tools/claude"
     schedule:

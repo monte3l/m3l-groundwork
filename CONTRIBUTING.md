@@ -311,7 +311,9 @@ queue, which tests it on top of `main`, so your branch need not be up to date.
 
 Every pull request needs one approval from someone with write access who is
 not its author, so an owner's pull request needs the other owner. A patch or
-minor Dependabot update is approved by the auto-merge App instead. The
+minor Dependabot update is approved by the auto-merge App instead, except one
+to a [sensitive tool or folder](https://github.com/monte3l/.github/blob/main/blueprint/README.md#dependabot-auto-merge),
+which waits for an owner. The
 repository's review agents are run over the diff first, but they do not replace
 a person. There is no automated PR-review workflow at the moment: it was removed
 until Anthropic fixes the Claude Code Action's silent no-post bug. What review

@@ -78,7 +78,7 @@ The detail behind each of these, and the other accepted gaps, is in
   [`GOVERNANCE.md`](GOVERNANCE.md#bus-factor). The `main` ruleset requires one
   approval from someone other than the author, so the second org owner already
   approves the maintainer's pull requests (the auto-merge App approves patch and
-  minor Dependabot updates), and `two_person_review` closes on its own as
+  minor Dependabot updates, except those to a sensitive tool or folder), and `two_person_review` closes on its own as
   reviewed changes outnumber older ones. `bus_factor` needs the second owner to
   take on release and security-response duties (and npm access, which no one
   else holds). The organization stays at two members, so
