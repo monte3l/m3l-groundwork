@@ -223,44 +223,77 @@ describe("update.md -- the install-hooks set (M3L-442)", () => {
   const phrase =
     "Treat `bin/install-hooks.mjs` and the `package.json` entry as one set too";
   const start = step6.indexOf(phrase);
+  const repairStart = step6.indexOf("Whatever the plan lists", start);
   const end = step6.indexOf("Ask per pack too", start);
   const paragraph =
-    start === -1 ? "" : step6.slice(start, end === -1 ? undefined : end);
+    start === -1 || repairStart === -1 ? "" : step6.slice(start, repairStart);
+  const repair =
+    repairStart === -1 || end === -1 ? "" : step6.slice(repairStart, end);
 
   it("is a paragraph of step 6 that asks once for the set", () => {
     expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(paragraph).toMatch(/ask once/i);
+    expect(repairStart).toBeGreaterThan(start);
+    expect(end).toBeGreaterThan(repairStart);
+    expect(paragraph).toMatch(/otherwise ask once for the set/i);
   });
 
-  it("names the new script and prepare, and gives the reason", () => {
-    expect(paragraph).toContain("node bin/install-hooks.mjs");
-    expect(paragraph).toContain("prepare");
-    expect(paragraph).toContain("pnpm verify");
-    expect(paragraph).toMatch(/fresh `?pnpm install/i);
-    expect(paragraph).toContain("Cannot find module");
+  it("applies only when the package.json to write runs the script and the project lacks the file", () => {
+    expect(paragraph).toMatch(
+      /`package\.json` to write has `node bin\/install-hooks\.mjs` as its `prepare` script and the project does not have that file/i,
+    );
+  });
+
+  it("takes both on the bulk apply-the-defaults answer", () => {
+    expect(paragraph).toMatch(/apply the defaults" answer takes both/i);
+  });
+
+  it("gives the reason: verify and a fresh install fail, a checkout install can say Already up to date", () => {
+    expect(paragraph).toMatch(
+      /`pnpm verify` and every fresh `pnpm install`[^.]*fail with `Cannot find module`/i,
+    );
+    expect(paragraph).toMatch(
+      /install in this checkout can still say "Already up to date"/i,
+    );
   });
 
   it("offers both, neither, or package.json with the project's own prepare line", () => {
     expect(paragraph).toMatch(/take both/i);
     expect(paragraph).toMatch(/leave both/i);
-    expect(paragraph).toMatch(/package\.json[^.]*own `?prepare/i);
+    expect(paragraph).toMatch(
+      /take `package\.json` with the project's own `prepare` line/i,
+    );
+  });
+
+  it("makes the own-prepare option a resolve with me checked against the bytes written", () => {
+    expect(paragraph).toMatch(
+      /resolve with me[^.]*step 8 checks the file against the bytes you wrote, not against a staged hash/i,
+    );
   });
 
   it("never writes the new prepare line while the file is missing", () => {
-    expect(paragraph).toMatch(/never write[^.]*prepare[^.]*missing/i);
+    expect(paragraph).toMatch(
+      /never write the new `prepare` line while the file is missing/i,
+    );
   });
 
-  it("gives a declined file no --kept in step 10, so a later update offers it again", () => {
-    expect(paragraph).toMatch(/declined[^.]*no `?--kept/i);
-    expect(paragraph).toContain("step 10");
-    expect(paragraph).toMatch(/later update[^.]*offers? it again/i);
+  it("passes no --kept for a declined file, so a later update offers it again", () => {
+    expect(paragraph).toMatch(
+      /declined file[^.]*no `--kept`[^.]*step 10[^.]*later update offers it again/i,
+    );
   });
 
-  it("gives the recovery for a project already in that state", () => {
-    expect(paragraph).toMatch(/take the file/i);
-    expect(paragraph).toContain("lefthook install");
-    expect(paragraph).toMatch(/set `?prepare`? back/i);
+  it("offers only the last two options when the plan lists the file as skip", () => {
+    expect(paragraph).toMatch(
+      /plan lists the file as `skip`[^.]*nothing is staged[^.]*offer only the last two options/i,
+    );
+  });
+
+  it("offers the repair in its own paragraph, independent of the first condition", () => {
+    expect(repair).toMatch(
+      /^Whatever the plan lists, when the project's `prepare` already runs `node bin\/install-hooks\.mjs` and the file is absent, say so and offer the repair: take the file when the plan stages it, or set `prepare` back to `lefthook install`\.\s*$/i,
+    );
+    expect(repair).not.toContain("to write");
+    expect(paragraph).not.toContain("Whatever the plan lists");
   });
 });
 

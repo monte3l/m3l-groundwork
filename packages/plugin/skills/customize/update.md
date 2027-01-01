@@ -123,12 +123,16 @@ the owner; `current`, `keep` and `skip` leave it alone.
    `pnpm install` (a new clone, CI) fail with `Cannot find module`, while an
    install in this checkout can still say "Already up to date". The options
    are take both, leave both, or take `package.json` with the project's own
-   `prepare` line. Never write the new `prepare` line while the file is
-   missing. For a declined file pass no `--kept` in step 10, so that a later
-   update offers it again. When the plan lists the file as `skip` because it
-   was kept earlier, nothing is staged for it: offer only the last two
-   options. When the project already has the new line without the file, say so
-   and offer the repair: take the file, or set `prepare` back to
+   `prepare` line. That last one is a resolve with me: step 8 checks the file
+   against the bytes you wrote, not against a staged hash. Never write the new
+   `prepare` line while the file is missing. For a declined file pass no
+   `--kept` in step 10, so that a later update offers it again. When the plan
+   lists the file as `skip`, nothing is staged for it: offer only the last
+   two options.
+
+   Whatever the plan lists, when the project's `prepare` already runs
+   `node bin/install-hooks.mjs` and the file is absent, say so and offer the
+   repair: take the file when the plan stages it, or set `prepare` back to
    `lefthook install`.
 
    Ask per pack too, here
