@@ -113,7 +113,29 @@ the owner; `current`, `keep` and `skip` leave it alone.
    `.claude/hooks/lib/` and the `.claude/hooks/*.mjs` entries that import
    them as one set and ask once for the set: a hook updated without its
    helpers fails to load, and with `"onFailure": "block"` that blocks every
-   call it guards. Ask per pack too, here
+   call it guards.
+
+   Treat `bin/install-hooks.mjs` and the `package.json` entry as one set too
+   when the `package.json` to write has `node bin/install-hooks.mjs` as its
+   `prepare` script and the project does not have that file. The bulk "apply
+   the defaults" answer takes both. Otherwise ask once for the set, and say
+   why: with the script line but not the file, `pnpm verify` and every fresh
+   `pnpm install` (a new clone, CI) fail with `Cannot find module`, while an
+   install in this checkout can still say "Already up to date". The options
+   are take both, leave both, or take `package.json` with the project's own
+   `prepare` line. That last one is a resolve with me: step 8 checks the file
+   against the bytes you wrote, not against a staged hash. Never write the new
+   `prepare` line while the file is missing. For a declined file pass no
+   `--kept` in step 10, so that a later update offers it again. When the plan
+   lists the file as `skip`, nothing is staged for it: offer only the last
+   two options.
+
+   Whatever the plan lists, when the project's `prepare` already runs
+   `node bin/install-hooks.mjs` and the file is absent, say so and offer the
+   repair: take the file when the plan stages it, or set `prepare` back to
+   `lefthook install`.
+
+   Ask per pack too, here
    and only here, once per item: apply its wiring `added` items; apply each
    `changed` item that `plan.packs[].wiring.changed[].applies` marks true;
    drop each removed item that `plan.packs[].wiring.removed[].removable`
@@ -123,6 +145,7 @@ the owner; `current`, `keep` and `skip` leave it alone.
    file before this. A text conflict is staged with `<<<<<<<`, `|||||||`,
    `=======` and `>>>>>>>` markers: never write a file that still contains
    conflict markers, whatever the user chose.
+
 7. **Branch before you apply.** Create the branch
    `groundwork/update-<base>-to-<cli>` (`plan.base.version` and
    `plan.cliVersion`) with `git switch -c`, before the first apply. If the

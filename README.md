@@ -277,6 +277,23 @@ its hash or you pass `--base-version`, a fetched file is used only when it
 matches the recorded hash, and `plan.json` records whether a fetch ran
 (`base.fetched`).
 
+### Updating from 1.11.2 or earlier
+
+> [!WARNING]
+> Take the new file `bin/install-hooks.mjs` and the changed `prepare` script in
+> `package.json` together, or leave both. With the script line but without the
+> file, `pnpm verify` and every fresh `pnpm install` (a new clone, CI) fail with
+> `Cannot find module`. An install in your own checkout can still print
+> `Already up to date`, so the problem may first show up in CI.
+
+Applying the defaults takes both. If you already have the line without the file,
+repair it in one of two ways:
+
+| To                  | Do this                                                                                                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get the file        | Run `npx @monte3l/groundwork@latest . --update`, then `/customize update`, and take `bin/install-hooks.mjs`. A file you chose to **keep yours** on is not offered again, so use the other way |
+| Do without the file | Set `prepare` in `package.json` back to `lefthook install`                                                                                                                                    |
+
 ## Flags
 
 | Flag                     | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                     |
