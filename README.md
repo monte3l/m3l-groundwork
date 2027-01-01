@@ -303,10 +303,10 @@ matches the recorded hash, and `plan.json` records whether a fetch ran
 Applying the defaults takes both. If you already have the line without the file,
 repair it in one of two ways:
 
-| To                  | Do this                                                                                                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Get the file        | Run `npx @monte3l/groundwork@latest . --update`, then `/customize update`, and take `bin/install-hooks.mjs`. A file you chose to **keep yours** on is not offered again, so use the other way |
-| Do without the file | Set `prepare` in `package.json` back to `lefthook install`                                                                                                                                    |
+| To                  | Do this                                                                                                                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get the file        | Run `npx @monte3l/groundwork@latest . --update`, then `/groundwork:customize update`, and take `bin/install-hooks.mjs`. A file you chose to **keep yours** on is not offered again, so use the other way |
+| Do without the file | Set `prepare` in `package.json` back to `lefthook install`                                                                                                                                               |
 
 ## Flags
 
