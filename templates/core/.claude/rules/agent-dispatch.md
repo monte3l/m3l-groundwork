@@ -109,10 +109,32 @@ Sources: [hooks](https://code.claude.com/docs/en/hooks),
   aimed at another repository goes unvetted. It and `bin/lib/signed-range.mjs`
   are one unit: with the helper missing or older, a command that looks like a
   `git push` is blocked and every other command passes. These guards are
-  local, best-effort checks and not a security boundary: a command built at
-  run time (a variable, a sourced script) or a secret split over several lines
-  gets past them, and the remote's signed-commit rule, secret scanning and the
-  DCO check are what hold.
+  local, best-effort checks and not a security boundary: they do not see a
+  command built at run time (a variable), what a script run by its path does,
+  or a secret split over several lines. The remote's signed-commit rule, secret
+  scanning and the DCO check are what hold.
+- **What `guard-secret-writes` blocks in `Bash`.** It checks every command,
+  looks for a secret in it as written and as the shell joins it once the quotes
+  are removed, and blocks when in doubt. Its message says "holds a secret" only when it found one; otherwise
+  it says that it cannot rule one out. These ordinary commands are blocked:
+  - `source venv/bin/activate`, `. file`, `eval` and `bash -c`, because they
+    run text the guard does not read. Call the tool by its path
+    (`venv/bin/python run.py`) or put the steps in a script file.
+  - A write whose target is a glob or a bare variable (`cp src/*.json dist/`,
+    a redirect to `"$OUT"`). Name the files. `"$OUT/a.json"` is accepted.
+  - Any write beside a dotenv name, `cp .env.example .env` included. Ask the
+    user to run it with the `!` prefix.
+  - A backslash, `$'..'` or an unclosed quote beside a redirect or a writing
+    command's name (`sed -i 's/a\/b/c/' x.ts`). Use the Edit tool, or a form
+    with no escape (`sed -i 's|a/b|c|' x.ts`, `grep -E 'a|b'`).
+  - A heredoc in a command with a `>` (an arrow such as `->` counts) or a word
+    such as `install`, `cp` or `touch`, even in the text of a commit message.
+    Write the text to a temporary file with the Write tool and pass the file
+    (`git commit -F <file>`).
+
+  Give these forms to a spoke that will run such a command, because a spoke that
+  meets the block uses up its turns on it.
+
 - **What `permissions.deny` covers.** It blocks reading `.env`, `.env.*`,
   `secrets/`, `credentials.json` and `secrets.yaml` (which also covers `cat`,
   `head` and `tail` on them in `Bash`) and editing `pnpm-lock.yaml`,

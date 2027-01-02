@@ -124,6 +124,18 @@ public API boundary. `.claude/hooks/guard-secret-writes.mjs` blocks writing
 a real secret to disk at edit time; keep it that way rather than relying on
 CI to catch it after the fact.
 
+The guard also checks every `Bash` command, and blocks one it cannot read
+completely even when it holds no secret. The message says which of the two it
+was. Expect it on these ordinary commands, and use the other form:
+
+| Blocked                                                                          | Use instead                                                       |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `source venv/bin/activate`, `eval`, `bash -c`                                    | The tool by its path (`venv/bin/python run.py`), or a script file |
+| `cp src/*.json dist/`, or a redirect to `"$OUT"`                                 | Literal paths (`cp src/a.json src/b.json dist/`)                  |
+| `cp .env.example .env`, or any other write to a dotenv file                      | Ask the user to run it with the `!` prefix                        |
+| `sed -i 's/a\/b/c/' x.ts`, or another backslash beside a redirect, `cp` or `sed` | The Edit tool, or a delimiter that needs no escape (`'s#a/b#c#'`) |
+| A heredoc whose text has a `>` or a word such as `install`, as in a long message | A temporary file from the Write tool, then `git commit -F <file>` |
+
 ## Definition of Done
 
 `pnpm verify` passes; a public API change carries a Conventional Commit with

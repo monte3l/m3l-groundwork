@@ -28,8 +28,10 @@
  * a known writer (redirect, tee, cp, mv, dd, install, ln, touch, truncate, rsync, scp, xargs, sed -i,
  * awk -i inplace, find -exec, curl or wget with an output flag, an interpreter with inline code) beside a
  * dotenv name, a command it cannot read completely (unclosed quote, escape, eval, source, a shell) that could
- * write, a write to a target it cannot resolve, and a token literal in the text of a write. It does not
- * follow substitutions, scripts or wrappers, so it is a backstop, not a sandbox.
+ * write, a write to a target it cannot resolve, and a token literal in the text of a write. A secret is
+ * looked for in the command as written and as the shell joins it once the quotes are removed. The message says
+ * whether a secret was found or only could not be ruled out. It does not follow substitutions, scripts or
+ * wrappers, so it is a backstop, not a sandbox.
  *
  * Detection is deliberately conservative: prefix-anchored token shapes and
  * placeholder exclusion keep false positives off legitimate config/docs
@@ -430,6 +432,51 @@ export function findSecrets(content) {
   return hits;
 }
 
+// Stands for the quotes removed at one place while a command is read as the shell joins it. A shell command holds no NUL.
+const JOIN = "\0";
+
+/**
+ * Secrets that are whole only once the shell removes the quotes of a command and joins the parts. Only what
+ * a removed quote joined is reported: `findSecrets` has read the raw text, and reading the rest again without
+ * its quotes would take ordinary text for a value (`NPM_TOKEN="" ./scripts/a-long-name-2.sh`).
+ *
+ * @param {string} command
+ * @returns {string[]}
+ */
+function findJoinedSecrets(command) {
+  const hits = [];
+  const whole = command.replace(/\$?["']/g, "");
+  for (const re of TOKEN_LITERALS) {
+    if (re.test(whole) && !re.test(command)) hits.push(`recognised token/key literal (${re.source})`);
+  }
+  // A variable reference ends a run: what is on its two sides is not one literal.
+  const marked = command.replace(/\$\{\w+\}|\$\w+/g, " ").replace(/(?:\$?["'])+/g, JOIN);
+  for (const key of SECRET_KEYS) {
+    const name = key.split("").join(`${JOIN}?`);
+    const re = new RegExp(`\\b(${name})\\b${JOIN}?[^\\S\\n]*(?:=>|[:=])(.+)`, "gi");
+    for (const [, found, rest] of marked.matchAll(re)) {
+      const joinedRun = rest
+        .split(/[\s`,;()[\]{}|&?:<>=!$@#%^*\\]+/)
+        .map((run) => run.replace(/^\0|\0$/g, ""))
+        .some((run) => run.includes(JOIN) && looksLikeSecretRun(run.replaceAll(JOIN, "")));
+      if (joinedRun || (found.includes(JOIN) && valueIsSecret(rest.replaceAll(JOIN, "")))) {
+        hits.push(`${key} assigned a literal value`);
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * Secrets in a Bash command: in its text as written, and as the shell reads it once the quotes are removed.
+ *
+ * @param {string} command
+ * @returns {string[]}
+ */
+export function findBashSecrets(command) {
+  return [...new Set([...findSecrets(command), ...findJoinedSecrets(command)])];
+}
+
 /**
  * Combined verdict for a write. Returns the block reasons (empty when allowed).
  *
@@ -605,12 +652,15 @@ export function isSecretBash(command) {
     RAW_WRITER.test(command) || names.some((n) => COPY_WRITERS.has(n)) || sedInPlace || extraWriter(command) || extraWriter(words.join(" "));
   const contentWrite = redirect || sedInPlace || /\b(?:tee|dd)\b/.test(command) || names.some((n) => CONTENT_WRITERS.has(n));
   const dotenv = hasDotenvWord(command) || words.some(hasDotenvWord);
+  const secrets = findBashSecrets(command);
   const reasons = [];
   if (dotenv && tokens?.some((t) => t.start && /[$`]/.test(t.text))) reasons.push("a dotenv file named in a command whose name is built by an expansion");
   if (dotenv && (redirect || writer)) reasons.push("a command that names a dotenv file and writes");
   // Fail closed: a dotenv name or a secret literal is allowed only in a command made of read-only commands.
-  if ((dotenv || findSecrets(command).length > 0) && !readOnlyOnly(tokens, command, redirect)) {
-    reasons.push("a command that names a dotenv file or holds a secret and is not made only of read-only commands");
+  // The reason names what was seen, because the message says whether a secret was found.
+  if ((dotenv || secrets.length > 0) && !readOnlyOnly(tokens, command, redirect)) {
+    const seen = secrets.length > 0 ? "holds a secret" : "names a dotenv file";
+    reasons.push(`a command that ${seen} and is not made only of read-only commands`);
   }
   if (dotenv && (/\$\(|`|<<(?!<)/.test(command))) reasons.push("a dotenv file named in a command with a substitution or heredoc");
   // A shell with -c, eval, source, `.` and env -S run text this guard does not read: blocked whatever else is visible.
@@ -624,8 +674,9 @@ export function isSecretBash(command) {
         (names.includes("env") && words.some((w) => /^-[A-Za-z]*S/.test(w)));
   if (runsText) reasons.push("a shell -c, eval, source, . or env -S: it runs text the guard does not read");
   // A command it cannot tokenise is blocked outright when it names a dotenv file, holds a secret, or mentions a writer.
-  if (untokenisable && (dotenv || findSecrets(command).length > 0 || /\b(?:sed|tee|dd|cp|mv|install|ln|touch|truncate)\b/.test(command))) {
-    reasons.push("a command the guard cannot tokenise (unclosed quote, escape, $'..') that names a dotenv file, a secret or a writer");
+  if (untokenisable && (dotenv || secrets.length > 0 || /\b(?:sed|tee|dd|cp|mv|install|ln|touch|truncate)\b/.test(command))) {
+    const seen = secrets.length > 0 ? "holds a secret" : dotenv ? "names a dotenv file" : "names a writer (cp, mv, sed, tee, install, ...)";
+    reasons.push(`a command the guard cannot tokenise (unclosed quote, escape, $'..') that ${seen}`);
   }
   // A shell script or an unreadable command (unclosed quote, escape) is blocked when it could write.
   const shellScript = tokens !== null && names.some((n) => SHELLS.has(n));
@@ -645,7 +696,8 @@ export function isSecretBash(command) {
     }
     if (targets.some(dynamic)) reasons.push("a write target the guard cannot resolve (expansion or glob)");
   }
-  if (contentWrite && findSecrets(command).length > 0) reasons.push(...findSecrets(command));
+  // With a secret found, say which, whatever blocked the command.
+  if (contentWrite || reasons.length > 0) reasons.push(...secrets);
   return reasons;
 }
 
@@ -712,13 +764,25 @@ if (isEntryPoint()) {
   if (typeof ti.command === "string" && ti.file_path === undefined && ti.notebook_path === undefined) {
     const bashReasons = isSecretBash(ti.command);
     if (bashReasons.length === 0) process.exit(0);
-    process.stderr.write(`\
-[guard-secret-writes] Blocked Bash command that writes a secret:
-${bashReasons.map((r) => `  - ${r}`).join("\n")}
+    const list = bashReasons.map((r) => `  - ${r}`).join("\n");
+    process.stderr.write(
+      findBashSecrets(ti.command).length > 0
+        ? `\
+[guard-secret-writes] Blocked Bash command that holds a secret:
+${list}
 
 Secrets and tokens must never be written to the working tree. Use an env var
 reference, and keep real dotenv files out of the repo (author .env.example).
-`);
+`
+        : `\
+[guard-secret-writes] Blocked Bash command: no secret was found, but the guard cannot rule one out:
+${list}
+
+Split the command into plain steps with literal paths, one call each, or change
+the file with the Write or Edit tool. A real dotenv file is never written here:
+author .env.example instead.
+`,
+    );
     process.exit(2);
   }
   const filePath = ti.file_path ?? ti.notebook_path ?? "";
