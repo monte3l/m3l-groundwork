@@ -54,6 +54,15 @@ compare them as semver:
   level for it -- always propose _hold_ for a human look, and say why
   parsing failed.
 
+Also check whether the repository holds updates to certain tools or folders
+for a person, whatever the bump level. Such a rule is usually a list in the
+workflow that auto-merges Dependabot PRs, in a reusable workflow it calls, or
+in the contributing guide. Compare the list with the PR's title, body and
+changed files (`gh pr view <number> --json title,body,files`), and mark a match
+**held by rule**. If the repository has no such rule, no PR gets this mark. If
+it has one and you cannot read its list, say so and propose _hold_ for every PR
+you cannot clear.
+
 ### 3 — Classify each PR's check status and mergeability
 
 `statusCheckRollup` mixes two entry shapes: a GitHub Actions **check run**
@@ -78,8 +87,13 @@ true`) is never proposed for merge either.
 
 ### 4 — Propose an action per PR
 
+The **held by rule** row wins over the merge row: a green patch to a listed
+tool or folder is still a hold until a person has read its release notes and
+diff.
+
 | Bump level          | Checks    | Mergeable        | Draft | Proposal                                              |
 | ------------------- | --------- | ---------------- | ----- | ----------------------------------------------------- |
+| any, held by rule   | any       | any              | no    | **hold** -- name the listed tool or folder            |
 | patch/minor         | green     | yes              | no    | **merge**                                             |
 | patch/minor         | red       | any              | no    | **hold** -- name the failing check                    |
 | patch/minor         | pending   | any              | no    | **hold** -- checks still running, re-check later      |

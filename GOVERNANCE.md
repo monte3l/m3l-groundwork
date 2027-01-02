@@ -29,7 +29,9 @@ this project does not meet" below) rather than an aspirational one.
   is not the author, besides its required checks (see
   [`CLAUDE.md`](CLAUDE.md#git-workflow)), so an owner's pull request needs the
   other owner. A patch or minor Dependabot update is approved by the auto-merge
-  App instead. The empty `bypass_actors` list means no one can skip the
+  App instead, except one to a
+  [sensitive tool or folder](https://github.com/monte3l/.github/blob/main/blueprint/README.md#dependabot-auto-merge),
+  which waits for an owner. The empty `bypass_actors` list means no one can skip the
   approval. If one owner is unavailable, the other cannot merge their own pull
   request until the ruleset is switched to `disabled` and back, which GitHub
   logs.
@@ -200,8 +202,8 @@ honestly today, no matter how the project is otherwise run. Each is recorded as 
 - **`two_person_review` (MUST, requiring at least 50% of changes reviewed by
   someone other than the author before release).** The ruleset now requires
   one approval from someone other than the author, so every new change meets
-  this except a patch or minor Dependabot update, which the auto-merge App
-  approves. The criterion counts changes, though: of the 369 pull requests
+  this except a patch or minor Dependabot update outside the sensitive tools
+  and folders, which the auto-merge App approves. The criterion counts changes, though: of the 369 pull requests
   merged since 2026-09-18, 192 (52%) carry such an approval, and all 88
   merged since 2026-11-18 do. It stays **Unmet** because the window the
   criterion counts over has not been checked against this history, and
@@ -221,8 +223,8 @@ active co-maintainer closes only two of them.
 
 - **`two_person_review`** closes with time. The ruleset requires one approval
   from someone with write access who is not the author, so a person reviews
-  every new change except a patch or minor Dependabot update, which the
-  auto-merge App approves, and the criterion clears once the owners have checked
+  every new change except a patch or minor Dependabot update outside the
+  sensitive tools and folders, which the auto-merge App approves, and the criterion clears once the owners have checked
   the window it counts over.
 - **`bus_factor`** closes when the second owner can run the project without
   the maintainer: npm package-maintainer access, driving a release end to end,

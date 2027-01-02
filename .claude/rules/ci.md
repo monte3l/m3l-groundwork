@@ -64,7 +64,12 @@ paths:
   `dependabot-automerge.yml` is the org template
   (monte3l/.github `workflow-templates/`), pinned to the shared
   `dependabot-merge.yml`: it approves and queues a patch or minor Dependabot
-  PR and labels a major for a person. Keep it as the template has it.
+  PR and labels a major for a person. A PR that updates a
+  [sensitive tool or folder](https://github.com/monte3l/.github/blob/main/blueprint/README.md#dependabot-auto-merge)
+  waits for a person whatever its size, with no label: here that is Claude Code
+  (`tools/claude`), `claude-code-action` in the `claude-github` pack, and
+  `tools/release` with the `publishing` pack's copy. A changed rule arrives only
+  when the pin moves. Keep the file as the template has it.
 - **A documentation-only pull request skips the work of `e2e`, `e2e-macos`,
   `node-current`, `node-previous-lts` and `node-lts-2`, and nothing else.** Docs-only means every changed path
   is under `docs/` or is a root-level `*.md`. Each of these jobs runs

@@ -121,7 +121,8 @@ dependency -- there isn't one (`packages/cli/package.json`'s
   `bypass_actors` list -- every change, including the maintainer's own,
   passes through the same required checks and needs one approval from
   someone other than its author. For a patch or minor Dependabot update, the
-  auto-merge App gives that approval. There is no standing bypass
+  auto-merge App gives that approval, except for one to a sensitive tool or
+  folder, which waits for an owner. There is no standing bypass
   path for source or test writes on `main` either: `guard-hub-src-writes.mjs`
   and `guard-branch-isolation.mjs` enforce the
   [hub-and-spoke](glossary.md#hub-and-spoke) model with no opt-out, in every
