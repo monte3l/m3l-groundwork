@@ -1,5 +1,17 @@
 # @monte3l/groundwork
 
+## [1.11.3](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.11.2...@monte3l/groundwork@1.11.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **cli:** recognize a project by its groundwork lock ([#616](https://github.com/monte3l/m3l-groundwork/issues/616)) ([ff31fde](https://github.com/monte3l/m3l-groundwork/commit/ff31fdef44cbc8e476abafcf28da94f0c2fd7df3))
+* **deps:** Bump the minor-and-patch group across 1 directory with 2 updates ([#625](https://github.com/monte3l/m3l-groundwork/issues/625)) ([1195c6d](https://github.com/monte3l/m3l-groundwork/commit/1195c6d231080b6cdf5a4ea6cf093a29a643b3dd))
+* **packs:** hold sensitive Dependabot updates for a person ([#623](https://github.com/monte3l/m3l-groundwork/issues/623)) ([c39dafb](https://github.com/monte3l/m3l-groundwork/commit/c39dafb32720fc8a03172c9e296dac2f5377c4ca))
+* **packs:** override glob to 15 in the release tools ([#613](https://github.com/monte3l/m3l-groundwork/issues/613)) ([c892945](https://github.com/monte3l/m3l-groundwork/commit/c89294577d36b4a2781eec76d8de37919c079953))
+* **plugin:** update install-hooks.mjs and package.json together ([#622](https://github.com/monte3l/m3l-groundwork/issues/622)) ([083df47](https://github.com/monte3l/m3l-groundwork/commit/083df47907a91302381956d7ac7da257b5638f2b))
+* **templates:** skip the hook install when hooks are current ([#619](https://github.com/monte3l/m3l-groundwork/issues/619)) ([e7e29fc](https://github.com/monte3l/m3l-groundwork/commit/e7e29fc1844a72fbc10c8e912eb96c3f97b88ee7))
+
 ## [1.11.2](https://github.com/monte3l/m3l-groundwork/compare/@monte3l/groundwork@1.11.1...@monte3l/groundwork@1.11.2) (2026-12-30)
 
 
